@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <title>Sổ lớp</title>
-<style>
+<style id="ldr-css">
   body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f7fb;color:#14233a;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   .card{width:min(92vw,400px);background:#fff;border:1px solid #dde5f0;border-radius:16px;padding:28px 22px;box-shadow:0 6px 24px rgba(20,35,58,.07);text-align:center}
   .logo{width:60px;height:60px;border-radius:15px;margin:0 auto 12px;display:block}
@@ -34,7 +34,7 @@
 </style>
 </head>
 <body>
-<div class="card">
+<div class="card" id="ldr">
   <img class="logo" src="icon-192.png" alt="">
   <h1 id="ttl">Sổ lớp</h1>
   <p id="msg">Đang mở…</p>
@@ -84,7 +84,7 @@
     const sw = CLASSES.length > 1 ? '<a href="./?chon=1" style="position:fixed;left:12px;bottom:12px;z-index:97;background:#1f4e8c;color:#fff;' +
       'border-radius:999px;padding:8px 14px;font:600 13px/1 system-ui;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.18)">⇄ ' +
       c.name.replace(/</g, "&lt;") + '</a>' : '';
-    const tail = sw + '<script>(function(){var A=' + JSON.stringify(c.api) + ',HK=' + JSON.stringify(H(c)) + ',VK=' + JSON.stringify(V(c)) +
+    const tail = sw + '<script>["ldr","ldr-css"].forEach(function(i){var e=document.getElementById(i);if(e)e.remove()});<\/script>' + '<script>(function(){var A=' + JSON.stringify(c.api) + ',HK=' + JSON.stringify(H(c)) + ',VK=' + JSON.stringify(V(c)) +
       ',V=' + JSON.stringify(v || "") + ';setTimeout(function(){var k="";try{k=localStorage.getItem("SL_KEY")||""}catch(e){}' +
       'fetch(A,{method:"POST",body:JSON.stringify({key:k,fn:"SL_appHtml",args:[]})}).then(function(r){return r.json()}).then(function(j){' +
       'if(j.ok&&j.r&&j.r.v&&j.r.v!==V){try{localStorage.setItem(HK,j.r.html);localStorage.setItem(VK,j.r.v)}catch(e){}' +
