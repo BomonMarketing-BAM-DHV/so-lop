@@ -151,12 +151,17 @@
   $("back").addEventListener("click", showList);
 
   /* Mở thẳng lớp dùng lần trước; ?chon=1 để hiện danh sách lớp; ?lop=cn để mở lớp cụ thể */
-  const q = new URLSearchParams(location.search);
-  const pick = CLASSES.find(c => c.id === q.get("lop"));
-  const last = CLASSES.find(c => c.id === get("SL_LAST"));
-  if (pick) open(pick);
-  else if (!q.has("chon") && last && get(K(last))) open(last);
-  else showList();
+  function start() {
+    const q = new URLSearchParams(location.search);
+    const pick = CLASSES.find(c => c.id === q.get("lop"));
+    const last = CLASSES.find(c => c.id === get("SL_LAST"));
+    if (pick) open(pick);
+    else if (!q.has("chon") && last && get(K(last))) open(last);
+    else showList();
+  }
+  /* Đợi trang khởi động xong rồi mới thay bằng Sổ lớp, để không còn sót khung "Đang mở…" */
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(start, 0));
+  else setTimeout(start, 0);
 }
 </script>
 </body>
