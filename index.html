@@ -12,13 +12,21 @@
 <title>Sổ lớp</title>
 <style>
   body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f7fb;color:#14233a;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  .card{width:min(92vw,380px);background:#fff;border:1px solid #dde5f0;border-radius:16px;padding:28px 24px;box-shadow:0 6px 24px rgba(20,35,58,.07);text-align:center}
-  .logo{width:64px;height:64px;border-radius:16px;margin:0 auto 14px;display:block}
+  .card{width:min(92vw,400px);background:#fff;border:1px solid #dde5f0;border-radius:16px;padding:28px 22px;box-shadow:0 6px 24px rgba(20,35,58,.07);text-align:center}
+  .logo{width:60px;height:60px;border-radius:15px;margin:0 auto 12px;display:block}
   h1{font-size:22px;margin:0 0 4px}
   p{margin:0 0 16px;color:#53627a;font-size:14px}
+  .list{display:grid;gap:10px;text-align:left}
+  .cls{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:14px;border:1px solid #dde5f0;border-radius:12px;background:#f9fbfe;cursor:pointer;font:inherit;color:inherit;text-align:left;min-height:44px}
+  .cls:hover{border-color:#1f4e8c}
+  .cls b{display:block;font-size:16px}
+  .cls small{color:#53627a;font-size:13px}
+  .cls .st{margin-left:auto;font-size:12px;color:#2e7d32;white-space:nowrap}
+  .cls .st.no{color:#9a6700}
   input{width:100%;box-sizing:border-box;font-size:16px;padding:12px 14px;border:1px solid #c9d6e8;border-radius:10px;margin-bottom:12px}
-  input:focus{outline:2px solid #1f4e8c;outline-offset:1px}
-  button{width:100%;font-size:16px;font-weight:600;padding:12px;border:0;border-radius:10px;background:#1f4e8c;color:#fff;cursor:pointer;min-height:44px}
+  input:focus,.cls:focus{outline:2px solid #1f4e8c;outline-offset:1px}
+  button.main{width:100%;font-size:16px;font-weight:600;padding:12px;border:0;border-radius:10px;background:#1f4e8c;color:#fff;cursor:pointer;min-height:44px}
+  button.link{background:none;border:0;color:#1f4e8c;font:inherit;font-size:14px;margin-top:12px;cursor:pointer;min-height:44px}
   .err{color:#b3261e;font-size:14px;min-height:20px;margin-top:10px}
   .spin{width:28px;height:28px;border:3px solid #dde5f0;border-top-color:#1f4e8c;border-radius:50%;margin:8px auto;animation:r 1s linear infinite}
   @keyframes r{to{transform:rotate(360deg)}}
@@ -26,80 +34,129 @@
 </style>
 </head>
 <body>
-<div class="card" id="box">
+<div class="card">
   <img class="logo" src="icon-192.png" alt="">
-  <h1>Sổ lớp</h1>
+  <h1 id="ttl">Sổ lớp</h1>
   <p id="msg">Đang mở…</p>
   <div class="spin" id="spin"></div>
+  <div class="list" id="list" hidden></div>
   <form id="f" hidden>
-    <input id="k" type="password" autocomplete="current-password" placeholder="Mã truy cập" required>
-    <button type="submit">Mở Sổ lớp</button>
+    <input id="k" type="password" autocomplete="current-password" placeholder="Mã truy cập của lớp này" required>
+    <button class="main" type="submit">Mở Sổ lớp</button>
+    <button class="link" type="button" id="back">← Chọn lớp khác</button>
   </form>
   <div class="err" id="err"></div>
 </div>
 <script>
 {
-  /* Địa chỉ API của Sổ lớp (bản triển khai "API cho app Sổ lớp" trong Apps Script của sheet) */
-  const API = "https://script.google.com/macros/s/AKfycbzTziKD9FwWnFkJsqgIfVw-kqB9kMWEVAD8CnGDak_MrM6yx-TKvSmKYrhvZulxxvcd/exec";
-  const LS_HTML = "SL_APP_HTML", LS_V = "SL_APP_V", LS_KEY = "SL_KEY";
+  /* Các lớp: mỗi lớp là một sheet riêng, có API và mã truy cập riêng (bản triển khai "API cho app Sổ lớp") */
+  const CLASSES = [
+    { id: "t23", name: "Chiều T2–T3", sub: "Quản trị IMC · MAR42107",
+      api: "https://script.google.com/macros/s/AKfycbzTziKD9FwWnFkJsqgIfVw-kqB9kMWEVAD8CnGDak_MrM6yx-TKvSmKYrhvZulxxvcd/exec" },
+    { id: "cn", name: "Sáng T3–CN", sub: "Quản trị IMC · MAR42108",
+      api: "https://script.google.com/macros/s/AKfycbyZ4hHHcRobhEdfuTzuizUH_cGa1eLM_MZDAO9qE6ESqP5rzO3I7zuxnSCsP3l0C-Ek/exec" }
+  ];
   const $ = id => document.getElementById(id);
   const get = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
   const set = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} };
+  const K = c => "SL_KEY_" + c.id, H = c => "SL_APP_HTML_" + c.id, V = c => "SL_APP_V_" + c.id;
+  let cur = null;
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
-  function api(fn, args) {
-    return fetch(API, { method: "POST", body: JSON.stringify({ key: get(LS_KEY), fn: fn, args: args || [] }) })
+  /* Chuyển dữ liệu của bản app một-lớp cũ (nếu có) sang lớp Chiều T2–T3 */
+  if (get("SL_KEY") && !get(K(CLASSES[0])) && !get("SL_LAST")) set(K(CLASSES[0]), get("SL_KEY"));
+  if (get("SL_APP_HTML") && !get(H(CLASSES[0]))) { set(H(CLASSES[0]), get("SL_APP_HTML")); set(V(CLASSES[0]), get("SL_APP_V")); }
+  set("SL_APP_HTML", ""); set("SL_APP_V", "");
+
+  function api(c, fn) {
+    return fetch(c.api, { method: "POST", body: JSON.stringify({ key: get(K(c)), fn: fn, args: [] }) })
       .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.e || "Lỗi máy chủ"); return j.r; });
   }
 
-  /* Gắn địa chỉ API + kiểm tra giao diện mới vào trang Sổ lớp rồi hiển thị */
-  function render(html, v) {
-    const head = '<script>window.SL_API_URL=' + JSON.stringify(API) + ';<\/script>' +
+  /* Hiển thị Sổ lớp của lớp c: giao diện tải từ Apps Script của chính lớp đó */
+  function render(c, html, v) {
+    set("SL_LAST", c.id);
+    set("SL_KEY", get(K(c)));            /* giao diện Sổ lớp đọc mã ở khoá SL_KEY */
+    const head = '<script>window.SL_API_URL=' + JSON.stringify(c.api) + ';<\/script>' +
       '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">' +
       '<meta name="theme-color" content="#1f4e8c"><meta name="apple-mobile-web-app-capable" content="yes">';
-    const tail = '<script>(function(){var A=' + JSON.stringify(API) + ',V=' + JSON.stringify(v || "") + ';' +
-      'setTimeout(function(){var k="";try{k=localStorage.getItem("SL_KEY")||""}catch(e){}' +
+    const sw = CLASSES.length > 1 ? '<a href="./?chon=1" style="position:fixed;left:12px;bottom:12px;z-index:97;background:#1f4e8c;color:#fff;' +
+      'border-radius:999px;padding:8px 14px;font:600 13px/1 system-ui;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.18)">⇄ ' +
+      c.name.replace(/</g, "&lt;") + '</a>' : '';
+    const tail = sw + '<script>(function(){var A=' + JSON.stringify(c.api) + ',HK=' + JSON.stringify(H(c)) + ',VK=' + JSON.stringify(V(c)) +
+      ',V=' + JSON.stringify(v || "") + ';setTimeout(function(){var k="";try{k=localStorage.getItem("SL_KEY")||""}catch(e){}' +
       'fetch(A,{method:"POST",body:JSON.stringify({key:k,fn:"SL_appHtml",args:[]})}).then(function(r){return r.json()}).then(function(j){' +
-      'if(j.ok&&j.r&&j.r.v&&j.r.v!==V){try{localStorage.setItem("SL_APP_HTML",j.r.html);localStorage.setItem("SL_APP_V",j.r.v)}catch(e){}' +
+      'if(j.ok&&j.r&&j.r.v&&j.r.v!==V){try{localStorage.setItem(HK,j.r.html);localStorage.setItem(VK,j.r.v)}catch(e){}' +
       'if(typeof toast==="function")toast("Đã có giao diện Sổ lớp mới — mở lại app để dùng",6000)}}).catch(function(){})},4000)})();<\/script>';
     let out = html.replace(/<head([^>]*)>/i, m => m + head);
     out = out.replace(/<\/body>/i, tail + "</body>");
     document.open(); document.write(out); document.close();
   }
 
-  function askKey(errMsg) {
-    $("spin").hidden = true;
-    $("msg").textContent = "Nhập mã truy cập để mở Sổ lớp trên thiết bị này (chỉ cần nhập một lần).";
-    $("f").hidden = false; $("err").textContent = errMsg || "";
+  function showList() {
+    cur = null;
+    $("spin").hidden = true; $("f").hidden = true; $("err").textContent = "";
+    $("ttl").textContent = "Sổ lớp"; $("msg").textContent = "Chọn lớp để mở";
+    const L = $("list"); L.hidden = false; L.textContent = "";
+    CLASSES.forEach(c => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "cls";
+      const t = document.createElement("span");
+      const n = document.createElement("b"); n.textContent = c.name;
+      const s = document.createElement("small"); s.textContent = c.sub;
+      t.append(n, s);
+      const st = document.createElement("span"); const has = !!get(K(c));
+      st.className = "st" + (has ? "" : " no"); st.textContent = has ? "Đã nhập mã" : "Cần mã";
+      b.append(t, st);
+      b.addEventListener("click", () => open(c));
+      L.appendChild(b);
+    });
+  }
+
+  function askKey(c, errMsg) {
+    cur = c;
+    $("list").hidden = true; $("spin").hidden = true;
+    $("ttl").textContent = c.name;
+    $("msg").textContent = "Nhập mã truy cập của lớp " + c.name + " (mỗi thiết bị chỉ cần nhập một lần).";
+    $("f").hidden = false; $("err").textContent = errMsg || ""; $("k").value = "";
     $("k").focus();
   }
 
-  function loadFresh() {
-    $("spin").hidden = false; $("f").hidden = true; $("err").textContent = "";
-    $("msg").textContent = "Đang tải Sổ lớp lần đầu…";
-    api("SL_appHtml").then(r => {
-      set(LS_HTML, r.html); set(LS_V, r.v);
-      render(r.html, r.v);
+  function loadFresh(c) {
+    $("list").hidden = true; $("f").hidden = true; $("spin").hidden = false; $("err").textContent = "";
+    $("ttl").textContent = c.name; $("msg").textContent = "Đang tải Sổ lớp lần đầu…";
+    api(c, "SL_appHtml").then(r => {
+      set(H(c), r.html); set(V(c), r.v);
+      render(c, r.html, r.v);
     }).catch(e => {
       const m = (e && e.message) || String(e);
-      if (/mã truy cập/i.test(m)) { set(LS_KEY, ""); askKey("Mã truy cập không đúng."); }
-      else askKey("Không kết nối được: " + m);
+      if (/mã truy cập/i.test(m)) { set(K(c), ""); askKey(c, "Mã truy cập không đúng."); }
+      else askKey(c, "Không kết nối được: " + m);
     });
+  }
+
+  function open(c) {
+    if (!get(K(c))) return askKey(c);
+    const html = get(H(c));
+    if (html) render(c, html, get(V(c))); else loadFresh(c);
   }
 
   $("f").addEventListener("submit", ev => {
     ev.preventDefault();
     const k = $("k").value.trim();
-    if (!k) return;
-    set(LS_KEY, k);
-    loadFresh();
+    if (!k || !cur) return;
+    set(K(cur), k);
+    loadFresh(cur);
   });
+  $("back").addEventListener("click", showList);
 
-  const cached = get(LS_HTML);
-  if (!get(LS_KEY)) askKey();
-  else if (cached) render(cached, get(LS_V));
-  else loadFresh();
+  /* Mở thẳng lớp dùng lần trước; ?chon=1 để hiện danh sách lớp; ?lop=cn để mở lớp cụ thể */
+  const q = new URLSearchParams(location.search);
+  const pick = CLASSES.find(c => c.id === q.get("lop"));
+  const last = CLASSES.find(c => c.id === get("SL_LAST"));
+  if (pick) open(pick);
+  else if (!q.has("chon") && last && get(K(last))) open(last);
+  else showList();
 }
 </script>
 </body>
