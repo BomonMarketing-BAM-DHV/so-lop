@@ -1,6 +1,6 @@
 /* Sổ lớp – service worker: lưu khung app để vẫn mở được khi mạng chậm/mất.
    Dữ liệu lớp KHÔNG lưu ở đây (đi thẳng tới API của Google). */
-const CACHE = "solop-v2";
+const CACHE = "solop-v3";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
@@ -22,7 +22,7 @@ self.addEventListener("fetch", e => {
         if (!done && (r || final)) { done = true; resolve(r || Response.error()); }
       });
       const t = setTimeout(() => fallback(false), 3000);
-      fetch(e.request).then(r => {
+      fetch("index.html", { cache: "no-cache" }).then(r => {   /* luôn hỏi lại máy chủ, tránh bản cũ trong bộ nhớ trình duyệt */
         clearTimeout(t);
         if (r.ok) caches.open(CACHE).then(c => c.put("index.html", r.clone()));
         if (!done) { done = true; resolve(r); }
