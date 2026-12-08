@@ -1,0 +1,29 @@
+"use client";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./public-config";
+
+export const supabaseConfigured = SUPABASE_PUBLISHABLE_KEY !== "";
+
+let client: SupabaseClient | null = null;
+
+/** Supabase client dùng trong trình duyệt (phiên đăng nhập lưu trên thiết bị). */
+export function sb(): SupabaseClient {
+  if (!supabaseConfigured) throw new Error("Chưa cấu hình khoá Supabase");
+  client ??= createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  });
+  return client;
+}
+
+/** Đổi lỗi Supabase/Postgres sang câu tiếng Việt dễ hiểu. */
+export function viError(e: unknown): string {
+  const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  if (/Invalid login credentials/i.test(m)) return "Email hoặc mật khẩu không đúng.";
+  if (/Email not confirmed/i.test(m)) return "Email chưa được xác nhận. Kiểm tra hộp thư, hoặc tắt \"Confirm email\" trong Supabase.";
+  if (/User already registered/i.test(m)) return "Email này đã có tài khoản. Hãy đăng nhập.";
+  if (/Password should be at least/i.test(m)) return "Mật khẩu cần ít nhất 6 ký tự.";
+  if (/requests_no_dup/.test(m)) return "Đơn này bị trùng (cùng loại, cùng ngày).";
+  if (/classes_semester_id_section_code_key/.test(m)) return "Học kỳ này đã có lớp mang mã đó.";
+  if (/Failed to fetch|NetworkError/i.test(m)) return "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.";
+  return m;
+}

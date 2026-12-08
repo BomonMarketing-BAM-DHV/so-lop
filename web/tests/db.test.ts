@@ -1,0 +1,301 @@
+// Kiểm thử migration 0001–0003 trên PGlite (Postgres chạy trong Node), giả lập
+// môi trường Supabase: schema auth, auth.uid(), vai trò anon/authenticated, pgcrypto.
+import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { computeGrade } from "@/lib/grading/compute";
+import { withDefaults } from "@/lib/grading/config";
+
+const MIG = join(__dirname, "..", "..", "supabase", "migrations");
+const sql = (f: string) => readFileSync(join(MIG, f), "utf8");
+
+const T1 = "00000000-0000-0000-0000-000000000001";
+const T2 = "00000000-0000-0000-0000-000000000002"; // giảng viên khác
+const S1 = "00000000-0000-0000-0000-000000000003"; // sinh viên có trong lớp
+const X = "00000000-0000-0000-0000-000000000004"; // người lạ
+
+let db: PGlite;
+
+async function as<T = Record<string, unknown>>(uid: string | null, q: string, params: unknown[] = []) {
+  return db.transaction(async (tx) => {
+    if (uid) {
+      await tx.exec(`set local role authenticated; select set_config('request.jwt.claim.sub', '${uid}', true);`);
+    } else {
+      await tx.exec(`set local role anon; select set_config('request.jwt.claim.sub', '', true);`);
+    }
+    return (await tx.query<T>(q, params)).rows;
+  });
+}
+
+async function signUp(id: string, email: string) {
+  await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, '{}')`, [id, email]);
+}
+
+beforeAll(async () => {
+  db = new PGlite({ extensions: { pgcrypto } });
+  await db.exec(`
+    create schema extensions;
+    create extension pgcrypto schema extensions;
+    create role anon nologin; create role authenticated nologin;
+    create schema auth;
+    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth, public, extensions to anon, authenticated;
+    grant execute on function auth.uid() to anon, authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant all on functions to anon, authenticated;
+    alter default privileges in schema public grant all on sequences to anon, authenticated;
+    -- Supabase Storage (rút gọn): đủ để migration tạo bucket + chính sách
+    create schema storage;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
+    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
+    alter table storage.objects enable row level security;
+    set search_path = public, extensions;
+    alter database template1 set search_path = public, extensions;
+  `);
+  await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql"]) await db.exec(sql(f));
+  await signUp(T1, "gv1@example.com");
+});
+
+describe("tạo hồ sơ khi đăng ký", () => {
+  it("người đầu tiên là admin, email được admin mời là lecturer, còn lại là student", async () => {
+    await signUp(X, "nguoila@example.com");
+    await as(T1, `select admin_invite_lecturer('GV2@example.com')`);
+    await expect(as(X, `select admin_invite_lecturer('x@example.com')`)).rejects.toThrow(/quản trị/);
+    expect(await as(T1, `select * from admin_pending_invites()`)).toHaveLength(1);
+    await signUp(T2, "GV2@example.com");
+    const r = await db.query<{ id: string; role: string }>(`select id, role from profiles order by id`);
+    expect(r.rows).toEqual([
+      { id: T1, role: "admin" },
+      { id: T2, role: "lecturer" },
+      { id: X, role: "student" },
+    ]);
+    expect(await as(T1, `select * from admin_pending_invites()`)).toHaveLength(0);
+    await expect(as(T1, `select admin_set_role($1, 'student')`, [T1])).rejects.toThrow(/chính mình/);
+  });
+});
+
+describe("công thức điểm (LEGACY_LOGIC §3.4) qua hàm của giảng viên", () => {
+  let C = "";
+  beforeAll(async () => {
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK1') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'MAR421', 'IMC', 'mar42109', 'Chiều T6', 'ĐH Văn Hiến', 15::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, '[{"mssv":"sv0000001 ","ho_ten":"SV A","email":"sva@st.example.com"},{"mssv":"SV0000002","ho_ten":"SV B"},{"mssv":"","ho_ten":"x"}]')`, [C]);
+    await as(T1, `select set_session_dates($1, array(select date '2026-09-18' + (g-1)*7 from generate_series(1,15) g))`, [C]);
+    await as(T1, `select set_group(e.id, 'TT', '3'), set_group(e.id, 'CK', 'Nhóm 3') from enrollments e where class_id = $1`, [C]);
+    await as(T1, `update class_groups set score = case kind when 'TT' then 7.8 else 8.6 end where class_id = $1`, [C]);
+    await as(T1, `update enrollments set bonus_kk = 0.3 where class_id = $1`, [C]);
+    await as(T1, `insert into attendance (session_id, enrollment_id, present)
+      select s.id, e.id, not (st.student_code = 'SV0000001' and s.no = 2)
+      from sessions s join enrollments e on e.class_id = s.class_id join students st on st.id = e.student_id
+      where s.class_id = $1 and s.no <= 11`, [C]);
+    await as(T1, `insert into requests (class_id, enrollment_id, type, for_date, points)
+      select $1, e.id, v.t::request_type, v.d, v.p from enrollments e join students st on st.id = e.student_id,
+      (values ('leave', date '2026-09-25', null::numeric), ('bonus', date '2026-11-16', 4), ('bonus', date '2026-10-09', 2)) v(t, d, p)
+      where st.student_code = 'SV0000001'`, [C]);
+  });
+
+  it("SV0000001: TX 8,0 · GK 8,2 · CK 8,6 · Cải thiện chuyên cần", async () => {
+    const r = await as<Record<string, string>>(T1, `select st.student_code, g.sessions_held, g.tx, g.gk, g.ck, g.attendance_status
+      from v_grades g join students st on st.id = g.student_id where g.class_id = $1 order by 1`, [C]);
+    expect(r).toHaveLength(2);
+    expect(r[0]).toMatchObject({ student_code: "SV0000001", sessions_held: 11, tx: "8.00", gk: "8.2", ck: "8.6", attendance_status: "Cải thiện chuyên cần" });
+  });
+
+  it("%CK 95% với nhóm 6,6 → 6,3; %CK trống với nhóm 5,6 → 5,6", async () => {
+    await as(T1, `update class_groups set score = 6.6 where class_id = $1 and kind = 'CK'`, [C]);
+    await as(T1, `update enrollments e set ck_pct = 95 from students st where st.id = e.student_id and st.student_code = 'SV0000001' and e.class_id = $1`, [C]);
+    let r = await as<{ ck: string }>(T1, `select g.ck from v_grades g join students st on st.id = g.student_id where g.class_id = $1 and st.student_code = 'SV0000001'`, [C]);
+    expect(r[0].ck).toBe("6.3");
+    await as(T1, `update class_groups set score = 5.6 where class_id = $1 and kind = 'CK'`, [C]);
+    r = await as<{ ck: string }>(T1, `select g.ck from v_grades g join students st on st.id = g.student_id where g.class_id = $1 and st.student_code = 'SV0000002'`, [C]);
+    expect(r[0].ck).toBe("5.6");
+  });
+
+  it("đơn trùng bị chặn ở database", async () => {
+    await expect(as(T1, `insert into requests (class_id, enrollment_id, type, for_date, points)
+      select $1, e.id, 'bonus', date '2026-11-16', 4 from enrollments e join students st on st.id = e.student_id
+      where st.student_code = 'SV0000001'`, [C])).rejects.toThrow(/requests_no_dup/);
+  });
+
+  it("clone_class chép cấu hình, tạo đủ buổi, không chép sinh viên", async () => {
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK2') id`))[0].id;
+    const id = (await as<{ id: string }>(T1, `select clone_class($1, $2, 'MAR42110', 'Thứ 7') id`, [C, sem]))[0].id;
+    const r = await as<{ s: number; e: number }>(T1, `select (select count(*)::int from sessions where class_id = $1) s, (select count(*)::int from enrollments where class_id = $1) e`, [id]);
+    expect(r[0]).toEqual({ s: 15, e: 0 });
+  });
+
+  it("giảng viên khác và khách không thấy, không sửa được lớp này", async () => {
+    expect(await as(T2, `select * from classes where id = $1`, [C])).toHaveLength(0);
+    expect(await as(T2, `select * from v_grades where class_id = $1`, [C])).toHaveLength(0);
+    expect(await as(T2, `select * from students`)).toHaveLength(0);
+    await expect(as(T2, `select * from import_roster($1, '[{"mssv":"Z1","ho_ten":"Z"}]')`, [C])).rejects.toThrow(/quyền/);
+    await expect(as(T2, `select clone_class($1, (select id from semesters limit 1), 'HACK', null)`, [C])).rejects.toThrow();
+    expect(await as(null, `select * from classes`)).toHaveLength(0);
+    await expect(as(null, `select * from v_grades`)).rejects.toThrow(/permission/);
+    await expect(as(null, `select ensure_semester('x')`)).rejects.toThrow(/permission/);
+  });
+
+  it("sinh viên: tự nhận MSSV theo email, chỉ xem điểm khi lớp bật show_grades, gửi đơn chờ duyệt", async () => {
+    await signUp(S1, "sva@st.example.com");
+    const p = await db.query<{ role: string; student_code: string }>(`select role, student_code from profiles where id = $1`, [S1]);
+    expect(p.rows[0]).toEqual({ role: "student", student_code: "SV0000001" });
+
+    expect(await as(S1, `select * from v_grades`)).toHaveLength(0);
+    await as(T1, `update classes set portal = portal || '{"show_grades":true}' where id = $1`, [C]);
+    const g = await as<{ gk: string }>(S1, `select gk from v_grades`);
+    expect(g).toHaveLength(1);
+    expect(await as(S1, `select * from enrollments`)).toHaveLength(1);
+    expect(await as(S1, `select * from students`)).toHaveLength(1);
+    // sessions_held đếm trên cả lớp, không chỉ điểm danh của chính SV
+    expect((await as<{ sessions_held: number }>(S1, `select sessions_held from v_grades`))[0].sessions_held).toBe(11);
+
+    await as(S1, `insert into requests (class_id, enrollment_id, type, for_date, status)
+      select class_id, id, 'late', date '2026-10-02', 'pending' from enrollments`);
+    await expect(as(S1, `insert into requests (class_id, enrollment_id, type, for_date, status)
+      select class_id, id, 'late', date '2026-10-09', 'approved' from enrollments`)).rejects.toThrow(/row-level security/);
+    await expect(as(S1, `update enrollments set bonus_kk = 5`)).resolves.toBeDefined();
+    const kk = await db.query<{ bonus_kk: string }>(`select bonus_kk from enrollments e join students st on st.id = e.student_id where st.student_code = 'SV0000001'`);
+    expect(kk.rows[0].bonus_kk).toBe("0.30"); // SV không tự sửa được điểm
+  });
+
+  it("QR: mã đúng thì điểm danh được, mã sai bị từ chối, chưa bật QR bị chặn", async () => {
+    const tok = (await as<{ slot: number; sig: string }>(T1, `select * from qr_token($1, 12)`, [C]))[0];
+    expect(tok.sig).toHaveLength(16);
+    await expect(as(S1, `select qr_checkin($1, 12, $2, $3)`, [C, tok.slot, tok.sig])).rejects.toThrow(/chưa bật/);
+    await as(T1, `update classes set portal = portal || '{"qr":true}' where id = $1`, [C]);
+    await expect(as(S1, `select qr_checkin($1, 12, $2, 'sai-ma-1234567890')`, [C, tok.slot])).rejects.toThrow(/hết hạn/);
+    const n = await as<{ qr_checkin: number }>(S1, `select qr_checkin($1, 12, $2, $3)`, [C, tok.slot, tok.sig]);
+    expect(n[0].qr_checkin).toBe(1);
+    await expect(as(S1, `select qr_sig($1, 12, 1)`, [C])).rejects.toThrow(/permission/);
+  });
+
+  it("% đóng góp: avg không tính tự chấm, cảnh báo lệch, áp % cho bạn không bị cảnh báo", async () => {
+    const g = (await as<{ id: string }>(T1, `select id from class_groups where class_id = $1 and kind = 'CK'`, [C]))[0].id;
+    const es = await as<{ id: string; code: string }>(T1, `select e.id, st.student_code code from enrollments e join students st on st.id = e.student_id where e.class_id = $1 order by 2`, [C]);
+    const [a, b] = es.map((e) => e.id);
+    await as(T1, `update class_groups set leader_id = $2 where id = $1`, [g, a]);
+    await as(T1, `insert into peer_reviews (group_id, reviewer_id, ratings) values ($1, $2, $4), ($1, $3, $5)`,
+      [g, a, b, JSON.stringify({ [a]: 100, [b]: 70 }), JSON.stringify({ [a]: 90, [b]: 100 })]);
+    const s = await as<{ enrollment_id: string; avg_pct: number; warn: boolean }>(T1, `select enrollment_id, avg_pct, warn from peer_summary($1) order by enrollment_id = $2 desc`, [g, a]);
+    expect(s[0]).toMatchObject({ enrollment_id: a, avg_pct: 90, warn: false }); // tự chấm 100, bạn chấm 90 → lệch 10 ≤ 15
+    expect(s[1]).toMatchObject({ enrollment_id: b, avg_pct: 70, warn: true }); // tự chấm 100 vs 70
+    const n = await as<{ apply_peer_pct: number }>(T1, `select apply_peer_pct($1)`, [g]);
+    expect(n[0].apply_peer_pct).toBe(1);
+    const pct = await as<{ ck_pct: string }>(T1, `select ck_pct from enrollments where id = $1`, [a]);
+    expect(pct[0].ck_pct).toBe("90.00");
+  });
+});
+
+describe("lớp mẫu", () => {
+  it("tạo 24 sinh viên giả, có điểm GK/CK; gọi lại không tạo trùng", async () => {
+    const id = (await as<{ id: string }>(T1, `select create_demo_class() id`))[0].id;
+    const again = (await as<{ id: string }>(T1, `select create_demo_class() id`))[0].id;
+    expect(again).toBe(id);
+    const r = await as<{ n: number; gk: number; ck: number }>(T1, `select count(*)::int n, count(gk)::int gk, count(ck)::int ck from v_grades where class_id = $1`, [id]);
+    expect(r[0]).toEqual({ n: 24, gk: 24, ck: 24 });
+    expect(await as(T2, `select create_demo_class()`)).toHaveLength(1); // GV khác có lớp mẫu riêng
+    await expect(as(X, `select create_demo_class()`)).rejects.toThrow(/Chỉ giảng viên/);
+  });
+
+  it("compute.ts cho ra đúng TX/GK/CK/chuyên cần như v_grades với từng SV lớp mẫu", async () => {
+    const id = (await as<{ id: string }>(T1, `select create_demo_class() id`))[0].id;
+    // thêm vài biến thể để phủ nhiều nhánh công thức
+    await as(T1, `update enrollments set minus_pts = 2, ck_pct = 80 where id in (select id from enrollments where class_id = $1 order by id limit 2)`, [id]);
+    await as(T1, `update enrollments set tt_pct = 90, ck_group_id = null where id in (select id from enrollments where class_id = $1 order by id desc limit 2)`, [id]);
+    const rows = await as<Record<string, string | number | null>>(T1, `
+      select g.*, c.grading, c.session_total, e.minus_pts, e.bonus_kk, e.tt_pct, e.ck_pct,
+             gt.score tt_score_group, gc.score ck_score_group
+      from v_grades g join enrollments e on e.id = g.enrollment_id join classes c on c.id = g.class_id
+      left join class_groups gt on gt.id = e.tt_group_id left join class_groups gc on gc.id = e.ck_group_id
+      where g.class_id = $1`, [id]);
+    expect(rows).toHaveLength(24);
+    const num = (v: unknown) => (v == null ? null : Number(v));
+    const distinctStatus = new Set<string>();
+    for (const r of rows) {
+      const out = computeGrade(withDefaults(r.grading as never), {
+        sessionTotal: Number(r.session_total),
+        heldMarked: Number(r.sessions_held),
+        present: Number(r.present_n),
+        late: Number(r.late_n),
+        early: Number(r.early_n),
+        leave: Number(r.absent_ok),
+        bonusPts: Number(r.bonus_pts),
+        minusPts: Number(r.minus_pts),
+        bonusKk: Number(r.bonus_kk),
+        bt: num(r.bt),
+        ttGroupScore: num(r.tt_score_group),
+        ttPct: num(r.tt_pct),
+        ckGroupScore: num(r.ck_score_group),
+        ckPct: num(r.ck_pct),
+      });
+      expect([out.tx, out.gk, out.ck, out.status]).toEqual([num(r.tx), num(r.gk), num(r.ck), r.attendance_status]);
+      distinctStatus.add(String(r.attendance_status));
+    }
+    expect(distinctStatus.size).toBeGreaterThan(1);
+  });
+});
+
+describe("0004: lịch học, bài tập trễ hạn, form, thống kê admin", () => {
+  let C = "";
+  beforeAll(async () => {
+    C = (await as<{ id: string }>(T1, `select create_demo_class() id`))[0].id;
+  });
+
+  it("apply_class_schedule xếp ngày theo thứ + phòng; lecturer_agenda trả về ca dạy và hạn chót", async () => {
+    await as(T1, `update classes set start_date = '2027-02-22', end_date = null where id = $1`, [C]);
+    await as(T1, `insert into class_schedules (class_id, weekday, start_time, end_time, room) values ($1, 1, '07:00', '09:30', 'A.301'), ($1, 4, '13:00', '15:30', 'B.205')`, [C]);
+    expect((await as<{ n: number }>(T1, `select apply_class_schedule($1) n`, [C]))[0].n).toBe(15);
+    const s = await as<{ no: number; date: string; room: string }>(T1, `select no, to_char(date, 'YYYY-MM-DD') date, room from sessions where class_id = $1 and no in (1, 2, 15) order by no`, [C]);
+    expect(s).toEqual([
+      { no: 1, date: "2027-02-22", room: "A.301" },
+      { no: 2, date: "2027-02-25", room: "B.205" },
+      { no: 15, date: "2027-04-12", room: "A.301" },
+    ]);
+    await as(T1, `insert into assignments (class_id, no, title, due_at, published) values ($1, 9, 'Hạn thử', '2027-02-24 23:59+07', true)`, [C]);
+    const ag = await as<{ kind: string }>(T1, `select kind from lecturer_agenda('2027-02-22', '2027-02-28')`);
+    expect(ag.map((x) => x.kind).sort()).toEqual(["deadline", "session", "session"]);
+    expect(await as(T2, `select * from lecturer_agenda('2027-02-22', '2027-02-28')`)).toHaveLength(0); // GV khác không thấy
+  });
+
+  it("điểm trễ hạn: trễ 26 giờ = 2 ngày × 0,5 → 9 thành 8; có trần trừ tối đa", async () => {
+    const r = await db.query<{ a: string; b: string; c: string; d: number }>(`select
+      effective_score(9, '2027-01-02 02:00+00', '2027-01-01 00:00+00', 0.5, null) a,
+      effective_score(9, '2027-01-02 02:00+00', '2027-01-01 00:00+00', 0.5, 0.5) b,
+      effective_score(9, '2026-12-31 00:00+00', '2027-01-01 00:00+00', 0.5, null) c,
+      late_days('2027-01-01 00:01+00', '2027-01-01 00:00+00') d`);
+    expect(r.rows[0]).toEqual({ a: "8.0", b: "8.5", c: "9.0", d: 1 });
+  });
+
+  it("SV gửi form; SV không thấy bài chưa công bố; bài offline không nộp được", async () => {
+    const SV = "00000000-0000-0000-0000-000000000005";
+    await as(T1, `update students set school_email = 'demo1@st.example.com' where student_code = 'DEMO0001'`);
+    await signUp(SV, "demo1@st.example.com");
+    const ids = await as<{ f: string; h: string; o: string }>(T1, `
+      with f as (insert into assignments (class_id, no, title, mode, is_graded, published, form_schema)
+                 values ($1, 10, 'Khảo sát', 'form', false, true, '[{"id":"q1","type":"text","label":"?"}]') returning id),
+           h as (insert into assignments (class_id, no, title, published) values ($1, 11, 'Chưa công bố', false) returning id),
+           o as (insert into assignments (class_id, no, title, mode, published) values ($1, 12, 'Thuyết trình', 'offline', true) returning id)
+      select f.id f, h.id h, o.id o from f, h, o`, [C]);
+    const { f, h, o } = ids[0];
+    const seen = await as<{ id: string }>(SV, `select id from assignments`);
+    expect(seen.map((x) => x.id)).not.toContain(h);
+    const r = await as<{ timeliness: string }>(SV, `select * from submit_assignment($1, null, '{"q1":"Marketing"}')`, [f]);
+    expect(r[0].timeliness).toBe("Đúng hạn");
+    await expect(as(SV, `select * from submit_assignment($1, null, '{}')`, [h])).rejects.toThrow(/Không tìm thấy/);
+    await expect(as(SV, `select * from submit_assignment($1, null, '{}')`, [o])).rejects.toThrow(/trực tuyến/);
+    await expect(as(SV, `select * from submit_assignment($1, '[{"path":"x","size":1}]', null)`, [f])).rejects.toThrow(/câu trả lời/); // form cần câu trả lời
+    const v = await as<{ n: number }>(SV, `select count(*)::int n from v_submissions`);
+    expect(v[0].n).toBe(1);
+  });
+
+  it("admin_lecturers chỉ trả số đếm; GV thường không gọi được", async () => {
+    const st = await as<{ role: string; classes: number }>(T1, `select role, classes from admin_lecturers() order by created_at`);
+    expect(st.length).toBe(2);
+    await expect(as(T2, `select * from admin_lecturers()`)).rejects.toThrow(/quản trị/);
+  });
+});

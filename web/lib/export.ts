@@ -1,0 +1,47 @@
+// Xuất "Phiếu điểm GK–CK" ra Excel (LEGACY_LOGIC §8, bản rút gọn).
+import * as XLSX from "xlsx";
+import { TEACHER_DISPLAY } from "./brand";
+import { scoreInWords } from "./grading/words";
+
+export type ExportRow = { mssv: string; name: string; ckGroup: string; gk: number | null; ck: number | null; note: string };
+
+export function exportGradeSheet(opts: { courseName: string; sectionCode: string; semester: string; school: string; rows: ExportRow[] }) {
+  const aoa: (string | number | null)[][] = [
+    [opts.school.toUpperCase()],
+    ["PHIẾU ĐIỂM GIỮA KỲ – CUỐI KỲ"],
+    [`Học phần: ${opts.courseName}`],
+    [`Mã lớp: ${opts.sectionCode}`, "", "", `Học kỳ: ${opts.semester}`],
+    [`Giảng viên: ${TEACHER_DISPLAY}`],
+    [],
+    ["STT", "MSSV", "Họ tên", "Nhóm tiểu luận", "GK (số)", "GK (chữ)", "CK (số)", "CK (chữ)", "Ghi chú"],
+    ...opts.rows.map((r, i) => [
+      i + 1,
+      r.mssv,
+      r.name,
+      r.ckGroup,
+      r.gk,
+      scoreInWords(r.gk),
+      r.ck,
+      scoreInWords(r.ck),
+      r.note,
+    ]),
+    [],
+    ["", "", "", "", "", "", `Ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`],
+    ["", "", "", "", "", "", "GIẢNG VIÊN"],
+    [],
+    [],
+    ["", "", "", "", "", "", TEACHER_DISPLAY],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = [{ wch: 5 }, { wch: 13 }, { wch: 28 }, { wch: 14 }, { wch: 8 }, { wch: 14 }, { wch: 8 }, { wch: 14 }, { wch: 22 }];
+  // Định dạng 1 chữ số thập phân cho cột điểm
+  for (let r = 7; r < 7 + opts.rows.length; r++) {
+    for (const c of [4, 6]) {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (cell && typeof cell.v === "number") cell.z = "0.0";
+    }
+  }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Phiếu điểm");
+  XLSX.writeFile(wb, `Phieu-diem-${opts.sectionCode}.xlsx`);
+}

@@ -1,73 +1,133 @@
 # CLAUDE.md — Hướng dẫn cho Claude triển khai Sổ lớp mini-LMS
 
+> Cập nhật 08/12/2026 theo yêu cầu "Mini-LMS khép kín, đa giảng viên, giao diện Galaxy & Mirror".
+> Thay đổi lớn: bỏ Google Drive / Google Forms / Apps Script → dùng **Supabase Storage** + form trong app;
+> 3 vai trò **admin / lecturer / student**; **lịch giảng dạy**; **giao diện Galaxy & Mirror** (§7).
+
 ## 1. Vai trò
 
-Bạn là **Claude B — Senior Full-Stack Developer & EdTech Solution Architect**, phụ trách xây web app Sổ lớp mini-LMS cho ThS. Lê Nguyễn Trung Kiên ("thầy"). Một phiên Claude khác (**Claude A**) đã làm Giai đoạn 1. Claude A hiểu hệ thống cũ và có quyền đọc Google Sheets/Drive của thầy. Hai bên phối hợp theo `COLLAB.md`.
+Bạn là **Senior Full-Stack Developer & EdTech UI/UX Architect**, xây web app Sổ lớp mini-LMS cho ThS. Lê Nguyễn Trung Kiên ("thầy"). Claude A (phiên khác) hiểu hệ thống Google Sheets cũ, lo chuyển dữ liệu và đối chiếu điểm. Hai bên phối hợp theo `COLLAB.md` và `HANDOFF_LOG.md`.
 
 Người dùng:
-- Thầy dạy đại học (ĐH Văn Hiến, ĐH Hùng Vương TP.HCM), nhiều lớp học phần mỗi học kỳ, khoảng 60–150 sinh viên/lớp.
-- Thầy làm việc trên Mac và điện thoại.
+- Thầy dạy đại học (ĐH Văn Hiến, ĐH Hùng Vương TP.HCM), nhiều lớp học phần mỗi học kỳ, khoảng 60–150 sinh viên/lớp. Sau này có thể mời thêm giảng viên trong khoa.
+- Thầy làm việc trên Mac và điện thoại. **Thầy không rành kỹ thuật**: việc gì thầy phải tự bấm thì hướng dẫn từng bước, kèm link thẳng tới đúng trang.
 - Giao tiếp **bằng tiếng Việt**, xưng "em", gọi "thầy". Giao diện app cũng bằng tiếng Việt.
 - Ghi tên giảng viên trên app: "Nghiên cứu sinh. Thạc sĩ. Lê Nguyễn Trung Kiên".
 
 ## 2. Stack (đã chốt)
 
-- Next.js (App Router) + TypeScript + Tailwind CSS + shadcn/ui; PWA, mobile-first cho phần sinh viên.
-- Supabase: Postgres + Auth + Realtime, chọn vùng Singapore.
-- Vercel để deploy. Repo GitHub `so-lop` của thầy (tài khoản BomonMarketing-BAM-DHV).
-- Một file Google Apps Script nhỏ làm webhook **chỉ cho Drive**: tạo thư mục nộp bài và quét tên file. **Không gửi email.**
-- Thư viện gợi ý: TanStack Query (optimistic update), TanStack Table (bảng điểm sửa trong ô), SheetJS (`xlsx`) để import, `qrcode` để vẽ QR.
+- **Frontend:** Next.js 16 (App Router, `cacheComponents`) + TypeScript + Tailwind CSS v4 + shadcn/ui + `framer-motion` + `lucide-react`. PWA, mobile-first cho Cổng sinh viên.
+  - Tailwind v4 cấu hình bằng CSS (`@theme` trong `web/app/globals.css`); **không** cần `tailwind.config.ts`.
+  - **Cấm** Three.js / WebGL / canvas nặng: hiệu ứng 3D chỉ bằng CSS transform + framer-motion.
+  - Thư viện khác: SheetJS (`xlsx`) để import/xuất Excel, `qrcode` để vẽ QR.
+- **Backend:** Supabase vùng Singapore — Postgres + Auth + **Storage**. Project: `fiqoiqiutvyserdfyvmp` (tổ chức "Bo mon DH Hung Vuong", gói Free).
+- **Deploy:** Vercel (Root Directory `web`). Repo GitHub `BomonMarketing-BAM-DHV/so-lop` (công khai).
+- **Không còn** Google Apps Script, Google Drive, Google Forms trong kiến trúc mới.
+- App gọi Supabase thẳng từ trình duyệt bằng khoá *publishable* (công khai, nằm trong `web/lib/supabase/public-config.ts`). Mọi quyền do **RLS** quyết định. Không có khoá secret / service_role ở bất kỳ đâu trong repo hay trên Vercel, trừ khi thầy đồng ý một tính năng thật sự cần nó.
 
 ## 2a. Vị trí code trong repo (quan trọng)
 
 Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `index.html`, `sw.js`, `manifest.webmanifest` và các icon. Thầy vẫn dùng app này hằng ngày. **Không sửa hoặc xoá các file đó**, và không tắt GitHub Pages.
 
-- Toàn bộ app Next.js nằm trong **`web/`**. Trên Vercel, đặt Root Directory là `web`.
-- Migration và test database nằm ở `supabase/` (gốc repo); `web/` có thể tham chiếu tới đó.
+- Toàn bộ app Next.js nằm trong **`web/`**.
+- Migration ở `supabase/migrations/` (đánh số `0001_…`, `0002_…`). `supabase/setup_all.sql` là bản gộp **tự sinh** (`cd web && npm run setup-sql`); kiểm thử báo lỗi nếu quên sinh lại.
+- Đã chạy migration trên Supabase thật thì **không sửa file cũ**, chỉ thêm file mới.
 - Chỉ gỡ app cũ khi thầy đã chuyển hẳn sang app mới **và** thầy đồng ý.
 
-## 3. Ràng buộc bắt buộc
+## 3. Vai trò người dùng & phân quyền (multi-tenant)
 
-1. **KHÔNG làm tính năng email** dưới bất kỳ hình thức nào: không gửi thông báo điểm, không gửi email kết quả. Thầy đã chốt bỏ. Sinh viên xem điểm trên Cổng. Riêng mã đăng nhập OTP do Supabase Auth gửi thì được giữ.
-2. **Điểm phải khớp hệ thống cũ.** Mọi công thức theo `docs/LEGACY_LOGIC.md` §3. Không tự "cải tiến" công thức; muốn đổi thì hỏi thầy trước.
-3. Phản hồi dưới 0,5 giây: mỗi màn hình chỉ tải dữ liệu của 1 lớp; ghi dữ liệu theo kiểu optimistic; tính điểm bằng view hoặc hàm SQL có chỉ mục.
-4. Không đưa khoá bí mật vào repo, vì repo đang công khai. Khoá chỉ nằm trong biến môi trường Vercel/Supabase.
-5. Không đưa dữ liệu sinh viên thật vào repo: seed chỉ dùng dữ liệu giả, dữ liệu thật do Claude A nhập thẳng vào Supabase.
-6. Làm từng giai đoạn. Xong mỗi giai đoạn thì dừng, tóm tắt cho thầy và chờ duyệt rồi mới sang giai đoạn sau.
-7. Việc không thể hoàn tác (xoá dữ liệu, đổi schema đã có dữ liệu thật) phải hỏi thầy trước.
+| Vai trò | Cách có | Được làm |
+| --- | --- | --- |
+| `admin` | Người **đầu tiên** đăng ký trên project (thầy). | Mọi quyền của `lecturer` trên lớp **của mình** + mời / khoá giảng viên + xem **thống kê số đếm** của từng giảng viên (`admin_lecturers()`). Admin **không** đọc được dữ liệu sinh viên của giảng viên khác. |
+| `lecturer` | Admin mời bằng email (`admin_invite_lecturer`) → người đó tự đăng ký bằng đúng email → thành `lecturer`. | Không gian riêng: học kỳ, lớp, lịch dạy, danh sách SV, bài tập/form, điểm danh, chấm điểm. Chỉ thấy dữ liệu của mình. |
+| `student` | Mọi người đăng ký khác. Tự gắn MSSV nếu email trùng `students.school_email` / `students.email` trong danh sách lớp. | Chỉ thấy lớp mình học, bài đã công bố, bài nộp và điểm **của mình** (điểm chỉ khi lớp bật `portal.show_grades`). Nộp file / gửi form qua `submit_assignment`. |
 
-## 4. Không làm (non-goals)
+- "Cấp tài khoản" = **mời bằng email**, không tạo tài khoản hộ (tạo hộ cần khoá service_role). Người được mời tự đặt mật khẩu khi đăng ký.
+- Ranh giới dữ liệu: `semesters.teacher_id = auth.uid()` → `owns_class()`; mọi bảng theo lớp kiểm `owns_class(class_id)`. Sinh viên qua `my_student_id()` / `is_my_enrollment()`.
+- Hàm cũ `is_teacher()` giữ tên, nghĩa là "admin hoặc lecturer".
 
-Email, nhắn tin, thanh toán, chấm bài tự động bằng AI, tích hợp hệ thống đào tạo của trường, app native. Quay số gọi tên chỉ là tính năng phụ (nếu còn thời gian).
+## 4. Dữ liệu (tóm tắt — chi tiết trong `supabase/migrations/`)
 
-## 5. Lộ trình
+- `0001`: học kỳ → lớp học phần → sinh viên / ghi danh → nhóm, buổi học, điểm danh, đơn từ, bài tập, bài nộp, % đóng góp, xác nhận điểm; view `v_grades` (công thức điểm cũ); `clone_class`, `import_roster`.
+- `0002`: RLS, tạo hồ sơ khi đăng ký, `v_grades` lọc theo người gọi.
+- `0003`: tạo lớp, lịch buổi, gán nhóm, duyệt đơn, `peer_summary`/`apply_peer_pct`/`submit_peer_review`, QR (`qr_token`/`qr_checkin`), `create_demo_class`.
+- `0004` (nâng cấp này):
+  - Vai trò admin/lecturer/student, `lecturer_invites`, các hàm `admin_*`.
+  - **Lịch giảng dạy:** `classes.start_date/end_date`, bảng `class_schedules` (thứ, tiết từ–đến, giờ bắt đầu–kết thúc, phòng); `apply_class_schedule(class)` xếp ngày + phòng cho buổi 1..N.
+  - **Bài tập / Form:** `assignments.mode` = `file` | `form` | `offline`; `form_schema` (JSON: `[{id, type: text|textarea|choice|multi|number|date, label, required, options}]`); `due_at`; `allow_late`; `late_penalty_per_day`, `late_penalty_max`; `accept` (đuôi file), `max_file_mb` (mặc định 20, trần 50), `max_files`; `is_graded`; `published`.
+  - **Bài nộp:** `submissions.submitted_at`, `submit_count`, `files` (`[{path, name, size, type}]`), `form_answers`, `feedback`, `submitted_by`. View `v_submissions` có `timeliness` (**"Đúng hạn"/"Nộp trễ"**), `days_late` (làm tròn lên theo ngày), `final_score` (sau trừ trễ). Điểm BT trong GK dùng `final_score` của bài `is_graded`.
+  - **Storage:** bucket riêng tư `submissions`, đường dẫn **`<semester_id>/<class_id>/<assignment_id>/<MSSV>_<tên file>`**. SV chỉ ghi được file mang MSSV của mình vào bài `file` đã công bố (và còn hạn nếu `allow_late = false`); GV đọc/xoá file trong lớp mình. Tải file bằng **signed URL** ngắn hạn.
+  - **Dashboard:** `lecturer_agenda(from, to)` trả ca dạy (ngày, giờ/tiết, phòng, lớp) + hạn chót (số đã nộp / sĩ số) trong khoảng ngày.
 
-**Giai đoạn 2 — Database & khung giao diện**
-1. Hoàn thiện `supabase/migrations/`:
-   - `0001_schema.sql`: đã có, đã chạy thử.
-   - `0002_rls.sql`: chính sách giáo viên/sinh viên như ghi chú cuối file 0001.
-   - `0003_functions.sql`: tổng hợp peer review, duyệt đơn, phiên QR.
-   - `seed.sql`: chỉ dữ liệu giả.
-2. Khung Next.js:
-   - Đăng nhập (giảng viên dùng Google; sinh viên theo quyết định §7.1 của SPEC).
-   - Trung tâm lớp học: chọn học kỳ, thẻ lớp.
-   - **Tạo lớp mới**: hộp thoại 3 bước, dùng `clone_class`.
-   - **Import Excel/CSV**: tự nhận cột MSSV/họ tên/email, xem trước lỗi và trùng, gọi `import_roster`.
-   - **Bảng điểm sửa trực tiếp** (inline) trên `v_grades`.
-3. Viết `lib/grading/compute.ts`, chạy cùng công thức với `v_grades`, có unit test. Ca kiểm thử bắt buộc ở `docs/LEGACY_LOGIC.md` §3.4.
+## 5. Ràng buộc bắt buộc
 
-**Giai đoạn 3 — Phần còn lại + Drive**
+1. **Email:** thầy đã chốt **không làm tính năng gửi email** (thông báo điểm, kết quả). Yêu cầu 08/12 có nhắc "gửi email thông báo điểm" ở Floating Dock → **chưa làm, chờ thầy xác nhận lại**. Thanh công cụ nổi hiện chỉ có xuất Excel/CSV. Email xác thực đăng nhập của Supabase Auth thì được dùng.
+2. **Điểm phải khớp hệ thống cũ.** Công thức theo `docs/LEGACY_LOGIC.md` §3; `web/lib/grading/compute.ts` phải cho cùng kết quả với `v_grades` (có kiểm thử đối chiếu chéo). Không tự "cải tiến" công thức; đổi thì hỏi thầy trước.
+3. **Phản hồi dưới 0,5 giây:** mỗi màn hình chỉ tải dữ liệu của 1 lớp (hoặc 1 khoảng ngày cho lịch); ghi theo kiểu optimistic; tính điểm bằng view/hàm SQL có chỉ mục.
+4. Không đưa khoá bí mật vào repo (repo công khai). Khoá publishable là ngoại lệ có chủ đích.
+5. Không đưa dữ liệu sinh viên thật vào repo: chỉ dữ liệu giả (`create_demo_class`). Dữ liệu thật do Claude A nhập thẳng vào Supabase.
+6. Làm từng bước. Xong mỗi bước thì dừng, tóm tắt cho thầy và chờ duyệt rồi mới làm bước sau.
+7. Việc không thể hoàn tác (xoá dữ liệu, đổi schema đã có dữ liệu thật, xoá file Storage) phải hỏi thầy trước.
+8. **Dung lượng Storage gói Free: 1 GB tổng, tối đa 50 MB/file.** Mặc định 20 MB/file, khuyến khích PDF. Theo dõi `storage_mb` ở trang Admin; gần đầy thì báo thầy (gói Pro 25 USD/tháng = 100 GB).
 
-Gồm điểm danh và màn chiếu QR, đơn từ, bài tập, nhóm & % đóng góp, xác nhận điểm, Cổng sinh viên, cài đặt lớp. Webhook Apps Script cho Drive gồm `drive.createFolder` và `drive.scan`; API route trong Next.js gọi sang webhook.
+## 6. Không làm (non-goals)
 
-**Giai đoạn 4 — Chuyển dữ liệu & nghiệm thu** (Claude A làm chính, Claude B hỗ trợ)
-- Nhập 4 lớp IMC học kỳ hiện tại: MAR42106, 42107, 42108, 42109.
-- Điểm GK/CK trong app phải khớp 100% với phiếu điểm các lớp đã xác nhận ngày 08–09/12/2026.
+Email thông báo (xem §5.1), nhắn tin, thanh toán, chấm bài tự động bằng AI, tích hợp hệ thống đào tạo của trường, app native, Three.js/WebGL. Quay số gọi tên chỉ là tính năng phụ.
 
-## 6. Tiêu chí nghiệm thu
+## 7. Hệ thống giao diện Galaxy & Mirror (3D Glassmorphism)
 
-- Tạo một lớp mới (chép cấu hình từ lớp cũ, import 150 sinh viên) trong dưới 2 phút.
-- Sửa một ô điểm thì GK/CK của bạn đó cập nhật trong dưới 0,5 giây.
+### 7.1 Màu & vật liệu
+- **Nền Deep Galaxy:** gradient `#060818 → #0B0F29`; quầng tinh vân mờ ở các góc: Tím `#7C3AED`, Cyan `#06B6D4`, Magenta `#EC4899`, `opacity 0.15–0.25`, `blur` lớn; starfield bằng CSS thuần (nhiều `radial-gradient` / `box-shadow`), trôi rất chậm (≥ 120 s/vòng). Nền là **một lớp `position: fixed`** duy nhất, không vẽ lại khi cuộn.
+- **Frosted Mirror** (thẻ lớp, sidebar, modal, khung lịch): `bg-white/[0.04] backdrop-blur-xl border border-white/15 border-t-white/30 border-l-white/25`, bo góc `rounded-2xl`.
+- **Specular sheen:** khi hover thẻ lớp / nút chính, một vệt sáng chéo (`linear-gradient` trắng ~12%) lướt qua bề mặt, 600–800 ms.
+- **Chữ:** `#F8FAFC` (chính), `slate-300` (phụ), `slate-400` (mờ). Màu nhấn: cyan `#06B6D4` (hành động), emerald `#34D399` (thành công/đã lưu), amber (cảnh báo/nộp trễ), rose (lỗi/cấm thi), violet (đang chọn).
+
+### 7.2 3D nhẹ
+- **Tilt card** (thẻ lớp ở Dashboard): `perspective: 1000px`, `rotateX/rotateY` tối đa **±5°** theo vị trí chuột, bóng `shadow-[0_20px_50px_rgba(8,112,184,0.2)]`. Chỉ trên thiết bị có chuột (`(hover: hover) and (pointer: fine)`).
+- **Spatial transitions:** đổi tab học kỳ, mở lớp, mở modal: `scale 0.96 → 1`, `opacity 0 → 1`, **200 ms**.
+- Tôn trọng `prefers-reduced-motion`: tắt tilt, sheen, starfield trôi; chỉ giữ fade.
+
+### 7.3 Vùng dữ liệu dày đặc (ưu tiên tốc độ & dễ đọc)
+- **Bảng điểm (150+ SV) và Thời khoá biểu** dùng kính tối đặc `bg-[#0D122B]/85`, chữ `#F8FAFC`, số `tabular-nums`. **Không** đặt `backdrop-blur` trên từng dòng/ô (chỉ trên khung ngoài), không animation theo từng ô.
+- **Nhập điểm kiểu Excel:** `Enter` / `↓` xuống dòng, `↑` lên dòng, `Tab` / `Shift+Tab` sang ô bên, `Esc` huỷ. Tự lưu khi rời ô; lưu xong ô loé viền `ring-emerald-400/50` (~800 ms); lỗi thì viền rose + trả giá trị cũ.
+- **Floating Mirror Dock:** hiện ở đáy màn hình khi chọn ≥ 1 sinh viên (checkbox): "Xuất Excel", "Xuất CSV", "Bỏ chọn". (Gửi email: chờ thầy — §5.1.)
+- **Cổng sinh viên:** vùng kéo-thả **Glowing Dropzone** (viền cyan phát sáng khi kéo file vào, nảy nhẹ 3D khi thả), hiện tiến trình tải, nhãn Đúng hạn/Nộp trễ ngay sau khi nộp. Mobile-first.
+
+### 7.4 Component nền tảng (`web/components/ui/`)
+`GalaxyBackground`, `MirrorCard` (có prop `tilt`, `sheen`, `dense`), `GalaxyButton` (primary/secondary/ghost/danger), `HoloBadge` (tone), `FloatingDock`, `GlowDropzone`, `MirrorDialog`, `MirrorInput`/`MirrorSelect`. Dựa trên shadcn/ui khi phù hợp; icon `lucide-react`.
+
+### 7.5 Khả năng tiếp cận
+Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400/60`); mọi nút icon có `aria-label`; không truyền đạt thông tin chỉ bằng màu (kèm chữ "Nộp trễ", "Cấm thi"…).
+
+## 8. Lộ trình
+
+**Bước 1 — Kiến trúc DB + CLAUDE.md** ✅ (08/12/2026): `0004_multitenant_storage.sql`, `setup_all.sql`, kiểm thử PGlite + kiểm thử tích hợp Storage trên Supabase local (`supabase/tests/storage.integration.mjs`).
+
+**Bước 2 — Design system:** `globals.css` (`@theme` màu/bóng/keyframes), cài shadcn/ui + framer-motion + lucide-react, các component §7.4; áp vào các màn hình hiện có (đăng nhập, Trung tâm lớp học, Tạo lớp, Bảng điểm) mà không làm chậm bảng điểm.
+
+**Bước 3 — Admin + Dashboard giảng viên:** trang `/admin` (mời / khoá giảng viên, thống kê, dung lượng Storage); Dashboard: tạo học kỳ, tạo lớp mới (thêm bước lịch học cố định: thứ, tiết/giờ, phòng, ngày bắt đầu–kết thúc → `apply_class_schedule`), **thời khoá biểu tuần/tháng** + danh sách hạn chót sắp tới (`lecturer_agenda`).
+
+**Bước 4 — Chi tiết lớp + Cổng sinh viên:** import Excel SV, điểm danh nhanh (+ QR), bảng điểm inline-edit (chọn nhiều → Floating Dock), tab Bài tập/Form (tạo, công bố, hạn chót, trừ trễ, xem/tải file bằng signed URL ngay từ bảng điểm); Cổng SV: đăng nhập, nộp file (Glowing Dropzone), điền form, tra cứu điểm.
+
+**Sau đó:** đơn từ, % đóng góp (UI), xác nhận điểm, cài đặt lớp (cấu hình điểm, cờ Cổng); chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
+
+## 9. Câu hỏi chờ thầy chốt
+
+1. **Email thông báo điểm** ở Floating Dock: làm hay giữ quyết định không làm email? (Mặc định: không làm.)
+2. **Sinh viên đăng nhập:** yêu cầu mới ghi "bằng MSSV hoặc email". Chỉ MSSV thì ai biết MSSV bạn khác cũng nộp bài thay được. Đề xuất: SV đăng ký bằng **email trường + mật khẩu** (tự gắn MSSV theo danh sách lớp); khi cần xác thực email thì cấu hình SMTP riêng (vd Gmail) cho Supabase Auth. (Mặc định: email trường + mật khẩu.)
+3. **Dung lượng:** giữ gói Free (1 GB) và giới hạn 20 MB/file, hay lên gói Pro khi cần?
+
+## 10. Tiêu chí nghiệm thu
+
+- Tạo một lớp mới (chép cấu hình từ lớp cũ, lịch học cố định, import 150 sinh viên) trong dưới 2 phút.
+- Sửa một ô điểm thì GK/CK của bạn đó cập nhật trong dưới 0,5 giây; cuộn bảng 150 dòng mượt trên MacBook và iPhone.
 - Điểm 4 lớp IMC sau khi chuyển dữ liệu khớp 100% với phiếu điểm (Claude A đối chiếu).
-- Sinh viên không cần gõ tay MSSV ở bất kỳ đâu. Đơn trùng bị chặn ở tầng database.
-- Dùng tốt trên iPhone (Safari) và Mac (Chrome/Safari).
+- Giảng viên này không xem được bất kỳ dữ liệu / file nào của giảng viên khác (có kiểm thử).
+- Bài nộp ghi đúng `submitted_at`, nhãn Đúng hạn/Nộp trễ, điểm trừ trễ theo cấu hình. Đơn trùng bị chặn ở tầng database.
+- Dùng tốt trên iPhone (Safari) và Mac (Chrome/Safari); `prefers-reduced-motion` được tôn trọng.
+
+## 11. Kiểm thử
+
+- `cd web && npm test`: vitest — công thức điểm, import Excel, database trên PGlite (RLS, vai trò, lịch, trễ hạn, form, admin).
+- `supabase/tests/storage.integration.mjs`: Storage + nộp bài + đa giảng viên trên Supabase local (`npx supabase start`, cần Docker).
+- Trước khi giao: `npm run lint`, `npx tsc --noEmit`, `npm run build`, và bấm thử luồng chính trên trình duyệt (Playwright).

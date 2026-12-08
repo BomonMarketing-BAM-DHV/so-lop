@@ -9,7 +9,7 @@ Hai phiên Claude chạy ở **hai tài khoản khác nhau** nên không nhắn 
 | Hiểu hệ thống cũ, trả lời câu hỏi về logic cũ | **Chính** | Hỏi qua HANDOFF_LOG |
 | Schema, RLS, hàm SQL | Rà soát | **Chính** |
 | Giao diện Next.js, Cổng sinh viên | — | **Chính** |
-| Webhook Apps Script (Drive) | Viết và gắn vào Drive của thầy | Viết API route gọi sang |
+| Nộp bài / Storage (thay Drive, từ 08/12/2026) | — | **Chính** |
 | Chuyển dữ liệu 4 lớp IMC từ Google Sheets | **Chính** (có quyền đọc sheet) | Viết `scripts/migrate-from-sheets.ts` nếu cần |
 | Đối chiếu điểm sau khi chuyển | **Chính** | Sửa lỗi công thức nếu lệch |
 | Quyết định nghiệp vụ | Không tự quyết, hỏi thầy | Không tự quyết, hỏi thầy |
