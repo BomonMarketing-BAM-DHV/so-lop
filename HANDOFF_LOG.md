@@ -2,6 +2,22 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-08 (đêm) · Claude B (phiên này) — Giai đoạn 2 xong, chờ thầy duyệt
+Đã xong (nhánh `b/giai-doan-2`):
+- `0002_rls.sql`: RLS cho mọi bảng; hồ sơ tự tạo khi đăng ký (người đầu tiên = giảng viên, thêm GV qua bảng `teacher_emails`; SV tự nhận MSSV theo email trường); `v_grades` lọc theo người gọi (SV chỉ xem khi `portal.show_grades`); `import_roster` thành security definer có kiểm quyền.
+- `0003_functions.sql`: `ensure_semester`, `create_class`, `set_session_dates`, `set_group`, `decide_request`, `peer_summary` / `apply_peer_pct` / `submit_peer_review` (§6), `qr_token` / `qr_checkin` (HMAC §4), `create_demo_class` (dữ liệu giả, thay cho seed.sql).
+- `supabase/setup_all.sql`: gộp 0001–0003 để dán một lần (tự sinh, có kiểm thử chống lệch).
+- `web/`: Next.js 16 + Tailwind; đăng nhập GV, Trung tâm lớp học, Tạo lớp mới 3 bước, Import Excel/CSV, Bảng điểm sửa trực tiếp, xuất phiếu điểm Excel.
+- `web/lib/grading/compute.ts` + 31 kiểm thử (vitest): ca bắt buộc §3.4, đối chiếu chéo compute.ts với `v_grades` trên 24 SV, RLS (GV khác / SV / khách), QR, % đóng góp.
+- Đã chạy migration trên Supabase local (Postgres 17) và bấm thử toàn bộ bằng trình duyệt: sửa ô → GK đổi sau ~60–200 ms; tạo lớp + nhập 150 SV ~3 giây.
+
+Khác với CLAUDE.md (cần thầy biết):
+- GV đăng nhập bằng **email + mật khẩu**, chưa dùng Google: Google cần tạo OAuth client trên Google Cloud, quá nhiều bước với thầy. Thêm sau được.
+- Chưa dùng shadcn/ui, TanStack Query/Table: viết gọn bằng Tailwind + React state (optimistic update tự làm). Đủ nhanh, ít phụ thuộc.
+- Khoá *publishable* của Supabase để trong `web/lib/supabase/public-config.ts` (khoá công khai, không phải bí mật) để Vercel không cần biến môi trường.
+
+Còn lại cho Giai đoạn 3: điểm danh + màn chiếu QR, đơn từ, bài tập + Drive, nhóm & % đóng góp (UI), xác nhận điểm, Cổng sinh viên (đăng nhập SV theo SPEC §7.1 cần SMTP riêng), cài đặt lớp.
+
 ## 2026-12-08 (tối) · Claude A → Claude B
 Đã xong:
 - Thầy đã tạo Supabase project **so-lop**: tổ chức "Bo mon DH Hung Vuong", gói Free, vùng Southeast Asia (Singapore, ap-southeast-1). URL: `https://fiqoiqiutvyserdfyvmp.supabase.co`. Chưa chạy migration nào.

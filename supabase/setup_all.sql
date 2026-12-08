@@ -1,0 +1,837 @@
+-- =====================================================================
+-- Sổ lớp · setup_all.sql — TỰ SINH từ supabase/migrations/, đừng sửa tay.
+-- Cách dùng (chỉ chạy MỘT LẦN trên project mới): Supabase → SQL Editor → New query
+-- → dán toàn bộ file này → Run.
+-- =====================================================================
+
+-- >>>>> 0001_schema.sql
+-- =====================================================================
+-- Sổ lớp mini-LMS · 0001_schema.sql  (BẢN NHÁP từ Giai đoạn 1)
+-- Chạy trên Supabase SQL Editor. Đã chạy thử được trên Postgres 16 (PGlite).
+-- Phạm vi: bảng, chỉ mục, view tính điểm v_grades, hàm clone_class, import_roster.
+-- CHƯA có: RLS chi tiết (0002_rls.sql) — Giai đoạn 2 làm.
+-- KHÔNG có tính năng email (đã chốt bỏ).
+-- Quy ước % đóng góp: lưu 0–100, NULL = 100%.
+-- =====================================================================
+
+create extension if not exists pgcrypto;
+
+-- ===== DANH MỤC =====
+create type group_kind   as enum ('TT','CK');                 -- TT = thuyết trình, CK = tiểu luận cuối kỳ
+create type request_type as enum ('leave','late','early','bonus');
+create type req_status   as enum ('pending','approved','rejected','duplicate');
+create type asg_kind     as enum ('individual','group_mid','group_final');
+
+create table profiles (                                       -- người đăng nhập
+  id uuid primary key references auth.users on delete cascade,
+  role text not null check (role in ('teacher','student')),
+  full_name text,
+  student_code text unique                                     -- chỉ cho sinh viên
+);
+
+create table semesters (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references profiles(id),
+  code text not null,                                          -- '2026-2027 HK1'
+  start_date date, end_date date,
+  is_current boolean not null default false,
+  unique (teacher_id, code)
+);
+
+create table courses (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references profiles(id),
+  code text not null,                                          -- 'MAR421'
+  name text not null,                                          -- 'Quản trị truyền thông marketing tích hợp (IMC)'
+  credits smallint,
+  unique (teacher_id, code)
+);
+
+create table classes (
+  id uuid primary key default gen_random_uuid(),
+  semester_id uuid not null references semesters(id) on delete cascade,
+  course_id uuid not null references courses(id),
+  section_code text not null,                                  -- 'MAR42107'
+  label text,                                                  -- 'Chiều T2–T3'
+  school text,                                                 -- 'ĐH Văn Hiến'
+  session_total smallint not null default 15 check (session_total between 1 and 30),
+  grading jsonb not null default '{
+    "dem_buoi":"marked","phep_khop_ngay":true,"tre_tru_vang":false,
+    "tx_goc":7,"tx_max":10,"tru_kp":1,"tru_cp":0.5,"tru_tre":0.25,"tru_som":0.25,
+    "hs_cong":0.25,"hs_tru":0.25,"gk_tx":1,"gk_bt":1,"gk_tt":2,"gk_max":10,
+    "ck_pct_trong":true,"mau_so":"total","rot":0.3,"ct":0.05,"lech_pct":15}',
+  portal jsonb not null default '{
+    "open":false,"show_grades":false,"self_register":false,"show_topics":true,
+    "peer_tt":false,"peer_ck":false,"qr":false,"monitor":false,"confirm":false,
+    "groups_ck":16}',
+  qr_secret text not null default encode(gen_random_bytes(24),'hex'),
+  monitor_code text,                                           -- mã link lớp trưởng
+  monitor_name text,
+  drive_folder_id text,
+  cloned_from uuid references classes(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (semester_id, section_code)
+);
+
+-- ===== SINH VIÊN =====
+create table students (
+  id uuid primary key default gen_random_uuid(),
+  student_code text not null unique check (student_code = upper(regexp_replace(student_code,'\s','','g'))),
+  full_name text not null,
+  email text, school_email text, phone text
+);
+
+create table class_groups (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes(id) on delete cascade,
+  kind group_kind not null,
+  name text not null,                                          -- 'Nhóm 7'
+  topic text,                                                  -- đề tài / thương hiệu
+  present_session smallint,                                    -- buổi thuyết trình
+  leader_id uuid,                                              -- enrollments.id (FK thêm bên dưới)
+  score numeric(4,2) check (score between 0 and 10),           -- điểm nhóm (TT hoặc tiểu luận)
+  verdict text,                                                -- xếp loại
+  remark text,                                                 -- lời phê ngắn
+  comment text,                                                -- nhận xét chi tiết
+  detail jsonb,                                                -- điểm 9 tiêu chí
+  unique (class_id, kind, name)
+);
+
+create table enrollments (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes(id) on delete cascade,
+  student_id uuid not null references students(id),
+  tt_group_id uuid references class_groups(id) on delete set null,
+  ck_group_id uuid references class_groups(id) on delete set null,
+  tt_pct numeric(5,2) check (tt_pct between 0 and 100),       -- NULL = 100%
+  ck_pct numeric(5,2) check (ck_pct between 0 and 100),       -- NULL = 100% (theo ck_pct_trong)
+  bonus_kk numeric(4,2) not null default 0,                    -- điểm khuyến khích (cộng thẳng vào GK)
+  minus_pts numeric(5,2) not null default 0,                   -- điểm trừ nhập tay
+  note text,
+  unique (class_id, student_id)
+);
+alter table class_groups
+  add constraint class_groups_leader_fk foreign key (leader_id) references enrollments(id) on delete set null;
+
+-- ===== BUỔI HỌC & ĐIỂM DANH =====
+create table sessions (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes(id) on delete cascade,
+  no smallint not null check (no between 1 and 30),
+  date date,
+  counted boolean not null default true,                       -- "Tính điểm danh"
+  unique (class_id, no)
+);
+
+create table attendance (
+  session_id uuid not null references sessions(id) on delete cascade,
+  enrollment_id uuid not null references enrollments(id) on delete cascade,
+  present boolean not null,
+  source text not null default 'teacher' check (source in ('teacher','qr','monitor')),
+  marked_at timestamptz not null default now(),
+  primary key (session_id, enrollment_id)
+);
+
+-- ===== ĐƠN TỪ (thay Google Form) =====
+create table requests (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes(id) on delete cascade,
+  enrollment_id uuid not null references enrollments(id) on delete cascade,
+  type request_type not null,
+  for_date date,                                               -- ngày xin phép / trễ / về sớm / được cộng
+  points numeric(5,2) check (type <> 'bonus' or points is not null),
+  reason text,
+  status req_status not null default 'approved',
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+-- chặn nộp trùng: mỗi bạn, mỗi loại, mỗi ngày chỉ 1 đơn còn hiệu lực
+create unique index requests_no_dup on requests (enrollment_id, type, for_date)
+  where status in ('pending','approved');
+
+-- ===== BÀI TẬP =====
+create table assignments (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes(id) on delete cascade,
+  no smallint not null,
+  title text not null,
+  kind asg_kind not null default 'individual',
+  description text,
+  drive_folder_id text,
+  due_at timestamptz,
+  max_score numeric(4,2) not null default 10,
+  last_scanned_at timestamptz,
+  unique (class_id, no)
+);
+
+create table submissions (
+  assignment_id uuid not null references assignments(id) on delete cascade,
+  enrollment_id uuid not null references enrollments(id) on delete cascade,
+  submitted boolean not null default false,
+  source text not null default 'manual' check (source in ('manual','drive_scan')),
+  file_name text,
+  score numeric(4,2) check (score between 0 and 10),
+  checked_at timestamptz not null default now(),
+  primary key (assignment_id, enrollment_id)
+);
+
+-- ===== NHÓM: ĐÁNH GIÁ % ĐÓNG GÓP & XÁC NHẬN ĐIỂM =====
+create table peer_reviews (
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references class_groups(id) on delete cascade,
+  reviewer_id uuid not null references enrollments(id) on delete cascade,
+  ratings jsonb not null,                                      -- {"<enrollment_id>": 0..100, ...} (kể cả tự chấm)
+  created_at timestamptz not null default now(),
+  unique (group_id, reviewer_id)                               -- gửi lại = ghi đè
+);
+
+create table grade_confirmations (
+  enrollment_id uuid primary key references enrollments(id) on delete cascade,
+  status text not null default 'pending'
+    check (status in ('pending','confirmed','disputed','updated','reopened')),
+  gk_snapshot numeric(4,2), ck_snapshot numeric(4,2),
+  student_comment text, teacher_reply text,
+  submitted_at timestamptz, replied_at timestamptz,
+  submit_count int not null default 0
+);
+
+-- ===== CHỈ MỤC =====
+create index on enrollments (class_id);
+create index on enrollments (student_id);
+create index on attendance (enrollment_id);
+create index on requests (class_id, enrollment_id);
+create index on submissions (enrollment_id);
+create index on class_groups (class_id, kind);
+create index on sessions (class_id, date);
+
+-- =====================================================================
+-- VIEW TÍNH ĐIỂM — giữ đúng công thức tab "Cấu hình điểm" của sheet cũ
+-- (xem docs/LEGACY_LOGIC.md §3). Kết quả GK/CK làm tròn 1 chữ số.
+-- =====================================================================
+create view v_grades as
+with held as (
+  select c.id as class_id, c.grading as g, c.session_total,
+    case when c.grading->>'dem_buoi' = 'total' then c.session_total::int
+         else (select count(*)::int from sessions s
+               where s.class_id = c.id and s.counted
+                 and exists (select 1 from attendance a where a.session_id = s.id and a.present)) end as held
+  from classes c
+), base as (
+  select e.*, h.g, h.held, h.session_total,
+    (select count(*) from attendance a join sessions s on s.id = a.session_id
+       where a.enrollment_id = e.id and a.present and s.counted)                                   as present_n,
+    (select count(*) from requests r where r.enrollment_id = e.id and r.status = 'approved' and r.type = 'late')  as late_n,
+    (select count(*) from requests r where r.enrollment_id = e.id and r.status = 'approved' and r.type = 'early') as early_n,
+    (select count(*) from requests r where r.enrollment_id = e.id and r.status = 'approved' and r.type = 'leave'
+       and (not (h.g->>'phep_khop_ngay')::boolean
+            or exists (select 1 from sessions s where s.class_id = e.class_id and s.date = r.for_date))) as leave_n,
+    (select coalesce(sum(r.points),0) from requests r
+       where r.enrollment_id = e.id and r.status = 'approved' and r.type = 'bonus')                as bonus_pts,
+    (select avg(sb.score) from submissions sb
+       where sb.enrollment_id = e.id and sb.score is not null)                                      as bt
+  from enrollments e join held h on h.class_id = e.class_id
+), att as (
+  select b.*,
+    greatest(0, b.held - b.present_n
+      - case when (b.g->>'tre_tru_vang')::boolean then b.late_n + b.early_n else 0 end) as absent_n
+  from base b
+), tx as (
+  select a.*,
+    least(a.absent_n, a.leave_n)                    as absent_ok,
+    greatest(0, a.absent_n - least(a.absent_n, a.leave_n)) as absent_ko
+  from att a
+), calc as (
+  select t.*,
+    greatest(0, least((t.g->>'tx_max')::numeric,
+        (t.g->>'tx_goc')::numeric
+      - t.late_n    * (t.g->>'tru_tre')::numeric
+      - t.early_n   * (t.g->>'tru_som')::numeric
+      - t.absent_ko * (t.g->>'tru_kp')::numeric
+      - t.absent_ok * (t.g->>'tru_cp')::numeric
+      + t.bonus_pts * (t.g->>'hs_cong')::numeric
+      - t.minus_pts * (t.g->>'hs_tru')::numeric))                       as tx_score,
+    gt.score * coalesce(t.tt_pct, 100) / 100                            as tt_score,
+    case when gc.score is null then null
+         else gc.score * coalesce(t.ck_pct,
+                case when (t.g->>'ck_pct_trong')::boolean then 100 else 0 end) / 100 end as ck_score
+  from tx t
+  left join class_groups gt on gt.id = t.tt_group_id
+  left join class_groups gc on gc.id = t.ck_group_id
+)
+select
+  c.id as enrollment_id, c.class_id, c.student_id,
+  c.held as sessions_held, c.present_n, c.late_n, c.early_n,
+  c.absent_n, c.absent_ok, c.absent_ko, c.bonus_pts,
+  round(c.tx_score, 2) as tx,
+  round(c.tt_score, 2) as tt,
+  round(c.bt, 2)       as bt,
+  round(least((c.g->>'gk_max')::numeric, coalesce(c.bonus_kk,0) +
+    case when c.bt is not null
+      then (c.tx_score*(c.g->>'gk_tx')::numeric + c.bt*(c.g->>'gk_bt')::numeric + coalesce(c.tt_score,0)*(c.g->>'gk_tt')::numeric)
+           / ((c.g->>'gk_tx')::numeric + (c.g->>'gk_bt')::numeric + (c.g->>'gk_tt')::numeric)
+      else (c.tx_score*(c.g->>'gk_tx')::numeric + coalesce(c.tt_score,0)*(c.g->>'gk_tt')::numeric)
+           / ((c.g->>'gk_tx')::numeric + (c.g->>'gk_tt')::numeric) end), 1) as gk,
+  round(c.ck_score, 1) as ck,
+  case
+    when c.held = 0 then null
+    when c.absent_n::numeric / nullif(case when c.g->>'mau_so' = 'marked' then c.held else c.session_total end, 0)
+         >= (c.g->>'rot')::numeric then 'Rớt môn'
+    when c.absent_n::numeric / nullif(case when c.g->>'mau_so' = 'marked' then c.held else c.session_total end, 0)
+         >= (c.g->>'ct')::numeric  then 'Cải thiện chuyên cần'
+    else 'Đạt chuyên cần'
+  end as attendance_status
+from calc c;
+
+-- =====================================================================
+-- TẠO LỚP MỚI: chép cấu hình điểm, cài đặt Cổng, danh sách bài tập (không chép SV/điểm/ngày)
+-- =====================================================================
+create or replace function clone_class(
+  p_src uuid, p_semester uuid, p_section_code text, p_label text default null,
+  p_session_total smallint default null
+) returns uuid language plpgsql as $$
+declare v_new uuid;
+begin
+  insert into classes (semester_id, course_id, section_code, label, school, session_total, grading, portal, cloned_from)
+  select p_semester, course_id, p_section_code, coalesce(p_label, label), school,
+         coalesce(p_session_total, session_total), grading,
+         portal || '{"open":false,"qr":false,"monitor":false,"confirm":false,"peer_tt":false,"peer_ck":false}'::jsonb,
+         id
+  from classes where id = p_src
+  returning id into v_new;
+  if v_new is null then raise exception 'Không tìm thấy lớp nguồn %', p_src; end if;
+
+  insert into sessions (class_id, no)
+  select v_new, g from generate_series(1, (select session_total from classes where id = v_new)) g;
+
+  insert into assignments (class_id, no, title, kind, description, max_score)
+  select v_new, no, title, kind, description, max_score from assignments where class_id = p_src;
+
+  return v_new;
+end $$;
+
+-- =====================================================================
+-- IMPORT DANH SÁCH: rows = [{"mssv":"241A370001","ho_ten":"Nguyễn Văn A","email":"...","sdt":"..."}]
+-- Upsert students theo MSSV (chuẩn hoá chữ hoa, bỏ khoảng trắng), tạo enrollments.
+-- =====================================================================
+create or replace function import_roster(p_class uuid, p_rows jsonb)
+returns table (added int, existed int, invalid int) language plpgsql as $$
+declare r jsonb; v_code text; v_sid uuid; v_added int := 0; v_existed int := 0; v_invalid int := 0;
+begin
+  for r in select * from jsonb_array_elements(p_rows) loop
+    v_code := upper(regexp_replace(coalesce(r->>'mssv',''), '\s', '', 'g'));
+    if v_code = '' or coalesce(trim(r->>'ho_ten'),'') = '' then v_invalid := v_invalid + 1; continue; end if;
+
+    insert into students (student_code, full_name, email, phone)
+    values (v_code, trim(r->>'ho_ten'), nullif(trim(r->>'email'),''), nullif(trim(r->>'sdt'),''))
+    on conflict (student_code) do update
+      set email = coalesce(excluded.email, students.email),
+          phone = coalesce(excluded.phone, students.phone)
+    returning id into v_sid;
+
+    insert into enrollments (class_id, student_id) values (p_class, v_sid)
+    on conflict (class_id, student_id) do nothing;
+    if found then v_added := v_added + 1; else v_existed := v_existed + 1; end if;
+  end loop;
+  return query select v_added, v_existed, v_invalid;
+end $$;
+
+-- RLS: bật ở 0002_rls.sql (Giai đoạn 2)
+--   GV: toàn quyền trên dữ liệu thuộc semesters.teacher_id = auth.uid()
+--   SV: chỉ đọc enrollment / v_grades của mình (khi portal.show_grades), ghi requests / peer_reviews /
+--       grade_confirmations / attendance (qua QR, kiểm HMAC ở server) của chính mình.
+
+-- >>>>> 0002_rls.sql
+-- =====================================================================
+-- Sổ lớp mini-LMS · 0002_rls.sql
+-- Row Level Security + tạo hồ sơ (profiles) tự động khi có người đăng ký.
+--   GV: toàn quyền trên dữ liệu thuộc semesters.teacher_id = auth.uid()
+--   SV: chỉ đọc dữ liệu của chính mình; ghi qua hàm (0003) hoặc chính sách hẹp.
+-- Chạy sau 0001_schema.sql.
+-- =====================================================================
+
+-- ===== DANH SÁCH EMAIL GIẢNG VIÊN =====
+-- Người đầu tiên đăng ký khi chưa có giảng viên nào sẽ thành giảng viên (khởi tạo).
+-- Muốn thêm giảng viên khác: insert into teacher_emails values ('email@...');
+create table teacher_emails (
+  email text primary key check (email = lower(email))
+);
+alter table teacher_emails enable row level security;          -- không ai đọc qua API
+
+-- ===== HÀM TRỢ GIÚP (security definer để tránh vòng lặp RLS) =====
+create or replace function is_teacher() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and role = 'teacher')
+$$;
+
+create or replace function owns_semester(p_semester uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from semesters s where s.id = p_semester and s.teacher_id = auth.uid())
+$$;
+
+create or replace function owns_class(p_class uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from classes c join semesters s on s.id = c.semester_id
+                 where c.id = p_class and s.teacher_id = auth.uid())
+$$;
+
+create or replace function my_student_id() returns uuid
+language sql stable security definer set search_path = public as $$
+  select st.id from profiles p join students st on st.student_code = p.student_code
+  where p.id = auth.uid() and p.role = 'student'
+$$;
+
+create or replace function is_my_enrollment(p_enrollment uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from enrollments e where e.id = p_enrollment and e.student_id = my_student_id())
+$$;
+
+create or replace function in_my_class(p_class uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from enrollments e where e.class_id = p_class and e.student_id = my_student_id())
+$$;
+
+-- ===== TẠO HỒ SƠ KHI ĐĂNG KÝ =====
+create or replace function handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_email text := lower(coalesce(new.email, ''));
+        v_code text;
+        v_role text := 'student';
+begin
+  if exists (select 1 from teacher_emails where email = v_email)
+     or not exists (select 1 from profiles where role = 'teacher') then
+    v_role := 'teacher';
+  else
+    select student_code into v_code from students
+    where lower(school_email) = v_email or lower(email) = v_email
+    order by (lower(school_email) = v_email) desc nulls last
+    limit 1;
+    if v_code is not null and exists (select 1 from profiles where student_code = v_code) then
+      v_code := null;                                          -- MSSV đã có tài khoản khác
+    end if;
+  end if;
+  insert into profiles (id, role, full_name, student_code)
+  values (new.id, v_role, nullif(new.raw_user_meta_data->>'full_name', ''), v_code);
+  return new;
+end $$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function handle_new_user();
+
+-- ===== BẬT RLS =====
+alter table profiles            enable row level security;
+alter table semesters           enable row level security;
+alter table courses             enable row level security;
+alter table classes             enable row level security;
+alter table students            enable row level security;
+alter table class_groups        enable row level security;
+alter table enrollments         enable row level security;
+alter table sessions            enable row level security;
+alter table attendance          enable row level security;
+alter table requests            enable row level security;
+alter table assignments         enable row level security;
+alter table submissions         enable row level security;
+alter table peer_reviews        enable row level security;
+alter table grade_confirmations enable row level security;
+
+-- ----- profiles -----
+create policy profiles_self_read   on profiles for select using (id = auth.uid());
+create policy profiles_self_update on profiles for update using (id = auth.uid())
+  with check (id = auth.uid() and role = (select role from profiles p where p.id = auth.uid())
+              and student_code is not distinct from (select student_code from profiles p where p.id = auth.uid()));
+
+-- ----- semesters / courses: của chính giảng viên -----
+create policy semesters_teacher on semesters for all
+  using (teacher_id = auth.uid()) with check (teacher_id = auth.uid() and is_teacher());
+create policy courses_teacher on courses for all
+  using (teacher_id = auth.uid()) with check (teacher_id = auth.uid() and is_teacher());
+
+-- ----- classes -----
+-- Kiểm theo semester_id của chính dòng (không qua owns_class), để INSERT ... RETURNING
+-- thấy được lớp vừa tạo.
+create policy classes_teacher on classes for all
+  using (owns_semester(semester_id)) with check (owns_semester(semester_id));
+create policy classes_student_read on classes for select using (in_my_class(id));
+
+-- ----- students: GV thấy SV trong lớp mình; SV thấy chính mình -----
+create policy students_teacher_read on students for select
+  using (exists (select 1 from enrollments e where e.student_id = students.id and owns_class(e.class_id)));
+create policy students_teacher_update on students for update
+  using (exists (select 1 from enrollments e where e.student_id = students.id and owns_class(e.class_id)));
+create policy students_self_read on students for select using (id = my_student_id());
+-- thêm SV mới đi qua import_roster (security definer, bên dưới)
+
+-- ----- bảng theo lớp: GV toàn quyền -----
+create policy class_groups_teacher on class_groups for all using (owns_class(class_id)) with check (owns_class(class_id));
+create policy enrollments_teacher  on enrollments  for all using (owns_class(class_id)) with check (owns_class(class_id));
+create policy sessions_teacher     on sessions     for all using (owns_class(class_id)) with check (owns_class(class_id));
+create policy requests_teacher     on requests     for all using (owns_class(class_id)) with check (owns_class(class_id));
+create policy assignments_teacher  on assignments  for all using (owns_class(class_id)) with check (owns_class(class_id));
+
+create policy attendance_teacher on attendance for all
+  using (exists (select 1 from sessions s where s.id = session_id and owns_class(s.class_id)))
+  with check (exists (select 1 from sessions s join enrollments e on e.class_id = s.class_id
+                      where s.id = session_id and e.id = enrollment_id and owns_class(s.class_id)));
+create policy submissions_teacher on submissions for all
+  using (exists (select 1 from assignments a where a.id = assignment_id and owns_class(a.class_id)))
+  with check (exists (select 1 from assignments a join enrollments e on e.class_id = a.class_id
+                      where a.id = assignment_id and e.id = enrollment_id and owns_class(a.class_id)));
+create policy peer_reviews_teacher on peer_reviews for all
+  using (exists (select 1 from class_groups g where g.id = group_id and owns_class(g.class_id)))
+  with check (exists (select 1 from class_groups g where g.id = group_id and owns_class(g.class_id)));
+create policy grade_conf_teacher on grade_confirmations for all
+  using (exists (select 1 from enrollments e where e.id = enrollment_id and owns_class(e.class_id)))
+  with check (exists (select 1 from enrollments e where e.id = enrollment_id and owns_class(e.class_id)));
+
+-- ----- sinh viên: chỉ đọc của mình -----
+create policy enrollments_self   on enrollments  for select using (student_id = my_student_id());
+create policy sessions_student   on sessions     for select using (in_my_class(class_id));
+create policy class_groups_student on class_groups for select using (in_my_class(class_id));
+create policy assignments_student  on assignments  for select using (in_my_class(class_id));
+create policy attendance_self    on attendance   for select using (is_my_enrollment(enrollment_id));
+create policy submissions_self   on submissions  for select using (is_my_enrollment(enrollment_id));
+create policy requests_self_read on requests     for select using (is_my_enrollment(enrollment_id));
+create policy requests_self_insert on requests   for insert
+  with check (is_my_enrollment(enrollment_id) and status = 'pending'
+              and exists (select 1 from enrollments e where e.id = enrollment_id and e.class_id = requests.class_id));
+create policy peer_reviews_self_read on peer_reviews for select using (is_my_enrollment(reviewer_id));
+create policy grade_conf_self_read   on grade_confirmations for select using (is_my_enrollment(enrollment_id));
+-- Ghi % đóng góp, xác nhận điểm, quét QR: qua hàm trong 0003 (kiểm cờ Cổng của lớp).
+
+-- ===== VIEW ĐIỂM =====
+-- v_grades (0001) đổi tên thành v_grades_all và chỉ dùng nội bộ. v_grades mới chạy với
+-- quyền chủ sở hữu view (để đếm "số buổi đã học" trên cả lớp, kể cả khi SV gọi) nhưng
+-- tự lọc theo người gọi: GV thấy lớp của mình; SV chỉ thấy dòng của mình khi lớp bật
+-- portal.show_grades. (Cố ý KHÔNG dùng security_invoker.)
+alter view v_grades rename to v_grades_all;
+create view v_grades as
+  select g.* from v_grades_all g
+  where owns_class(g.class_id)
+     or (is_my_enrollment(g.enrollment_id)
+         and coalesce((select (c.portal->>'show_grades')::boolean from classes c where c.id = g.class_id), false));
+revoke all on v_grades_all from public, anon, authenticated;
+revoke all on v_grades from public, anon;
+grant select on v_grades to authenticated;
+
+-- ===== import_roster: security definer + kiểm quyền =====
+-- (SV có thể đã có hồ sơ từ lớp của giảng viên khác; bản gốc chạy theo RLS sẽ bị chặn.)
+create or replace function import_roster(p_class uuid, p_rows jsonb)
+returns table (added int, existed int, invalid int)
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; v_code text; v_sid uuid; v_added int := 0; v_existed int := 0; v_invalid int := 0;
+begin
+  if not owns_class(p_class) then raise exception 'Không có quyền với lớp này'; end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    v_code := upper(regexp_replace(coalesce(r->>'mssv',''), '\s', '', 'g'));
+    if v_code = '' or coalesce(trim(r->>'ho_ten'),'') = '' then v_invalid := v_invalid + 1; continue; end if;
+
+    insert into students (student_code, full_name, email, phone)
+    values (v_code, trim(r->>'ho_ten'), nullif(trim(r->>'email'),''), nullif(trim(r->>'sdt'),''))
+    on conflict (student_code) do update
+      set email = coalesce(excluded.email, students.email),
+          phone = coalesce(excluded.phone, students.phone)
+    returning id into v_sid;
+
+    insert into enrollments (class_id, student_id) values (p_class, v_sid)
+    on conflict (class_id, student_id) do nothing;
+    if found then v_added := v_added + 1; else v_existed := v_existed + 1; end if;
+  end loop;
+  return query select v_added, v_existed, v_invalid;
+end $$;
+
+-- Hàm nội bộ: không cho khách (anon) gọi.
+revoke execute on function import_roster(uuid, jsonb) from public, anon;
+revoke execute on function clone_class(uuid, uuid, text, text, smallint) from public, anon;
+grant execute on function import_roster(uuid, jsonb) to authenticated;
+grant execute on function clone_class(uuid, uuid, text, text, smallint) to authenticated;
+
+-- >>>>> 0003_functions.sql
+-- =====================================================================
+-- Sổ lớp mini-LMS · 0003_functions.sql
+-- Hàm nghiệp vụ: tạo lớp, lịch học, gán nhóm, duyệt đơn, % đóng góp (peer review),
+-- phiên QR, lớp mẫu để thử. Chạy sau 0002_rls.sql.
+-- Hàm "security invoker" (mặc định) chạy theo RLS của người gọi.
+-- Hàm "security definer" tự kiểm quyền bằng owns_class / is_my_enrollment.
+-- =====================================================================
+
+-- ===== HỌC KỲ & LỚP =====
+create or replace function ensure_semester(p_code text) returns uuid
+language plpgsql as $$
+declare v_id uuid;
+begin
+  if not is_teacher() then raise exception 'Chỉ giảng viên được tạo học kỳ'; end if;
+  insert into semesters (teacher_id, code) values (auth.uid(), trim(p_code))
+  on conflict (teacher_id, code) do update set code = excluded.code
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- Lớp mới không chép từ lớp cũ (lớp đầu tiên của một học phần).
+create or replace function create_class(
+  p_semester uuid, p_course_code text, p_course_name text, p_section_code text,
+  p_label text default null, p_school text default null, p_session_total smallint default 15
+) returns uuid language plpgsql as $$
+declare v_course uuid; v_class uuid;
+begin
+  if not is_teacher() then raise exception 'Chỉ giảng viên được tạo lớp'; end if;
+  insert into courses (teacher_id, code, name)
+  values (auth.uid(), upper(trim(p_course_code)), trim(p_course_name))
+  on conflict (teacher_id, code) do update set name = coalesce(nullif(excluded.name, ''), courses.name)
+  returning id into v_course;
+
+  insert into classes (semester_id, course_id, section_code, label, school, session_total)
+  values (p_semester, v_course, upper(trim(p_section_code)), nullif(trim(p_label), ''),
+          nullif(trim(p_school), ''), coalesce(p_session_total, 15))
+  returning id into v_class;
+
+  insert into sessions (class_id, no)
+  select v_class, g from generate_series(1, coalesce(p_session_total, 15)) g;
+  return v_class;
+end $$;
+
+-- Đặt ngày cho các buổi theo thứ tự: p_dates[1] → buổi 1, ...
+create or replace function set_session_dates(p_class uuid, p_dates date[]) returns void
+language plpgsql as $$
+begin
+  if not owns_class(p_class) then raise exception 'Không có quyền với lớp này'; end if;
+  update sessions s set date = p_dates[s.no]
+  where s.class_id = p_class and s.no <= coalesce(array_length(p_dates, 1), 0);
+end $$;
+
+-- ===== NHÓM =====
+-- Gán SV vào nhóm theo tên ("Nhóm 7" hoặc "7"); tạo nhóm nếu chưa có. Tên rỗng = bỏ nhóm.
+create or replace function set_group(p_enrollment uuid, p_kind group_kind, p_name text)
+returns uuid language plpgsql as $$
+declare v_class uuid; v_name text; v_group uuid;
+begin
+  select class_id into v_class from enrollments where id = p_enrollment;
+  if v_class is null or not owns_class(v_class) then raise exception 'Không có quyền với lớp này'; end if;
+  v_name := nullif(trim(coalesce(p_name, '')), '');
+  if v_name ~ '^\d+$' then v_name := 'Nhóm ' || v_name::int; end if;
+
+  if v_name is not null then
+    insert into class_groups (class_id, kind, name) values (v_class, p_kind, v_name)
+    on conflict (class_id, kind, name) do update set name = excluded.name
+    returning id into v_group;
+  end if;
+
+  if p_kind = 'TT' then update enrollments set tt_group_id = v_group where id = p_enrollment;
+  else update enrollments set ck_group_id = v_group where id = p_enrollment; end if;
+  return v_group;
+end $$;
+
+-- ===== ĐƠN TỪ =====
+create or replace function decide_request(p_id uuid, p_status req_status) returns void
+language plpgsql as $$
+declare v_class uuid;
+begin
+  select class_id into v_class from requests where id = p_id;
+  if v_class is null or not owns_class(v_class) then raise exception 'Không có quyền với đơn này'; end if;
+  update requests set status = p_status,
+         decided_at = case when p_status = 'pending' then null else now() end
+  where id = p_id;
+end $$;
+
+-- ===== % ĐÓNG GÓP (LEGACY_LOGIC §6) =====
+-- avg  = trung bình điểm các bạn KHÁC chấm cho X (không tính tự chấm), làm tròn
+-- self = X tự chấm; lead = nhóm trưởng chấm X
+-- warn = |self − avg| > lech_pct hoặc |lead − avg| > lech_pct
+create or replace function peer_summary(p_group uuid)
+returns table (enrollment_id uuid, n_reviews int, avg_pct int, self_pct numeric, lead_pct numeric, warn boolean)
+language plpgsql stable security definer set search_path = public as $$
+declare v_class uuid; v_kind group_kind; v_leader uuid; v_lech numeric;
+begin
+  select g.class_id, g.kind, g.leader_id, (c.grading->>'lech_pct')::numeric
+    into v_class, v_kind, v_leader, v_lech
+  from class_groups g join classes c on c.id = g.class_id where g.id = p_group;
+  if v_class is null or not owns_class(v_class) then raise exception 'Không có quyền với nhóm này'; end if;
+
+  return query
+  with members as (
+    select e.id from enrollments e
+    where e.class_id = v_class
+      and (case when v_kind = 'TT' then e.tt_group_id else e.ck_group_id end) = p_group
+  ), votes as (
+    select m.id as target, pr.reviewer_id, (pr.ratings->>m.id::text)::numeric as v
+    from members m join peer_reviews pr on pr.group_id = p_group
+    where pr.ratings ? m.id::text
+  ), agg as (
+    select m.id,
+      count(v.v) filter (where v.reviewer_id <> m.id)::int                as n,
+      round(avg(v.v) filter (where v.reviewer_id <> m.id))::int           as a,
+      max(v.v) filter (where v.reviewer_id = m.id)                        as s,
+      max(v.v) filter (where v.reviewer_id = v_leader)                    as l
+    from members m left join votes v on v.target = m.id
+    group by m.id
+  )
+  select agg.id, agg.n, agg.a, agg.s, agg.l,
+         coalesce(abs(agg.s - agg.a) > v_lech, false) or coalesce(abs(agg.l - agg.a) > v_lech, false)
+  from agg;
+end $$;
+
+-- "Áp %" cho cả nhóm: ghi avg vào tt_pct / ck_pct cho các bạn không bị cảnh báo.
+-- Bạn bị cảnh báo: giảng viên chốt tay. Trả về số bạn đã áp.
+create or replace function apply_peer_pct(p_group uuid) returns int
+language plpgsql as $$
+declare v_kind group_kind; v_n int;
+begin
+  select kind into v_kind from class_groups where id = p_group;
+  with s as (select * from peer_summary(p_group) where not warn and avg_pct is not null)
+  update enrollments e
+     set tt_pct = case when v_kind = 'TT' then least(100, s.avg_pct) else e.tt_pct end,
+         ck_pct = case when v_kind = 'CK' then least(100, s.avg_pct) else e.ck_pct end
+  from s where e.id = s.enrollment_id;
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+
+-- SV gửi % đóng góp cho nhóm của mình (khi lớp mở peer_tt / peer_ck). Gửi lại = ghi đè.
+create or replace function submit_peer_review(p_group uuid, p_ratings jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_class uuid; v_kind group_kind; v_me uuid; v_open boolean;
+begin
+  select g.class_id, g.kind,
+         coalesce((c.portal->>(case when g.kind = 'TT' then 'peer_tt' else 'peer_ck' end))::boolean, false)
+    into v_class, v_kind, v_open
+  from class_groups g join classes c on c.id = g.class_id where g.id = p_group;
+  if not coalesce(v_open, false) then raise exception 'Lớp chưa mở đánh giá'; end if;
+
+  select e.id into v_me from enrollments e
+  where e.class_id = v_class and e.student_id = my_student_id()
+    and (case when v_kind = 'TT' then e.tt_group_id else e.ck_group_id end) = p_group;
+  if v_me is null then raise exception 'Bạn không thuộc nhóm này'; end if;
+
+  if exists (select 1 from jsonb_each_text(p_ratings) r
+             where r.value !~ '^\d+(\.\d+)?$' or r.value::numeric > 100
+                or not exists (select 1 from enrollments e where e.id::text = r.key and e.class_id = v_class
+                                 and (case when v_kind = 'TT' then e.tt_group_id else e.ck_group_id end) = p_group)) then
+    raise exception 'Điểm đóng góp không hợp lệ';
+  end if;
+
+  insert into peer_reviews (group_id, reviewer_id, ratings) values (p_group, v_me, p_ratings)
+  on conflict (group_id, reviewer_id) do update set ratings = excluded.ratings, created_at = now();
+end $$;
+
+-- ===== ĐIỂM DANH QR (LEGACY_LOGIC §4) =====
+-- slot = floor(now_ms / 60000)
+-- sig  = base64url(HMAC_SHA256(key = qr_secret, msg = class_id|buổi|slot)), bỏ '=', 16 ký tự đầu
+create or replace function qr_sig(p_class uuid, p_no int, p_slot bigint) returns text
+language sql stable security definer set search_path = public, extensions as $$
+  select left(rtrim(translate(encode(
+           hmac(p_class::text || '|' || p_no::text || '|' || p_slot::text, c.qr_secret, 'sha256'),
+           'base64'), '+/', '-_'), '='), 16)
+  from classes c where c.id = p_class
+$$;
+revoke execute on function qr_sig(uuid, int, bigint) from public, anon, authenticated;
+
+create or replace function qr_slot() returns bigint language sql stable as $$
+  select floor(extract(epoch from clock_timestamp()) * 1000 / 60000)::bigint
+$$;
+
+-- Màn chiếu của GV: mã hiện tại + số bạn đã có mặt.
+create or replace function qr_token(p_class uuid, p_no int)
+returns table (slot bigint, sig text, present int)
+language plpgsql security definer set search_path = public as $$
+declare v_slot bigint := qr_slot();
+begin
+  if not owns_class(p_class) then raise exception 'Không có quyền với lớp này'; end if;
+  return query select v_slot, qr_sig(p_class, p_no, v_slot),
+    (select count(*)::int from attendance a join sessions s on s.id = a.session_id
+     where s.class_id = p_class and s.no = p_no and a.present);
+end $$;
+
+-- SV quét QR. Nhận mã của phút hiện tại hoặc phút trước. Không bỏ tick nào đã có.
+create or replace function qr_checkin(p_class uuid, p_no int, p_slot bigint, p_sig text) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_now bigint := qr_slot(); v_session uuid; v_me uuid;
+begin
+  if not coalesce((select (portal->>'qr')::boolean from classes where id = p_class), false) then
+    raise exception 'Lớp chưa bật điểm danh QR';
+  end if;
+  if p_slot not in (v_now, v_now - 1) or p_sig is distinct from qr_sig(p_class, p_no, p_slot) then
+    raise exception 'Mã QR đã hết hạn, hãy quét lại';
+  end if;
+  select id into v_me from enrollments where class_id = p_class and student_id = my_student_id();
+  if v_me is null then raise exception 'Bạn không có trong danh sách lớp này'; end if;
+  select id into v_session from sessions where class_id = p_class and no = p_no;
+  if v_session is null then raise exception 'Không có buổi %', p_no; end if;
+
+  insert into attendance (session_id, enrollment_id, present, source)
+  values (v_session, v_me, true, 'qr')
+  on conflict (session_id, enrollment_id) do update
+    set present = true,
+        source = case when attendance.present then attendance.source else 'qr' end,
+        marked_at = case when attendance.present then attendance.marked_at else now() end;
+  return (select count(*)::int from attendance where session_id = v_session and present);
+end $$;
+
+-- ===== LỚP MẪU (DỮ LIỆU GIẢ) =====
+-- Tạo một lớp có sẵn sinh viên giả, điểm danh, nhóm và đơn để thầy bấm thử.
+-- Gọi lại thì trả về lớp mẫu đã có.
+create or replace function create_demo_class() returns uuid
+language plpgsql as $$
+declare v_sem uuid; v_class uuid; v_rows jsonb; v_e record; v_i int := 0;
+        ho  text[] := array['Nguyễn','Trần','Lê','Phạm','Hoàng','Võ','Đặng','Bùi'];
+        dem text[] := array['Văn','Thị','Minh','Ngọc','Gia','Thanh'];
+        ten text[] := array['An','Bình','Chi','Dũng','Giang','Hà','Khoa','Linh','My','Nam','Oanh','Phúc'];
+begin
+  if not is_teacher() then raise exception 'Chỉ giảng viên được tạo lớp mẫu'; end if;
+  v_sem := ensure_semester('Lớp mẫu (thử)');
+  select id into v_class from classes where semester_id = v_sem and section_code = 'DEMO01';
+  if v_class is not null then return v_class; end if;
+
+  v_class := create_class(v_sem, 'DEMO', 'Học phần mẫu (dữ liệu giả)', 'DEMO01', 'Lớp mẫu', 'Trường mẫu', 15::smallint);
+  perform set_session_dates(v_class,
+    array(select (date '2026-09-07' + (g - 1) * 7) from generate_series(1, 15) g));
+
+  select jsonb_agg(jsonb_build_object(
+           'mssv', 'DEMO' || lpad(g::text, 4, '0'),
+           'ho_ten', ho[1 + g % 8] || ' ' || dem[1 + g % 6] || ' ' || ten[1 + g % 12],
+           'email', 'demo' || g || '@example.com'))
+    into v_rows from generate_series(1, 24) g;
+  perform import_roster(v_class, v_rows);
+
+  -- 11 buổi đã điểm danh; một số bạn vắng
+  for v_e in select e.id, row_number() over (order by st.student_code) as rn
+             from enrollments e join students st on st.id = e.student_id where e.class_id = v_class loop
+    insert into attendance (session_id, enrollment_id, present)
+    select s.id, v_e.id, not (s.no = 1 + (v_e.rn * 5) % 11 and v_e.rn % 3 = 0)
+                     and not (s.no = 1 + (v_e.rn * 7) % 11 and v_e.rn % 5 = 0)
+    from sessions s where s.class_id = v_class and s.no <= 11;
+
+    perform set_group(v_e.id, 'TT', ((v_e.rn - 1) / 4 + 1)::text);
+    perform set_group(v_e.id, 'CK', ((v_e.rn - 1) / 4 + 1)::text);
+    if v_e.rn % 4 = 0 then
+      insert into requests (class_id, enrollment_id, type, for_date, points, reason)
+      values (v_class, v_e.id, 'bonus', date '2026-10-05', 2, 'Phát biểu xây dựng bài (mẫu)');
+    end if;
+    if v_e.rn % 3 = 0 then
+      insert into requests (class_id, enrollment_id, type, for_date, reason)
+      select v_class, v_e.id, 'leave', s.date, 'Xin phép (mẫu)'
+      from sessions s where s.class_id = v_class and s.no = 1 + (v_e.rn * 5) % 11;
+    end if;
+  end loop;
+
+  update class_groups set score = 6.5 + (substring(name from '\d+')::int % 4) * 0.7
+  where class_id = v_class;
+  update enrollments set bonus_kk = 0.3 where class_id = v_class
+    and id in (select id from enrollments where class_id = v_class order by id limit 3);
+  return v_class;
+end $$;
+
+-- ===== QUYỀN GỌI HÀM =====
+revoke execute on function ensure_semester(text) from public, anon;
+revoke execute on function create_class(uuid, text, text, text, text, text, smallint) from public, anon;
+revoke execute on function set_session_dates(uuid, date[]) from public, anon;
+revoke execute on function set_group(uuid, group_kind, text) from public, anon;
+revoke execute on function decide_request(uuid, req_status) from public, anon;
+revoke execute on function peer_summary(uuid) from public, anon;
+revoke execute on function apply_peer_pct(uuid) from public, anon;
+revoke execute on function submit_peer_review(uuid, jsonb) from public, anon;
+revoke execute on function qr_token(uuid, int) from public, anon;
+revoke execute on function qr_checkin(uuid, int, bigint, text) from public, anon;
+revoke execute on function create_demo_class() from public, anon;
+grant execute on function ensure_semester(text), create_class(uuid, text, text, text, text, text, smallint),
+  set_session_dates(uuid, date[]), set_group(uuid, group_kind, text), decide_request(uuid, req_status),
+  peer_summary(uuid), apply_peer_pct(uuid), submit_peer_review(uuid, jsonb), qr_token(uuid, int),
+  qr_checkin(uuid, int, bigint, text), create_demo_class() to authenticated;
