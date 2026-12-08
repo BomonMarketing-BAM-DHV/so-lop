@@ -1,0 +1,322 @@
+"use client";
+// Tab Cài đặt lớp: Cổng sinh viên (bật/tắt từng chức năng), thông tin lớp, lịch học cố định
+// (xếp lại ngày cho các buổi), cấu hình điểm (tham số của công thức cũ — không đổi công thức).
+import { CalendarCog, Globe, Save, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
+import { DEFAULT_GRADING, withDefaults, type GradingConfig } from "@/lib/grading/config";
+import { planSessions, shortDate, type ScheduleSlot } from "@/lib/schedule";
+import { sb, viError } from "@/lib/supabase/client";
+import type { ClassRow, ScheduleRow } from "@/lib/types";
+import { SlotRows } from "./slot-rows";
+import { Button, Card, ErrorText, Field, Input, Notice, Select } from "./ui";
+
+type Cls = ClassRow & { class_schedules: ScheduleRow[] };
+
+const PORTAL: { k: string; label: string; hint: string }[] = [
+  { k: "open", label: "Mở Cổng sinh viên cho lớp này", hint: "Sinh viên đăng nhập thấy lớp, bài tập đã công bố, điểm danh, gửi đơn." },
+  { k: "show_grades", label: "Cho sinh viên xem điểm", hint: "Xem TX, BT, TT, GK, CK, tình trạng chuyên cần của chính mình." },
+  { k: "qr", label: "Điểm danh bằng mã QR", hint: "Thầy/cô chiếu mã ở tab Điểm danh, sinh viên quét để tự điểm danh." },
+  { k: "peer_tt", label: "Mở đánh giá % đóng góp nhóm giữa kỳ (TT)", hint: "Sinh viên chấm % đóng góp cho bạn cùng nhóm." },
+  { k: "peer_ck", label: "Mở đánh giá % đóng góp nhóm cuối kỳ (CK)", hint: "" },
+  { k: "confirm", label: "Mở xác nhận điểm", hint: "Sinh viên bấm Xác nhận hoặc Khiếu nại điểm (cần bật “Cho sinh viên xem điểm”)." },
+];
+
+const GRADING_FIELDS: { k: keyof GradingConfig; label: string; kind?: "bool" | "select"; options?: [string, string][] }[] = [
+  { k: "tx_goc", label: "TX gốc" },
+  { k: "tx_max", label: "TX tối đa" },
+  { k: "tru_kp", label: "Trừ mỗi buổi vắng không phép" },
+  { k: "tru_cp", label: "Trừ mỗi buổi vắng có phép" },
+  { k: "tru_tre", label: "Trừ mỗi lần đi trễ" },
+  { k: "tru_som", label: "Trừ mỗi lần về sớm" },
+  { k: "hs_cong", label: "1 điểm cộng = … điểm TX" },
+  { k: "hs_tru", label: "1 điểm trừ = … điểm TX" },
+  { k: "gk_tx", label: "Hệ số TX trong GK" },
+  { k: "gk_bt", label: "Hệ số BT trong GK" },
+  { k: "gk_tt", label: "Hệ số TT trong GK" },
+  { k: "gk_max", label: "GK tối đa" },
+  { k: "rot", label: "Ngưỡng Rớt môn (tỉ lệ vắng, vd 0.3)" },
+  { k: "ct", label: "Ngưỡng Cải thiện chuyên cần (vd 0.05)" },
+  { k: "lech_pct", label: "Cảnh báo lệch % đóng góp (điểm %)" },
+  { k: "dem_buoi", label: "Số buổi đã học", kind: "select", options: [["marked", "Buổi đã điểm danh"], ["total", "Tổng số buổi"]] },
+  { k: "mau_so", label: "Tỉ lệ vắng chia cho", kind: "select", options: [["total", "Tổng số buổi"], ["marked", "Số buổi đã điểm danh"]] },
+  { k: "phep_khop_ngay", label: "Đơn xin phép chỉ tính khi trùng ngày có buổi học", kind: "bool" },
+  { k: "tre_tru_vang", label: "Đi trễ / về sớm được trừ bớt số buổi vắng", kind: "bool" },
+  { k: "ck_pct_trong", label: "%CK để trống thì tính 100%", kind: "bool" },
+];
+
+export function SettingsTab({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (patch: Partial<Cls>) => void; sessionsNeedReload: () => void }) {
+  return (
+    <div className="grid gap-4 xl:grid-cols-2">
+      <PortalCard cls={cls} onSaved={onSaved} />
+      <InfoCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
+      <ScheduleCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
+      <GradingCard cls={cls} onSaved={onSaved} />
+    </div>
+  );
+}
+
+function Head({ icon: Icon, title, children }: { icon: typeof Globe; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="mb-3">
+      <h3 className="flex items-center gap-2 font-semibold text-slate-50"><Icon size={18} className="text-cyan-300" aria-hidden /> {title}</h3>
+      {children && <p className="mt-1 text-xs text-slate-400">{children}</p>}
+    </div>
+  );
+}
+
+function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => void }) {
+  const [err, setErr] = useState("");
+  async function toggle(k: string, v: boolean) {
+    setErr("");
+    const portal = { ...cls.portal, [k]: v, ...(v && k !== "open" ? { open: true } : {}) };
+    onSaved({ portal }); // lạc quan
+    const { error } = await sb().from("classes").update({ portal }).eq("id", cls.id);
+    if (error) {
+      onSaved({ portal: cls.portal });
+      setErr(viError(error));
+    }
+  }
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  return (
+    <Card className="p-4">
+      <Head icon={Globe} title="Cổng sinh viên">
+        Sinh viên vào <span className="font-mono text-cyan-200">{origin}/sv</span>, đăng ký bằng email (trùng email trong danh sách lớp) và mật khẩu tự đặt.
+      </Head>
+      <div className="space-y-2">
+        {PORTAL.map((p) => (
+          <label key={p.k} className="flex items-start gap-3 rounded-xl px-2 py-1.5 hover:bg-white/[0.03]">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-cyan-400" checked={cls.portal?.[p.k] === true} onChange={(e) => toggle(p.k, e.target.checked)} />
+            <span>
+              <span className="text-sm text-slate-100">{p.label}</span>
+              {p.hint && <span className="block text-xs text-slate-400">{p.hint}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+      <ErrorText>{err}</ErrorText>
+    </Card>
+  );
+}
+
+function InfoCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (p: Partial<Cls>) => void; sessionsNeedReload: () => void }) {
+  const [label, setLabel] = useState(cls.label ?? "");
+  const [total, setTotal] = useState(cls.session_total);
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setErr("");
+    setInfo("");
+    if (total < 1 || total > 30) return setErr("Số buổi từ 1 đến 30.");
+    setBusy(true);
+    try {
+      const c = sb();
+      if (total !== cls.session_total) {
+        const { data: ss, error } = await c.from("sessions").select("id, no").eq("class_id", cls.id);
+        if (error) throw error;
+        const have = new Set((ss as { no: number }[]).map((s) => s.no));
+        const add = Array.from({ length: total }, (_, i) => i + 1).filter((no) => !have.has(no));
+        if (add.length) {
+          const { error: e1 } = await c.from("sessions").insert(add.map((no) => ({ class_id: cls.id, no })));
+          if (e1) throw e1;
+        }
+        const extra = (ss as { id: string; no: number }[]).filter((s) => s.no > total);
+        if (extra.length) {
+          const { count, error: e2 } = await c.from("attendance").select("session_id", { count: "exact", head: true }).in("session_id", extra.map((s) => s.id));
+          if (e2) throw e2;
+          if (count) throw new Error(`Buổi ${extra.map((s) => s.no).join(", ")} đã có điểm danh nên không bớt được. Thầy/cô bỏ chọn “Tính điểm danh” cho các buổi đó ở tab Điểm danh.`);
+          const { error: e3 } = await c.from("sessions").delete().in("id", extra.map((s) => s.id));
+          if (e3) throw e3;
+        }
+      }
+      const { error } = await c.from("classes").update({ label: label.trim() || null, session_total: total }).eq("id", cls.id);
+      if (error) throw error;
+      onSaved({ label: label.trim() || null, session_total: total });
+      sessionsNeedReload();
+      setInfo("Đã lưu.");
+    } catch (e) {
+      setErr(viError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="p-4">
+      <Head icon={SlidersHorizontal} title="Thông tin lớp" />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Ghi chú lớp (vd: Chiều T2–T3)">
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} />
+        </Field>
+        <Field label="Tổng số buổi" hint="Dùng để tính tỉ lệ vắng khi chia cho tổng số buổi.">
+          <Input type="number" min={1} max={30} value={total} onChange={(e) => setTotal(Number(e.target.value) || 1)} />
+        </Field>
+      </div>
+      <div className="mt-3 space-y-2">
+        <ErrorText>{err}</ErrorText>
+        <Notice>{info}</Notice>
+        <Button onClick={save} disabled={busy}><Save size={16} /> {busy ? "Đang lưu…" : "Lưu thông tin"}</Button>
+      </div>
+    </Card>
+  );
+}
+
+function ScheduleCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (p: Partial<Cls>) => void; sessionsNeedReload: () => void }) {
+  const [start, setStart] = useState(cls.start_date ?? "");
+  const [end, setEnd] = useState(cls.end_date ?? "");
+  const [slots, setSlots] = useState<ScheduleSlot[]>(() =>
+    (cls.class_schedules ?? []).map((r) => ({ weekday: r.weekday, period_from: r.period_from, period_to: r.period_to, start_time: r.start_time?.slice(0, 5) ?? "", end_time: r.end_time?.slice(0, 5) ?? "", room: r.room ?? "" })),
+  );
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const plan = start && slots.length ? planSessions(start, end, slots, cls.session_total) : [];
+
+  async function save() {
+    setErr("");
+    setInfo("");
+    if (!start) return setErr("Chọn ngày bắt đầu.");
+    if (!slots.length) return setErr("Thêm ít nhất một ca học trong tuần.");
+    if (!confirm(`Xếp lại ngày và phòng cho ${cls.session_total} buổi theo lịch mới? Điểm danh đã có vẫn giữ nguyên theo số buổi.`)) return;
+    setBusy(true);
+    try {
+      const c = sb();
+      const { error: e1 } = await c.from("classes").update({ start_date: start, end_date: end || null }).eq("id", cls.id);
+      if (e1) throw e1;
+      const { error: e2 } = await c.from("class_schedules").delete().eq("class_id", cls.id);
+      if (e2) throw e2;
+      const rows = slots.map((s) => ({
+        class_id: cls.id,
+        weekday: s.weekday,
+        period_from: s.period_from || null,
+        period_to: s.period_to || s.period_from || null,
+        start_time: s.start_time || null,
+        end_time: s.end_time || null,
+        room: s.room.trim() || null,
+      }));
+      const { data: saved, error: e3 } = await c.from("class_schedules").insert(rows).select("id, weekday, period_from, period_to, start_time, end_time, room");
+      if (e3) throw e3;
+      const { data: n, error: e4 } = await c.rpc("apply_class_schedule", { p_class: cls.id });
+      if (e4) throw e4;
+      onSaved({ start_date: start, end_date: end || null, class_schedules: saved as ScheduleRow[] });
+      sessionsNeedReload();
+      setInfo(`Đã xếp ngày cho ${n} buổi.`);
+    } catch (e) {
+      setErr(viError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="p-4 xl:col-span-2">
+      <Head icon={CalendarCog} title="Lịch học cố định">Đổi lịch rồi bấm “Lưu & xếp lại ngày”: ngày và phòng của các buổi được tính lại, hiện trên Thời khoá biểu.</Head>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Ngày bắt đầu">
+          <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+        </Field>
+        <Field label="Ngày kết thúc (tuỳ chọn)">
+          <Input type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
+        </Field>
+      </div>
+      <div className="mt-3 space-y-2">
+        <SlotRows slots={slots} setSlots={setSlots} />
+      </div>
+      {plan.length > 0 && (
+        <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-300">
+          <div className="mb-1 font-medium text-slate-100">Xếp được {plan.length}/{cls.session_total} buổi{plan.length < cls.session_total && " (ngày kết thúc quá sớm, thiếu buổi)"}:</div>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+            {plan.map((p) => (
+              <span key={p.no}>B{p.no}: {shortDate(p.date)}</span>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="mt-3 space-y-2">
+        <ErrorText>{err}</ErrorText>
+        <Notice>{info}</Notice>
+        <Button onClick={save} disabled={busy}><Save size={16} /> {busy ? "Đang xếp…" : "Lưu & xếp lại ngày"}</Button>
+      </div>
+    </Card>
+  );
+}
+
+function GradingCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => void }) {
+  const [g, setG] = useState<GradingConfig>(() => withDefaults(cls.grading));
+  // ô số giữ nguyên chữ đang gõ (vd "0," hay "0.2"), chỉ đổi sang số khi lưu
+  const [raw, setRaw] = useState<Record<string, string>>(() => Object.fromEntries(GRADING_FIELDS.filter((f) => !f.kind).map((f) => [f.k, String(g[f.k])])));
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof GradingConfig, v: unknown) => setG((x) => ({ ...x, [k]: v }));
+  const cur = (f: (typeof GRADING_FIELDS)[number]) => (f.kind ? g[f.k] : Number((raw[f.k] ?? "").replace(",", ".")));
+  const changed = GRADING_FIELDS.filter((f) => cur(f) !== DEFAULT_GRADING[f.k]).length;
+
+  async function save() {
+    setErr("");
+    setInfo("");
+    const next = { ...g } as Record<string, unknown>;
+    for (const f of GRADING_FIELDS) {
+      if (f.kind) continue;
+      const v = Number((raw[f.k] ?? "").trim().replace(",", "."));
+      if ((raw[f.k] ?? "").trim() === "" || !Number.isFinite(v) || v < 0) return setErr(`“${f.label}” phải là số không âm.`);
+      next[f.k] = v;
+    }
+    const ng = next as GradingConfig;
+    if (ng.gk_tx + ng.gk_tt <= 0) return setErr("Hệ số TX + TT phải lớn hơn 0.");
+    setBusy(true);
+    const { error } = await sb().from("classes").update({ grading: ng }).eq("id", cls.id);
+    setBusy(false);
+    if (error) return setErr(viError(error));
+    setG(ng);
+    onSaved({ grading: ng });
+    setInfo("Đã lưu. Bảng điểm đã tính lại theo cấu hình mới.");
+  }
+
+  return (
+    <Card className="p-4 xl:col-span-2">
+      <Head icon={SlidersHorizontal} title="Cấu hình điểm">
+        Các tham số của công thức điểm cũ (giống Google Sheets). {changed ? `${changed} mục khác mặc định.` : "Đang dùng mặc định."} Đổi xong, mọi điểm của lớp tính lại ngay.
+      </Head>
+      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+        {GRADING_FIELDS.map((f) =>
+          f.kind === "bool" ? (
+            <label key={f.k} className="flex items-center gap-2 text-sm text-slate-200 lg:col-span-1">
+              <input type="checkbox" className="h-4 w-4 accent-cyan-400" checked={g[f.k] as boolean} onChange={(e) => set(f.k, e.target.checked)} />
+              {f.label}
+            </label>
+          ) : f.kind === "select" ? (
+            <Field key={f.k} label={f.label}>
+              <Select value={g[f.k] as string} onChange={(e) => set(f.k, e.target.value)}>
+                {f.options!.map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </Select>
+            </Field>
+          ) : (
+            <Field key={f.k} label={f.label} hint={cur(f) !== DEFAULT_GRADING[f.k] ? `Mặc định: ${DEFAULT_GRADING[f.k]}` : undefined}>
+              <Input inputMode="decimal" value={raw[f.k] ?? ""} onChange={(e) => setRaw((r) => ({ ...r, [f.k]: e.target.value }))} />
+            </Field>
+          ),
+        )}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button onClick={save} disabled={busy}><Save size={16} /> {busy ? "Đang lưu…" : "Lưu cấu hình điểm"}</Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setG({ ...DEFAULT_GRADING });
+            setRaw(Object.fromEntries(GRADING_FIELDS.filter((f) => !f.kind).map((f) => [f.k, String(DEFAULT_GRADING[f.k])])));
+          }}
+        >
+          Về mặc định
+        </Button>
+      </div>
+      <div className="mt-2 space-y-2">
+        <ErrorText>{err}</ErrorText>
+        <Notice>{info}</Notice>
+      </div>
+    </Card>
+  );
+}

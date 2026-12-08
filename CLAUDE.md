@@ -61,6 +61,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
 
 - `0006`: khoá giảng viên đúng nghĩa (`owns_class`/`owns_semester` kiểm `is_teacher()`), `admin_lecturers` liệt kê cả GV đã khoá.
 - `0007`: **phân cấp Trường → Năm học → Học kỳ → Môn → Lớp → Lịch**: bảng `schools` (+ `classes.school_id`, trigger đồng bộ với cột chữ `classes.school`), `academic_years` (+ `semesters.academic_year_id`, `term`; `semesters.code` = "2026-2027 HK1"); hàm `ensure_academic_year`, `ensure_term`; `auto_group(class, kind, n, random, only_empty)` chia nhóm tự động.
+- `0008`: **Cổng sinh viên**: `link_my_student()` (SV đăng ký trước khi có tên trong danh sách lớp), `my_classes()`, `my_group_members(class, kind)`, `confirm_my_grades(class, status, comment)` (xác nhận / khiếu nại điểm khi lớp bật `portal.confirm` + `show_grades`).
 
 ## 5. Ràng buộc bắt buộc
 
@@ -111,9 +112,9 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Bước 3 — Admin + Dashboard giảng viên** ✅ (08/12/2026, thêm `0006_lock_lecturer.sql`: GV bị khoá không đọc được dữ liệu cũ qua API, admin vẫn thấy để mở khoá): trang `/admin` (mời / khoá giảng viên, thống kê, dung lượng Storage); Dashboard: tạo học kỳ, tạo lớp mới (thêm bước lịch học cố định: thứ, tiết/giờ, phòng, ngày bắt đầu–kết thúc → `apply_class_schedule`), **thời khoá biểu tuần/tháng** + danh sách hạn chót sắp tới (`lecturer_agenda`).
 
-**Bước 4 — Chi tiết lớp + Cổng sinh viên:** import Excel SV, điểm danh nhanh (+ QR), bảng điểm inline-edit (chọn nhiều → Floating Dock), tab Bài tập/Form (tạo, công bố, hạn chót, trừ trễ, xem/tải file bằng signed URL ngay từ bảng điểm); Cổng SV: đăng nhập, nộp file (Glowing Dropzone), điền form, tra cứu điểm.
+**Bước 4 — Chi tiết lớp + Cổng sinh viên** ✅ (08/12/2026, thêm `0008_student_portal.sql`; kèm đơn từ, % đóng góp, xác nhận điểm, cài đặt lớp): import Excel SV, điểm danh nhanh (+ QR), bảng điểm inline-edit (chọn nhiều → Floating Dock), tab Bài tập/Form (tạo, công bố, hạn chót, trừ trễ, xem/tải file bằng signed URL ngay từ bảng điểm); Cổng SV: đăng nhập, nộp file (Glowing Dropzone), điền form, tra cứu điểm.
 
-**Sau đó:** đơn từ, % đóng góp (UI), xác nhận điểm, cài đặt lớp (cấu hình điểm, cờ Cổng); chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
+**Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
 ## 9. Câu hỏi chờ thầy chốt
 

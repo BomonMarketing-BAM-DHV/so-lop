@@ -55,7 +55,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -364,5 +364,56 @@ describe("0007: trường học, chia nhóm tự động", () => {
     expect(after.map((x) => x.n)).toEqual([3, 3, 4]);
     await expect(as(T2, `select auto_group($1, 'TT', 2)`, [C])).rejects.toThrow(/quyền/);
     await expect(as(T1, `select auto_group($1, 'TT', 0)`, [C])).rejects.toThrow(/Số nhóm/);
+  });
+});
+
+describe("0008: Cổng sinh viên, xác nhận điểm", () => {
+  const S2 = "00000000-0000-0000-0000-000000000008";
+  let C = "";
+  beforeAll(async () => {
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK3') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'PRT101', 'Cổng thử', 'CONG01', null, null, 10::smallint) id`, [sem]))[0].id;
+    // SV đăng ký TRƯỚC khi có tên trong danh sách
+    await signUp(S2, "svmuon@st.example.com");
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([
+      { mssv: "PT0001", ho_ten: "Bạn Muộn", email: "svmuon@st.example.com" },
+      { mssv: "PT0002", ho_ten: "Bạn Cùng Nhóm" },
+      { mssv: "PT0003", ho_ten: "Bạn Khác Nhóm" },
+    ])]);
+  });
+
+  it("đăng ký trước, có tên sau: link_my_student gắn MSSV; my_classes trả lớp", async () => {
+    expect(await as(S2, `select * from my_classes()`)).toHaveLength(0);
+    expect((await as<{ c: string }>(S2, `select link_my_student() c`))[0].c).toBe("PT0001");
+    const cls = await as<{ section_code: string; course_name: string }>(S2, `select section_code, course_name from my_classes()`);
+    expect(cls).toEqual([{ section_code: "CONG01", course_name: "Cổng thử" }]);
+    expect((await as<{ c: string | null }>(T1, `select link_my_student() c`))[0].c).toBeNull();
+  });
+
+  it("my_group_members chỉ trả nhóm của mình", async () => {
+    await as(T1, `select set_group(e.id, 'CK', 'Nhóm 1') from enrollments e join students s on s.id = e.student_id
+      where e.class_id = $1 and s.student_code in ('PT0001', 'PT0002')`, [C]);
+    await as(T1, `select set_group(e.id, 'CK', 'Nhóm 2') from enrollments e join students s on s.id = e.student_id
+      where e.class_id = $1 and s.student_code = 'PT0003'`, [C]);
+    const m = await as<{ student_code: string; is_me: boolean }>(S2, `select student_code, is_me from my_group_members($1, 'CK')`, [C]);
+    expect(m).toEqual([{ student_code: "PT0001", is_me: true }, { student_code: "PT0002", is_me: false }]);
+    expect(await as(S2, `select * from my_group_members($1, 'TT')`, [C])).toHaveLength(0);
+    expect(await as(X, `select * from my_group_members($1, 'CK')`, [C])).toHaveLength(0);
+  });
+
+  it("xác nhận / khiếu nại điểm theo cờ Cổng; GV trả lời qua bảng", async () => {
+    await expect(as(S2, `select confirm_my_grades($1, 'confirmed')`, [C])).rejects.toThrow(/chưa mở/);
+    await as(T1, `update classes set portal = portal || '{"confirm":true,"show_grades":true}' where id = $1`, [C]);
+    await expect(as(S2, `select confirm_my_grades($1, 'disputed', '  ')`, [C])).rejects.toThrow(/lý do/);
+    await expect(as(X, `select confirm_my_grades($1, 'confirmed')`, [C])).rejects.toThrow(/danh sách/);
+    await as(S2, `select confirm_my_grades($1, 'disputed', 'Điểm CK chưa có')`, [C]);
+    await as(S2, `select confirm_my_grades($1, 'confirmed')`, [C]);
+    const r = await as<{ status: string; submit_count: number }>(S2, `select status, submit_count from grade_confirmations`);
+    expect(r).toEqual([{ status: "confirmed", submit_count: 2 }]);
+    await expect(as(S2, `update grade_confirmations set status = 'updated'`)).resolves.toEqual([]);
+    const t = await as(T1, `update grade_confirmations g set teacher_reply = 'OK', status = 'updated', replied_at = now()
+      from enrollments e where e.id = g.enrollment_id and e.class_id = $1 returning g.status`, [C]);
+    expect(t).toHaveLength(1);
+    expect(await as(T2, `select * from grade_confirmations g join enrollments e on e.id = g.enrollment_id where e.class_id = $1`, [C])).toHaveLength(0);
   });
 });

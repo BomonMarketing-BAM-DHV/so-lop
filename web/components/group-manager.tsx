@@ -1,8 +1,8 @@
 "use client";
 // Quản lý nhóm Giữa kỳ (TT) và Cuối kỳ (CK): thêm nhóm, đặt đề tài, chấm điểm nhóm
 // (tự áp cho mọi thành viên), chia sinh viên tự động (đều theo MSSV hoặc ngẫu nhiên), xoá nhóm.
-import { Plus, Shuffle, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Percent, Plus, Shuffle, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { fmt } from "@/lib/grading/words";
 import { sb, viError } from "@/lib/supabase/client";
 import { n, type Enrollment, type Group, type GroupKind } from "@/lib/types";
@@ -36,6 +36,7 @@ export function GroupManager({ onClose, classId, enrollments, groupsOf, setGroup
   const [busy, setBusy] = useState(false);
   const [myErr, setMyErr] = useState("");
   const [info, setInfo] = useState("");
+  const [peer, setPeer] = useState<Group | null>(null);
 
   const members = (gr: Group) => enrollments.filter((e) => e[key] === gr.id);
   const assignedSome = enrollments.length - unassigned > 0;
@@ -80,6 +81,7 @@ export function GroupManager({ onClose, classId, enrollments, groupsOf, setGroup
               onClick={() => {
                 setKind(x.k);
                 setInfo("");
+                setPeer(null);
               }}
               className={cx("rounded-lg px-3 py-1.5 text-sm", kind === x.k ? "bg-violet-500/30 text-violet-50" : "text-slate-200 hover:text-white")}
             >
@@ -136,6 +138,7 @@ export function GroupManager({ onClose, classId, enrollments, groupsOf, setGroup
                   <th className="px-2 py-2">Thành viên</th>
                   <th className="w-24 px-2 py-2 text-right">Điểm nhóm ✎</th>
                   <th className="w-10" />
+                  <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
@@ -157,6 +160,11 @@ export function GroupManager({ onClose, classId, enrollments, groupsOf, setGroup
                         <CellInput id={`${i}:gscore`} label={`Điểm ${gr.name}`} placeholder="—" value={gr.score == null ? "" : fmt(n(gr.score), 2)} onCommit={(v) => saveGroupField(gr, "score", v)} />
                       </td>
                       <td className="px-1 py-0.5 text-right">
+                        <Button variant="ghost" className={cx("px-2 py-1", peer?.id === gr.id && "bg-violet-500/25 text-violet-50")} aria-label={`% đóng góp ${gr.name}`} title="% đóng góp do sinh viên chấm" onClick={() => setPeer(peer?.id === gr.id ? null : gr)}>
+                          <Percent size={15} />
+                        </Button>
+                      </td>
+                      <td className="px-1 py-0.5 text-right">
                         <Button variant="ghost" className="px-2 py-1" aria-label={`Xoá ${gr.name}`} disabled={busy} onClick={() => removeGroup(gr)}>
                           <Trash2 size={15} />
                         </Button>
@@ -168,11 +176,89 @@ export function GroupManager({ onClose, classId, enrollments, groupsOf, setGroup
             </table>
           </div>
         )}
+        {peer && list.some((g) => g.id === peer.id) && (
+          <PeerPanel key={peer.id} group={peer} members={members(peer)} kind={kind} afterApply={afterBulk} />
+        )}
         <p className="text-xs text-slate-300">
           Điểm nhóm tự áp cho mọi thành viên ({kind === "TT" ? "điểm TT" : "điểm CK"} = điểm nhóm × % đóng góp của từng bạn). Đổi nhóm của từng bạn ngay ở cột
           “Nhóm {kind}” trong bảng điểm.
         </p>
       </div>
     </Dialog>
+  );
+}
+
+type PeerRow = { enrollment_id: string; n_reviews: number; avg_pct: number | null; self_pct: number | null; lead_pct: number | null; warn: boolean };
+
+/** % đóng góp sinh viên chấm cho nhau (Cổng sinh viên) → áp vào %TT / %CK. */
+function PeerPanel({ group, members, kind, afterApply }: { group: Group; members: Enrollment[]; kind: GroupKind; afterApply: () => Promise<void> }) {
+  const [rows, setRows] = useState<PeerRow[] | null>(null);
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+  const load = useCallback(async () => {
+    const { data, error } = await sb().rpc("peer_summary", { p_group: group.id });
+    if (error) return setErr(viError(error));
+    setRows(data as PeerRow[]);
+  }, [group.id]);
+  useEffect(() => {
+    Promise.resolve().then(load);
+  }, [load]);
+
+  async function apply() {
+    setErr("");
+    const { data, error } = await sb().rpc("apply_peer_pct", { p_group: group.id });
+    if (error) return setErr(viError(error));
+    await afterApply();
+    setInfo(`Đã áp % cho ${data} bạn. Bạn bị cảnh báo lệch: thầy/cô tự nhập % ở bảng điểm.`);
+  }
+
+  const by = new Map((rows ?? []).map((r) => [r.enrollment_id, r]));
+  const pctKey = kind === "TT" ? "tt_pct" : "ck_pct";
+  return (
+    <div className="space-y-2 rounded-xl border border-violet-300/30 bg-violet-500/[0.06] p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="mr-auto text-sm font-semibold">% đóng góp · {group.name}</h4>
+        <Button variant="secondary" className="py-1 text-xs" onClick={apply} disabled={!rows?.some((r) => r.avg_pct != null && !r.warn)}>
+          Áp % trung bình vào {kind === "TT" ? "%TT" : "%CK"}
+        </Button>
+      </div>
+      <ErrorText>{err}</ErrorText>
+      <Notice>{info}</Notice>
+      {!rows ? (
+        <p className="text-xs text-slate-400">Đang tải…</p>
+      ) : (
+        <table className="w-full text-xs">
+          <thead className="text-left text-slate-300">
+            <tr>
+              <th className="py-1">Thành viên</th>
+              <th className="py-1 text-right">Số phiếu</th>
+              <th className="py-1 text-right">TB bạn chấm</th>
+              <th className="py-1 text-right">Tự chấm</th>
+              <th className="py-1 text-right">Nhóm trưởng</th>
+              <th className="py-1 text-right">% hiện tại</th>
+              <th className="py-1" />
+            </tr>
+          </thead>
+          <tbody>
+            {members.map((e) => {
+              const r = by.get(e.id);
+              const cur = n(e[pctKey]);
+              return (
+                <tr key={e.id} className="border-t border-white/[0.06]">
+                  <td className="py-1">{e.students.full_name}</td>
+                  <td className="py-1 text-right tabular-nums">{r?.n_reviews ?? 0}</td>
+                  <td className="py-1 text-right tabular-nums">{r?.avg_pct == null ? "—" : `${r.avg_pct}%`}</td>
+                  <td className="py-1 text-right tabular-nums">{r?.self_pct == null ? "—" : `${n(r.self_pct)}%`}</td>
+                  <td className="py-1 text-right tabular-nums">{r?.lead_pct == null ? "—" : `${n(r.lead_pct)}%`}</td>
+                  <td className="py-1 text-right tabular-nums">{cur == null ? "100%" : `${cur}%`}</td>
+                  <td className="py-1 pl-2">{r?.warn && <Badge tone="amber">Lệch</Badge>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="text-[11px] text-slate-400">Sinh viên chấm khi lớp bật “Mở đánh giá % đóng góp” ở Cài đặt. “Lệch” = tự chấm hoặc nhóm trưởng chấm khác trung bình quá ngưỡng.</p>
+    </div>
   );
 }

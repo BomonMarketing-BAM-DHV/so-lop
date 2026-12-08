@@ -1,0 +1,37 @@
+// Đường dẫn file nộp trong Storage: <semester_id>/<class_id>/<assignment_id>/<MSSV>_<tên file>
+// (CLAUDE.md §4). Tên file bỏ dấu tiếng Việt và ký tự lạ để Storage nhận.
+
+export function safeFileName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot + 1) : "";
+  const clean = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .replace(/[^A-Za-z0-9._-]+/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^[_.]+|_+$/g, "");
+  const b = clean(base).slice(0, 80) || "file";
+  const e = clean(ext).toLowerCase().slice(0, 10);
+  return e ? `${b}.${e}` : b;
+}
+
+export function submissionPath(semesterId: string, classId: string, assignmentId: string, mssv: string, fileName: string) {
+  return `${semesterId}/${classId}/${assignmentId}/${mssv}_${safeFileName(fileName)}`;
+}
+
+export function extOf(name: string) {
+  const i = name.lastIndexOf(".");
+  return i > 0 ? name.slice(i + 1).toLowerCase() : "";
+}
+
+/** Kiểm tra file trước khi tải lên; trả về câu lỗi hoặc "" nếu hợp lệ. */
+export function checkFile(f: { name: string; size: number }, accept: string[] | null, maxMb: number): string {
+  if (accept?.length && !accept.includes(extOf(f.name))) return `“${f.name}”: chỉ nhận file ${accept.map((a) => "." + a).join(", ")}.`;
+  if (f.size > maxMb * 1048576) return `“${f.name}” nặng ${(f.size / 1048576).toFixed(1)} MB, vượt giới hạn ${maxMb} MB.`;
+  if (f.size === 0) return `“${f.name}” rỗng.`;
+  return "";
+}
