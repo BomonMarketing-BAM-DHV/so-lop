@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
-import { Button, Card, ErrorText, Field, Input } from "./ui";
+import { Sparkles } from "lucide-react";
+import { Button, Card, ErrorText, Field, Input, Notice } from "./ui";
 
 export function LoginForm() {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -39,10 +40,13 @@ export function LoginForm() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-slate-50 p-4">
+    <main className="flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm p-6">
-        <h1 className="text-xl font-semibold">{APP_NAME}</h1>
-        <p className="mt-1 text-sm text-slate-500">{mode === "login" ? "Đăng nhập dành cho giảng viên" : "Tạo tài khoản giảng viên"}</p>
+        <div className="flex items-center gap-2">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white"><Sparkles size={18} /></span>
+          <h1 className="text-xl font-semibold">{APP_NAME}</h1>
+        </div>
+        <p className="mt-2 text-sm text-slate-300">{mode === "login" ? "Đăng nhập vào Sổ lớp" : "Tạo tài khoản (giảng viên được mời hoặc sinh viên)"}</p>
         <form onSubmit={submit} className="mt-5 space-y-4">
           {mode === "signup" && (
             <Field label="Họ tên">
@@ -63,13 +67,13 @@ export function LoginForm() {
             />
           </Field>
           <ErrorText>{err}</ErrorText>
-          {info && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">{info}</p>}
+          <Notice>{info}</Notice>
           <Button type="submit" disabled={busy} className="w-full">
             {busy ? "Đang xử lý…" : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
           </Button>
         </form>
         <button
-          className="mt-4 w-full text-center text-sm text-blue-700 hover:underline"
+          className="mt-4 w-full text-center text-sm text-cyan-300 hover:underline"
           onClick={() => {
             setMode(mode === "login" ? "signup" : "login");
             setErr("");

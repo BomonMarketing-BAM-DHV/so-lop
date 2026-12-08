@@ -2,6 +2,17 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-08 (khuya, tiếp) · Claude B — Bước 2 + Bước 3 xong, chờ thầy duyệt
+Nhánh `b/giao-dien-dashboard`.
+- **Giao diện Galaxy & Mirror** (`web/components/ui/`): GalaxyBackground (nền cố định, starfield CSS), MirrorCard (tilt ±5° chỉ khi có chuột, sheen, dense), GalaxyButton, HoloBadge, FloatingDock, GlowDropzone, MirrorDialog (0.96→1, 200 ms), MirrorInput/Select/Field. Tôn trọng `prefers-reduced-motion`. Áp cho mọi màn hình cũ.
+- **Bảng điểm:** Tab/Shift+Tab, Enter/↑/↓, Esc; lưu xong loé viền xanh ngọc, lỗi viền đỏ hồng + trả giá trị cũ; checkbox chọn SV → thanh nổi "Xuất Excel / Xuất CSV / Bỏ chọn" (không có email, §5.1).
+- **Tạo lớp bước 2:** lịch cố định nhiều ca (thứ, tiết, giờ, phòng) + ngày bắt đầu/kết thúc → `class_schedules` + `apply_class_schedule`; xem trước ngày từng buổi (`planSessions`, cùng thuật toán với SQL, có kiểm thử).
+- **Dashboard:** nút Học kỳ mới (đặt học kỳ hiện tại), thẻ lớp nghiêng 3D, khung "Lịch dạy 7 ngày tới" + "Hạn chót sắp tới". **/lich:** thời khoá biểu Tuần/Tháng (`lecturer_agenda`).
+- **/admin** (chỉ admin): mời / huỷ lời mời / khoá / mở khoá giảng viên, bảng số đếm, thanh dung lượng Storage /1 GB.
+- **`0006_lock_lecturer.sql`** (mới, chưa chạy trên Supabase thật): `owns_class`/`owns_semester`/`lecturer_agenda` kiểm thêm `is_teacher()`; `admin_lecturers` liệt kê cả GV đã khoá.
+- Kiểm thử: 39 vitest; lint, tsc, build sạch; Playwright trên Supabase local (đăng ký admin → học kỳ → lớp có lịch → nhập 150 SV → lịch tuần/tháng → bảng điểm + dock + CSV → mời GV2 → GV2 đăng ký trên mobile → khoá/mở khoá).
+Tiếp theo: Bước 4 (điểm danh + QR, bài tập/form + Storage, Cổng sinh viên) khi thầy duyệt.
+
 ## 2026-12-08 (khuya) · Claude B — Nâng cấp "Mini-LMS khép kín", Bước 1 xong
 Thầy gửi yêu cầu mới: đa giảng viên, Supabase Storage thay Drive/Forms, lịch giảng dạy, giao diện Galaxy & Mirror.
 Đã xong (cùng nhánh `b/giai-doan-2`, PR #3):

@@ -1,14 +1,21 @@
 "use client";
+import { CalendarDays, LayoutGrid, LogOut, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { Suspense, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME, TEACHER_DISPLAY } from "@/lib/brand";
 import { useAuth } from "./auth";
 import { LoginForm } from "./login-form";
-import { Button, Card, Spinner } from "./ui";
+import { Button, Card, cx, Spinner } from "./ui";
 
-/** Khung trang giảng viên: kiểm tra đăng nhập + vai trò, có thanh tiêu đề. */
-export function TeacherShell({ children }: { children: ReactNode }) {
+const NAV = [
+  { href: "/", label: "Lớp học", icon: LayoutGrid },
+  { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
+];
+
+/** Khung trang giảng viên: kiểm tra đăng nhập + vai trò, thanh tiêu đề kính. */
+export function TeacherShell({ children, adminOnly }: { children: ReactNode; adminOnly?: boolean }) {
   const { ready, session, profile } = useAuth();
 
   if (!supabaseConfigured) {
@@ -16,7 +23,7 @@ export function TeacherShell({ children }: { children: ReactNode }) {
       <main className="flex min-h-dvh items-center justify-center p-4">
         <Card className="max-w-md p-6 text-sm">
           <h1 className="text-lg font-semibold">Chưa kết nối database</h1>
-          <p className="mt-2 text-slate-600">Thiếu khoá Supabase (publishable key). Xem hướng dẫn trong web/README.md.</p>
+          <p className="mt-2 text-slate-300">Thiếu khoá Supabase (publishable key). Xem hướng dẫn trong web/README.md.</p>
         </Card>
       </main>
     );
@@ -24,33 +31,81 @@ export function TeacherShell({ children }: { children: ReactNode }) {
   if (!ready) return <Spinner />;
   if (!session) return <LoginForm />;
   if (!profile) return <Spinner label="Đang tải hồ sơ…" />;
-  if (profile.role !== "lecturer" && profile.role !== "admin") {
+  const isAdmin = profile.role === "admin";
+  if ((profile.role !== "lecturer" && !isAdmin) || (adminOnly && !isAdmin)) {
     return (
       <main className="flex min-h-dvh items-center justify-center p-4">
         <Card className="max-w-md space-y-3 p-6 text-sm">
-          <h1 className="text-lg font-semibold">Tài khoản này không phải giảng viên</h1>
-          <p className="text-slate-600">Cổng sinh viên sẽ có ở giai đoạn sau.</p>
-          <Button variant="secondary" onClick={() => sb().auth.signOut()}>Đăng xuất</Button>
+          <h1 className="text-lg font-semibold">{adminOnly ? "Trang này chỉ dành cho quản trị" : "Tài khoản này không phải giảng viên"}</h1>
+          <p className="text-slate-300">
+            {adminOnly ? "Thầy/cô dùng tài khoản quản trị để mở trang này." : "Nếu thầy/cô là giảng viên, hãy nhờ quản trị mời bằng đúng email này rồi đăng ký lại. Cổng sinh viên sẽ có ở giai đoạn sau."}
+          </p>
+          <div className="flex gap-2">
+            {adminOnly && <Link href="/" className="rounded-xl px-3.5 py-2 text-sm text-cyan-300 hover:bg-white/5">← Về trang lớp học</Link>}
+            <Button variant="secondary" onClick={() => sb().auth.signOut()}>Đăng xuất</Button>
+          </div>
         </Card>
       </main>
     );
   }
 
+  const nav = isAdmin ? [...NAV, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : NAV;
   return (
-    <div className="min-h-dvh bg-slate-50">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2.5">
-          <Link href="/" className="flex items-center gap-2 font-semibold text-blue-800">
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-blue-700 text-xs text-white">SL</span>
-            {APP_NAME}
-          </Link>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-slate-600 md:inline">{TEACHER_DISPLAY}</span>
-            <Button variant="ghost" onClick={() => sb().auth.signOut()}>Đăng xuất</Button>
+    <div className="min-h-dvh">
+      <header className="mirror sticky top-0 z-30 rounded-none border-x-0 border-t-0">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2">
+          <div className="flex items-center gap-1 sm:gap-4">
+            <Link href="/" className="flex items-center gap-2 font-semibold text-slate-50">
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white shadow-glow-cyan">
+                <Sparkles size={16} />
+              </span>
+              <span className="hidden sm:inline">{APP_NAME}</span>
+            </Link>
+            <Suspense fallback={<NavLinks nav={nav} path={null} />}>
+              <ActiveNav nav={nav} />
+            </Suspense>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden text-sm text-slate-300 lg:inline">{isAdmin ? TEACHER_DISPLAY : profile.full_name}</span>
+            <Button variant="ghost" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất">
+              <LogOut size={16} />
+              <span className="hidden sm:inline">Đăng xuất</span>
+            </Button>
           </div>
         </div>
       </header>
       <div className="mx-auto max-w-[1400px] px-4 py-5">{children}</div>
     </div>
+  );
+}
+
+type NavItem = (typeof NAV)[number] | { href: string; label: string; icon: typeof ShieldCheck };
+
+function ActiveNav({ nav }: { nav: NavItem[] }) {
+  return <NavLinks nav={nav} path={usePathname()} />;
+}
+
+function NavLinks({ nav, path }: { nav: NavItem[]; path: string | null }) {
+  return (
+    <nav className="flex items-center gap-1">
+      {nav.map(({ href, label, icon: Icon }) => {
+        const active = path != null && (href === "/" ? path === "/" || path.startsWith("/lop") : path.startsWith(href));
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={cx(
+              "flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm transition-colors",
+              active ? "bg-violet-500/20 text-violet-100 ring-1 ring-inset ring-violet-300/30" : "text-slate-300 hover:bg-white/[0.07] hover:text-white",
+            )}
+          >
+            <Icon size={16} aria-hidden />
+            <span className="hidden sm:inline">{label}</span>
+            <span className="sr-only sm:hidden">{label}</span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

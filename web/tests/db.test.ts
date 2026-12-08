@@ -55,7 +55,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -295,5 +295,24 @@ describe("0004: lịch học, bài tập trễ hạn, form, thống kê admin", 
     const st = await as<{ role: string; classes: number }>(T1, `select role, classes from admin_lecturers() order by created_at`);
     expect(st.length).toBe(2);
     await expect(as(T2, `select * from admin_lecturers()`)).rejects.toThrow(/quản trị/);
+  });
+});
+
+describe("0006: khoá giảng viên", () => {
+  it("GV bị khoá không đọc được lớp cũ, vẫn hiện trong danh sách admin; mở khoá thì dùng lại được", async () => {
+    const sem = (await as<{ id: string }>(T2, `select ensure_semester('GV2 HK1') id`))[0].id;
+    await as(T2, `select create_class($1, 'X1', 'Học phần GV2', 'X101', null, null, 10::smallint)`, [sem]);
+    const mine = (await as(T2, `select id from classes`)).length;
+    expect(mine).toBeGreaterThan(0);
+    await as(T1, `select admin_set_role($1, 'student')`, [T2]);
+    expect(await as(T2, `select id from classes`)).toHaveLength(0);
+    expect(await as(T2, `select id from semesters`)).toHaveLength(0);
+    expect(await as(T2, `select * from lecturer_agenda('2020-01-01', '2030-01-01')`)).toHaveLength(0);
+    await expect(as(T2, `select ensure_semester('GV2 HK2')`)).rejects.toThrow(/giảng viên/);
+    const list = await as<{ user_id: string; role: string; classes: number }>(T1, `select user_id, role, classes from admin_lecturers()`);
+    expect(list.find((x) => x.user_id === T2)).toMatchObject({ role: "student", classes: mine });
+    expect(list.some((x) => x.user_id === X)).toBe(false); // SV thường không lẫn vào
+    await as(T1, `select admin_set_role($1, 'lecturer')`, [T2]);
+    expect(await as(T2, `select id from classes`)).toHaveLength(mine);
   });
 });

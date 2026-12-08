@@ -45,3 +45,37 @@ export function exportGradeSheet(opts: { courseName: string; sectionCode: string
   XLSX.utils.book_append_sheet(wb, ws, "Phiếu điểm");
   XLSX.writeFile(wb, `Phieu-diem-${opts.sectionCode}.xlsx`);
 }
+
+/** Bảng điểm chi tiết (dùng cho "Xuất Excel/CSV" ở thanh công cụ nổi). */
+export type DetailRow = Record<string, string | number | null>;
+
+function detailFileName(sectionCode: string, ext: string) {
+  return `Bang-diem-${sectionCode}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+}
+
+export function exportDetailXlsx(sectionCode: string, rows: DetailRow[]) {
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Bảng điểm");
+  XLSX.writeFile(wb, detailFileName(sectionCode, "xlsx"));
+}
+
+/** CSV UTF-8 có BOM để Excel trên Mac/Windows hiện đúng tiếng Việt. */
+export function toCsv(rows: DetailRow[]): string {
+  if (!rows.length) return "";
+  const head = Object.keys(rows[0]);
+  const esc = (v: unknown) => {
+    const s = v == null ? "" : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return "\uFEFF" + [head.map(esc).join(","), ...rows.map((r) => head.map((h) => esc(r[h])).join(","))].join("\r\n");
+}
+
+export function exportDetailCsv(sectionCode: string, rows: DetailRow[]) {
+  const blob = new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = detailFileName(sectionCode, "csv");
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

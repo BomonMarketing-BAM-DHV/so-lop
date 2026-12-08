@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { detectColumns, extractRoster, type Cell, type ColumnMap, type RosterRow } from "@/lib/import/normalize";
 import { readSheetRows } from "@/lib/import/parse-xlsx";
 import { sb, viError } from "@/lib/supabase/client";
-import { Badge, Button, ErrorText } from "./ui";
+import { Badge, Button, cx, ErrorText, GlowDropzone, Notice } from "./ui";
 
 type Result = { added: number; existed: number; invalid: number };
 
@@ -15,7 +15,6 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [drag, setDrag] = useState(false);
 
   const current = sheets[sheetIdx];
   const map: ColumnMap | null = useMemo(() => (current ? detectColumns(current.rows) : null), [current]);
@@ -58,30 +57,18 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
 
   return (
     <div className="space-y-3">
-      <label
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDrag(true);
-        }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDrag(false);
-          const f = e.dataTransfer.files?.[0];
-          if (f) load(f);
-        }}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm transition-colors ${drag ? "border-blue-600 bg-blue-50" : "border-slate-300 hover:bg-slate-50"}`}
-      >
-        <span className="font-medium text-slate-800">{fileName || "Kéo thả file danh sách vào đây, hoặc bấm để chọn"}</span>
-        <span className="mt-1 text-xs text-slate-500">Excel (.xlsx, .xls) hoặc .csv. Cần có cột MSSV và Họ tên.</span>
-        <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
-      </label>
+      <GlowDropzone
+        accept=".xlsx,.xls,.csv"
+        onFiles={(f) => load(f[0])}
+        title={fileName || "Kéo thả file danh sách vào đây, hoặc bấm để chọn"}
+        hint="Excel (.xlsx, .xls) hoặc .csv. Cần có cột MSSV và Họ tên."
+      />
 
       {sheets.length > 1 && (
         <div className="flex flex-wrap gap-2 text-sm">
-          <span className="text-slate-500">Trang tính:</span>
+          <span className="text-slate-400">Trang tính:</span>
           {sheets.map((s, i) => (
-            <button key={s.sheet} onClick={() => setSheetIdx(i)} className={`rounded-md px-2 py-0.5 ${i === sheetIdx ? "bg-blue-700 text-white" : "bg-slate-100"}`}>
+            <button key={s.sheet} onClick={() => setSheetIdx(i)} className={cx("rounded-lg px-2 py-0.5", i === sheetIdx ? "bg-violet-500/30 text-violet-50 ring-1 ring-violet-300/40" : "bg-white/[0.06] text-slate-200")}>
               {s.sheet}
             </button>
           ))}
@@ -96,9 +83,9 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
             <Badge tone="green">{ok.length} bạn sẽ được thêm</Badge>
             {bad.length > 0 && <Badge tone="amber">{bad.length} dòng bỏ qua</Badge>}
           </div>
-          <div className="max-h-72 overflow-auto rounded-lg border border-slate-200">
+          <div className="max-h-72 overflow-auto rounded-xl border border-white/10 bg-galaxy-panel/80">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
+              <thead className="sticky top-0 bg-galaxy-panel text-left text-xs text-slate-300">
                 <tr>
                   <th className="px-2 py-1.5">Dòng</th>
                   <th className="px-2 py-1.5">MSSV</th>
@@ -109,12 +96,12 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
               </thead>
               <tbody>
                 {[...bad, ...ok].slice(0, 300).map((r) => (
-                  <tr key={r.line} className={r.problem ? "bg-amber-50" : "border-t border-slate-100"}>
+                  <tr key={r.line} className={cx("border-t border-white/[0.06]", r.problem && "bg-amber-400/[0.08]")}>
                     <td className="px-2 py-1 text-slate-400">{r.line}</td>
                     <td className="px-2 py-1 font-mono">{r.mssv}</td>
                     <td className="px-2 py-1">{r.ho_ten}</td>
-                    <td className="px-2 py-1 text-slate-500">{r.email}</td>
-                    <td className="px-2 py-1 text-amber-800">{r.problem}</td>
+                    <td className="px-2 py-1 text-slate-400">{r.email}</td>
+                    <td className="px-2 py-1 text-amber-200">{r.problem}</td>
                   </tr>
                 ))}
               </tbody>
@@ -127,9 +114,9 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
       )}
 
       {result && (
-        <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
+        <Notice>
           Đã thêm {result.added} sinh viên{result.existed ? `, ${result.existed} bạn đã có sẵn trong lớp` : ""}.
-        </p>
+        </Notice>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 "use client";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
@@ -6,7 +7,7 @@ import type { ClassRow, Enrollment, GradeRow, Group } from "@/lib/types";
 import { SEM_KEY } from "./class-hub";
 import { GradeGrid } from "./grade-grid";
 import { RosterImport } from "./roster-import";
-import { Card, ErrorText, Spinner } from "./ui";
+import { Card, cx, ErrorText, Spinner } from "./ui";
 
 type Cls = ClassRow & { semesters: { code: string } | null };
 const TABS = [
@@ -78,25 +79,27 @@ export function ClassView({ classId }: { classId: string }) {
   return (
     <div className="space-y-4">
       <div>
-        <Link href="/" className="text-sm text-blue-700 hover:underline">← Trung tâm lớp học</Link>
+        <Link href="/" className="inline-flex items-center gap-1 text-sm text-cyan-300 hover:underline"><ArrowLeft size={14} /> Trung tâm lớp học</Link>
         <h1 className="mt-1 text-xl font-semibold">
-          <span className="font-mono text-blue-800">{cls.section_code}</span> · {cls.courses?.name}
+          <span className="font-mono text-cyan-300">{cls.section_code}</span> · {cls.courses?.name}
         </h1>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-300">
           {[cls.semesters?.code, cls.label, cls.school, `${cls.session_total} buổi`, `${enrollments.length} sinh viên`].filter(Boolean).join(" · ")}
         </p>
       </div>
 
-      <nav className="flex gap-1 overflow-x-auto border-b border-slate-200">
+      <nav className="mirror flex gap-1 overflow-x-auto rounded-2xl p-1" aria-label="Các mục của lớp">
         {TABS.map((t) => (
           <button
             key={t.key}
             disabled={"later" in t}
-            title={"later" in t ? "Sẽ có ở giai đoạn 3" : undefined}
+            title={"later" in t ? "Sẽ có ở bước 4" : undefined}
+            aria-current={tab === t.key ? "page" : undefined}
             onClick={() => setTab(t.key)}
-            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${
-              tab === t.key ? "border-blue-700 text-blue-800" : "border-transparent text-slate-600 hover:text-slate-900"
-            } disabled:cursor-not-allowed disabled:text-slate-300`}
+            className={cx(
+              "whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:text-slate-600",
+              tab === t.key ? "bg-violet-500/25 text-violet-50 ring-1 ring-inset ring-violet-300/40" : "text-slate-300 hover:bg-white/[0.06] hover:text-white",
+            )}
           >
             {t.label}
           </button>
@@ -120,10 +123,10 @@ export function ClassView({ classId }: { classId: string }) {
 
       {tab === "sv" && (
         <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
-          <Card className="overflow-hidden">
+          <Card dense className="overflow-hidden">
             <div className="max-h-[70dvh] overflow-auto">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-slate-100 text-left text-xs text-slate-600">
+                <thead className="sticky top-0 bg-galaxy-panel text-left text-xs text-slate-300">
                   <tr>
                     <th className="px-3 py-2">#</th>
                     <th className="px-3 py-2">MSSV</th>
@@ -134,17 +137,17 @@ export function ClassView({ classId }: { classId: string }) {
                 </thead>
                 <tbody>
                   {enrollments.map((e, i) => (
-                    <tr key={e.id} className="border-t border-slate-100">
-                      <td className="px-3 py-1.5 text-slate-400">{i + 1}</td>
+                    <tr key={e.id} className="border-t border-white/[0.06]">
+                      <td className="px-3 py-1.5 text-slate-400 tabular-nums">{i + 1}</td>
                       <td className="px-3 py-1.5 font-mono text-xs">{e.students.student_code}</td>
                       <td className="px-3 py-1.5">{e.students.full_name}</td>
-                      <td className="px-3 py-1.5 text-slate-500">{e.students.email}</td>
-                      <td className="px-3 py-1.5 text-slate-500">{e.students.phone}</td>
+                      <td className="px-3 py-1.5 text-slate-300">{e.students.email}</td>
+                      <td className="px-3 py-1.5 text-slate-300">{e.students.phone}</td>
                     </tr>
                   ))}
                   {enrollments.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="p-6 text-center text-slate-500">Chưa có sinh viên.</td>
+                      <td colSpan={5} className="p-6 text-center text-slate-400">Chưa có sinh viên.</td>
                     </tr>
                   )}
                 </tbody>

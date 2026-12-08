@@ -103,9 +103,9 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Bước 1 — Kiến trúc DB + CLAUDE.md** ✅ (08/12/2026): `0004_multitenant_storage.sql`, `setup_all.sql`, kiểm thử PGlite + kiểm thử tích hợp Storage trên Supabase local (`supabase/tests/storage.integration.mjs`).
 
-**Bước 2 — Design system:** `globals.css` (`@theme` màu/bóng/keyframes), cài shadcn/ui + framer-motion + lucide-react, các component §7.4; áp vào các màn hình hiện có (đăng nhập, Trung tâm lớp học, Tạo lớp, Bảng điểm) mà không làm chậm bảng điểm.
+**Bước 2 — Design system** ✅ (08/12/2026): `globals.css` (`@theme` màu/bóng/keyframes), cài shadcn/ui + framer-motion + lucide-react, các component §7.4; áp vào các màn hình hiện có (đăng nhập, Trung tâm lớp học, Tạo lớp, Bảng điểm) mà không làm chậm bảng điểm. *(Chưa cài shadcn/ui: các component tự viết theo đúng phong cách, chưa cần Radix; thêm shadcn khi cần combobox/popover phức tạp.)*
 
-**Bước 3 — Admin + Dashboard giảng viên:** trang `/admin` (mời / khoá giảng viên, thống kê, dung lượng Storage); Dashboard: tạo học kỳ, tạo lớp mới (thêm bước lịch học cố định: thứ, tiết/giờ, phòng, ngày bắt đầu–kết thúc → `apply_class_schedule`), **thời khoá biểu tuần/tháng** + danh sách hạn chót sắp tới (`lecturer_agenda`).
+**Bước 3 — Admin + Dashboard giảng viên** ✅ (08/12/2026, thêm `0006_lock_lecturer.sql`: GV bị khoá không đọc được dữ liệu cũ qua API, admin vẫn thấy để mở khoá): trang `/admin` (mời / khoá giảng viên, thống kê, dung lượng Storage); Dashboard: tạo học kỳ, tạo lớp mới (thêm bước lịch học cố định: thứ, tiết/giờ, phòng, ngày bắt đầu–kết thúc → `apply_class_schedule`), **thời khoá biểu tuần/tháng** + danh sách hạn chót sắp tới (`lecturer_agenda`).
 
 **Bước 4 — Chi tiết lớp + Cổng sinh viên:** import Excel SV, điểm danh nhanh (+ QR), bảng điểm inline-edit (chọn nhiều → Floating Dock), tab Bài tập/Form (tạo, công bố, hạn chót, trừ trễ, xem/tải file bằng signed URL ngay từ bảng điểm); Cổng SV: đăng nhập, nộp file (Glowing Dropzone), điền form, tra cứu điểm.
 
