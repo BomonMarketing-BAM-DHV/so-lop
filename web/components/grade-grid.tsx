@@ -1,16 +1,18 @@
 "use client";
-// Bảng điểm sửa trực tiếp. Ô sửa được: nhóm TT/CK, %TT/%CK, điểm khuyến khích, điểm trừ,
-// và điểm nhóm (khung "Điểm nhóm"). GK/CK hiện ngay bằng compute.ts (cùng công thức với
-// v_grades), sau đó đồng bộ lại từ database.
-import { Download, FileSpreadsheet, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+// Bảng điểm sửa trực tiếp. Ô sửa được: nhóm TT/CK (chọn nhanh), %TT/%CK, điểm khuyến khích, điểm trừ.
+// Điểm nhóm nhập ở "Quản lý nhóm". GK/CK hiện ngay bằng compute.ts (cùng công thức với v_grades),
+// sau đó đồng bộ lại từ database.
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileSpreadsheet, Mail, UsersRound, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { computeGrade, type GradeResult } from "@/lib/grading/compute";
 import { withDefaults } from "@/lib/grading/config";
 import { fmt } from "@/lib/grading/words";
 import { exportDetailCsv, exportDetailXlsx, exportGradeSheet } from "@/lib/export";
 import { sb, viError } from "@/lib/supabase/client";
 import { n, type ClassRow, type Enrollment, type GradeRow, type Group, type GroupKind } from "@/lib/types";
-import { Badge, Button, Card, cx, ErrorText, FloatingDock, Input } from "./ui";
+import { byGroupName, CellInput, groupNo, GroupSelect, parseNum } from "./grade-cells";
+import { GroupManager } from "./group-manager";
+import { Badge, Button, Card, cx, ErrorText, FloatingDock, Input, Notice } from "./ui";
 
 type Props = {
   cls: ClassRow & { semesters?: { code: string } | null };
@@ -21,101 +23,31 @@ type Props = {
   grades: Map<string, GradeRow>;
   reloadGrades: () => Promise<void>;
   reloadGroups: () => Promise<void>;
+  reloadEnrollments: () => Promise<void>;
 };
 
 type NumField = "tt_pct" | "ck_pct" | "bonus_kk" | "minus_pts";
+type SortKey = "mssv" | "name";
 
-const COLS = ["ttg", "ttp", "ckg", "ckp", "kk", "minus"] as const;
+/** Mọi cột điểm: đúng 2 chữ số thập phân, dấu phẩy. */
+const f2 = (v: number | null | undefined) => fmt(v, 2);
+const lastName = (s: string) => s.trim().split(/\s+/).at(-1) ?? "";
+const SEP = "border-r border-white/10";
 
-function parseNum(s: string): number | null | "bad" {
-  const t = s.trim().replace(",", ".");
-  if (t === "") return null;
-  const v = Number(t);
-  return Number.isFinite(v) ? v : "bad";
-}
-
-/**
- * Ô nhập kiểu Excel: Enter/↓ xuống dòng, ↑ lên dòng, Tab/Shift+Tab sang ô bên, Esc huỷ.
- * Tự lưu khi rời ô; lưu xong loé viền xanh ngọc, lỗi thì viền đỏ hồng và trả giá trị cũ.
- */
-function CellInput({ id, value, onCommit, className = "", placeholder, align = "right", label }: {
-  id: string;
-  value: string;
-  onCommit: (v: string) => Promise<boolean>;
-  className?: string;
-  placeholder?: string;
-  align?: "left" | "right";
-  label: string;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [flash, setFlash] = useState<"ok" | "err" | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const shown = draft ?? value;
-  async function commit() {
-    if (draft === null) return;
-    const v = draft;
-    if (v.trim() === value.trim()) return setDraft(null);
-    const ok = await onCommit(v); // giữ chữ vừa gõ cho tới khi lưu xong (không nháy giá trị cũ)
-    setDraft(null);
-    clearTimeout(timer.current);
-    setFlash(ok ? "ok" : "err");
-    timer.current = setTimeout(() => setFlash(null), ok ? 900 : 1800);
-  }
-  function move(el: HTMLInputElement, dRow: number, dCol: number) {
-    let next: HTMLInputElement | null | undefined;
-    if (dRow) {
-      const [r, c] = id.split(":");
-      next = document.querySelector<HTMLInputElement>(`[data-cell="${Number(r) + dRow}:${c}"]`);
-    } else {
-      const all = Array.from(el.closest("table")?.querySelectorAll<HTMLInputElement>("input[data-cell]") ?? []);
-      next = all[all.indexOf(el) + dCol];
-    }
-    if (next) next.focus();
-    else el.blur();
-  }
-  return (
-    <input
-      data-cell={id}
-      aria-label={label}
-      value={shown}
-      placeholder={placeholder}
-      onFocus={(e) => {
-        setDraft(value);
-        e.currentTarget.select();
-      }}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          setDraft(null);
-          e.currentTarget.blur();
-        } else if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
-          e.preventDefault();
-          move(e.currentTarget, e.key === "ArrowUp" ? -1 : 1, 0);
-        } else if (e.key === "Tab") {
-          e.preventDefault();
-          move(e.currentTarget, 0, e.shiftKey ? -1 : 1);
-        }
-      }}
-      inputMode={align === "right" ? "decimal" : "text"}
-      className={cx(
-        "w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-slate-50 outline-none placeholder:text-slate-600 hover:border-white/20 focus:border-cyan-400/70 focus:bg-cyan-400/10",
-        align === "right" && "text-right tabular-nums",
-        flash === "ok" && "cell-saved",
-        flash === "err" && "ring-2 ring-rose-400/70",
-        className,
-      )}
-    />
-  );
-}
-
-export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, reloadGrades, reloadGroups }: Props) {
+export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, reloadGrades, reloadGroups, reloadEnrollments }: Props) {
   const [q, setQ] = useState("");
   const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
   const [saving, setSaving] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "mssv", dir: 1 });
+  const [managing, setManaging] = useState(false);
   const g = useMemo(() => withDefaults(cls.grading), [cls.grading]);
   const groupById = useMemo(() => new Map(groups.map((x) => [x.id, x])), [groups]);
+  const groupsOf = useMemo(
+    () => ({ TT: groups.filter((x) => x.kind === "TT").sort(byGroupName), CK: groups.filter((x) => x.kind === "CK").sort(byGroupName) }),
+    [groups],
+  );
 
   const rows = useMemo(() => {
     const list = enrollments.map((e) => {
@@ -140,13 +72,20 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
       });
       return { e, db, tt, ck, r };
     });
+    const cmp =
+      sort.key === "mssv"
+        ? (a: (typeof list)[0], b: (typeof list)[0]) => a.e.students.student_code.localeCompare(b.e.students.student_code, "vi", { numeric: true })
+        : (a: (typeof list)[0], b: (typeof list)[0]) =>
+            lastName(a.e.students.full_name).localeCompare(lastName(b.e.students.full_name), "vi") ||
+            a.e.students.full_name.localeCompare(b.e.students.full_name, "vi");
+    list.sort((a, b) => cmp(a, b) * sort.dir);
     const needle = q.trim().toLowerCase();
     return needle
       ? list.filter(({ e, tt, ck }) =>
           [e.students.student_code, e.students.full_name, tt?.name, ck?.name].some((s) => s?.toLowerCase().includes(needle)),
         )
       : list;
-  }, [enrollments, grades, groupById, g, cls.session_total, q]);
+  }, [enrollments, grades, groupById, g, cls.session_total, q, sort]);
 
   const stats = useMemo(() => {
     const gks = rows.map((x) => x.r.gk).filter((v) => v != null);
@@ -191,18 +130,39 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     return !!ok;
   }
 
-  async function saveGroup(e: Enrollment, kind: GroupKind, raw: string): Promise<boolean> {
-    const id = await run(async () => {
-      const { data, error } = await sb().rpc("set_group", { p_enrollment: e.id, p_kind: kind, p_name: raw });
+  /** Tạo "Nhóm N" kế tiếp (N = số lớn nhất + 1). */
+  async function addGroup(kind: GroupKind): Promise<Group | undefined> {
+    const max = Math.max(0, ...groupsOf[kind].map((x) => groupNo(x.name)).filter((x) => x < 1e9));
+    return run(async () => {
+      const { data, error } = await sb()
+        .from("class_groups")
+        .insert({ class_id: cls.id, kind, name: `Nhóm ${max + 1}` })
+        .select("id, kind, name, topic, score, leader_id")
+        .single();
       if (error) throw error;
-      return (data as string | null) ?? null;
+      setGroups((list) => [...list, data as Group]);
+      return data as Group;
     });
-    if (id === undefined) return false;
+  }
+
+  async function assignGroup(e: Enrollment, kind: GroupKind, pick: string | null | "new"): Promise<boolean> {
+    let id = pick;
+    if (pick === "new") {
+      const gr = await addGroup(kind);
+      if (!gr) return false;
+      id = gr.id;
+    }
     const key = kind === "TT" ? "tt_group_id" : "ck_group_id";
-    if (id && !groupById.has(id)) await reloadGroups();
+    const before = e[key];
     setEnrollments((list) => list.map((x) => (x.id === e.id ? { ...x, [key]: id } : x)));
-    reloadGrades();
-    return true;
+    const ok = await run(async () => {
+      const { error } = await sb().from("enrollments").update({ [key]: id }).eq("id", e.id);
+      if (error) throw error;
+      return true;
+    });
+    if (!ok) setEnrollments((list) => list.map((x) => (x.id === e.id ? { ...x, [key]: before } : x)));
+    else reloadGrades();
+    return !!ok;
   }
 
   async function saveGroupField(gr: Group, field: "score" | "topic", raw: string): Promise<boolean> {
@@ -244,28 +204,48 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     });
   }
 
+  const pickedRows = () => rows.filter(({ e }) => selected.has(e.id));
   function detailRows() {
-    return rows
-      .filter(({ e }) => selected.has(e.id))
-      .map(({ e, db, tt, ck, r }) => ({
-        MSSV: e.students.student_code,
-        "Họ tên": e.students.full_name,
-        "Có mặt": db ? `${db.present_n}/${r.held}` : "",
-        "Vắng P": r.absentOk,
-        "Vắng KP": r.absentKo,
-        TX: r.tx,
-        "Nhóm TT": tt?.name ?? "",
-        "%TT": n(e.tt_pct),
-        TT: r.tt,
-        BT: r.bt,
-        KK: n(e.bonus_kk),
-        GK: r.gk,
-        "Nhóm CK": ck?.name ?? "",
-        "%CK": n(e.ck_pct),
-        CK: r.ck,
-        "Chuyên cần": r.status ?? "",
-      }));
+    return pickedRows().map(({ e, db, tt, ck, r }) => ({
+      MSSV: e.students.student_code,
+      "Họ tên": e.students.full_name,
+      "Có mặt": db ? `${db.present_n}/${r.held}` : "",
+      "Vắng P": r.absentOk,
+      "Vắng KP": r.absentKo,
+      TX: r.tx,
+      "Nhóm TT": tt?.name ?? "",
+      "%TT": n(e.tt_pct) ?? 100,
+      TT: r.tt,
+      BT: r.bt,
+      KK: n(e.bonus_kk),
+      GK: r.gk,
+      "Nhóm CK": ck?.name ?? "",
+      "%CK": n(e.ck_pct) ?? (g.ck_pct_trong ? 100 : 0),
+      CK: r.ck,
+      "Chuyên cần": r.status ?? "",
+    }));
   }
+
+  /** Mở ứng dụng email của thầy/cô, sinh viên đã chọn nằm ở Bcc. App không tự gửi email. */
+  async function mailSelected() {
+    const emails = [...new Set(pickedRows().map(({ e }) => e.students.school_email || e.students.email).filter((x): x is string => !!x))];
+    const missing = selected.size - emails.length;
+    if (!emails.length) return setErr("Các sinh viên đã chọn chưa có email trong danh sách lớp.");
+    const subject = encodeURIComponent(`[${cls.section_code}] Thông báo điểm ${cls.courses?.name ?? ""}`.trim());
+    const bcc = emails.join(",");
+    let url = `mailto:?bcc=${encodeURIComponent(bcc)}&subject=${subject}`;
+    let msg = `Đã mở ứng dụng email với ${emails.length} địa chỉ ở ô Bcc.`;
+    if (url.length > 1800) {
+      // Liên kết quá dài với một số ứng dụng email: chép địa chỉ để dán vào Bcc
+      await navigator.clipboard?.writeText(bcc).catch(() => undefined);
+      url = `mailto:?subject=${subject}`;
+      msg = `Đã chép ${emails.length} email vào bộ nhớ tạm. Trong thư mới, bấm vào ô Bcc rồi dán (⌘V).`;
+    }
+    if (missing > 0) msg += ` ${missing} bạn chưa có email nên không có trong danh sách.`;
+    setInfo(msg);
+    window.location.href = url;
+  }
+
   const visibleIds = rows.map((x) => x.e.id);
   const allOn = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
   const toggle = (id: string) =>
@@ -275,107 +255,124 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
       else t.add(id);
       return t;
     });
-
-  const members = (gr: Group) => enrollments.filter((e) => (gr.kind === "TT" ? e.tt_group_id : e.ck_group_id) === gr.id).length;
-  const sortedGroups = (kind: GroupKind) =>
-    groups
-      .filter((x) => x.kind === kind)
-      .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
   const statusTone = (s: string | null) => (s === "Rớt môn" ? "red" : s === "Cải thiện chuyên cần" ? "amber" : "green");
+  const pctText = (v: number | null) => (v == null ? "" : `${String(v).replace(".", ",")}%`);
+  const ckDefault = g.ck_pct_trong ? "100%" : "0%";
 
   return (
-    <div className={cx("space-y-4", selected.size > 0 && "pb-20")}>
+    <div className={cx("space-y-4", selected.size > 0 && "pb-24")}>
       <div className="flex flex-wrap items-center gap-3">
         <div className="w-64">
-          <Input placeholder="Tìm MSSV, tên, nhóm…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input placeholder="Tìm MSSV, tên, nhóm…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm sinh viên" />
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
           <Badge>{rows.length} sinh viên</Badge>
-          {stats.avgGk != null && <Badge tone="blue">GK trung bình {fmt(stats.avgGk, 2)}</Badge>}
+          {stats.avgGk != null && <Badge tone="blue">GK trung bình {f2(stats.avgGk)}</Badge>}
           {stats.fail > 0 && <Badge tone="red">{stats.fail} cấm thi</Badge>}
           {stats.warn > 0 && <Badge tone="amber">{stats.warn} cần cải thiện chuyên cần</Badge>}
           {stats.noCk > 0 && <Badge>{stats.noCk} chưa có điểm CK</Badge>}
         </div>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <span className={cx("text-xs", saving > 0 ? "text-amber-200" : "text-emerald-300")} aria-live="polite">{saving > 0 ? "Đang lưu…" : "✓ Đã lưu"}</span>
+          <Button variant="secondary" onClick={() => setManaging(true)}>
+            <UsersRound size={16} /> Quản lý nhóm
+          </Button>
           <Button variant="secondary" onClick={doExport} disabled={rows.length === 0}>
             <FileSpreadsheet size={16} /> Xuất phiếu điểm (Excel)
           </Button>
         </div>
       </div>
       <ErrorText>{err}</ErrorText>
+      <Notice>{info}</Notice>
 
       <Card dense className="overflow-hidden">
         <div className="max-h-[70dvh] overflow-auto">
-          <table className="w-full min-w-[1140px] border-collapse text-sm text-slate-50">
+          <table className="w-full min-w-[1220px] border-collapse text-sm text-slate-50">
             <thead className="sticky top-0 z-10 bg-galaxy-panel text-xs text-slate-300">
+              <tr className="border-b border-white/10 text-[11px] uppercase tracking-wide text-slate-400">
+                <th colSpan={4} className={cx(SEP, "px-2 py-1.5 text-left")}>Sinh viên</th>
+                <th colSpan={4} className={cx(SEP, "px-2 py-1.5")}>Chuyên cần</th>
+                <th colSpan={7} className={cx(SEP, "px-2 py-1.5 text-violet-200")}>Giữa kỳ</th>
+                <th colSpan={3} className={cx(SEP, "px-2 py-1.5 text-cyan-200")}>Cuối kỳ</th>
+                <th className="px-2 py-1.5">Trạng thái</th>
+              </tr>
               <tr>
                 <th className="w-8 px-2 py-2">
-                  <input type="checkbox" aria-label="Chọn tất cả sinh viên đang hiện" checked={allOn} className="accent-cyan-400"
-                    onChange={() => setSelected((s) => {
-                      const t = new Set(s);
-                      visibleIds.forEach((id) => (allOn ? t.delete(id) : t.add(id)));
-                      return t;
-                    })} />
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả sinh viên đang hiện"
+                    checked={allOn}
+                    className="accent-cyan-400"
+                    onChange={() =>
+                      setSelected((s) => {
+                        const t = new Set(s);
+                        visibleIds.forEach((id) => (allOn ? t.delete(id) : t.add(id)));
+                        return t;
+                      })
+                    }
+                  />
                 </th>
                 <th className="px-2 py-2 text-right">#</th>
-                <th className="px-2 py-2 text-left">MSSV</th>
-                <th className="sticky left-0 bg-galaxy-panel px-2 py-2 text-left">Họ tên</th>
-                <th className="px-2 py-2" title="Số buổi có mặt / số buổi đã học">Có mặt</th>
-                <th className="px-2 py-2" title="Vắng có phép / không phép">Vắng P/KP</th>
-                <th className="px-2 py-2" title="Điểm cộng từ đơn">Cộng</th>
-                <th className="w-20 bg-cyan-400/[0.07] px-2 py-2 text-cyan-100" title="Điểm trừ nhập tay">Trừ ✎</th>
-                <th className="px-2 py-2">TX</th>
-                <th className="w-24 bg-cyan-400/[0.07] px-2 py-2 text-cyan-100">Nhóm TT ✎</th>
-                <th className="w-16 bg-cyan-400/[0.07] px-2 py-2 text-cyan-100">%TT ✎</th>
-                <th className="px-2 py-2">TT</th>
-                <th className="px-2 py-2" title="Trung bình điểm bài tập">BT</th>
-                <th className="w-16 bg-cyan-400/[0.07] px-2 py-2 text-cyan-100" title="Điểm khuyến khích">KK ✎</th>
-                <th className="px-2 py-2 font-semibold text-slate-50">GK</th>
-                <th className="w-24 bg-cyan-400/[0.07] px-2 py-2 text-cyan-100">Nhóm CK ✎</th>
-                <th className="w-16 bg-cyan-400/[0.07] px-2 py-2 text-cyan-100">%CK ✎</th>
-                <th className="px-2 py-2 font-semibold text-slate-50">CK</th>
+                <SortHead sort={sort} setSort={setSort} k="mssv" className="px-1 py-2 text-left">MSSV</SortHead>
+                <SortHead sort={sort} setSort={setSort} k="name" className={cx(SEP, "sticky left-0 bg-galaxy-panel px-1 py-2 text-left")}>Họ tên</SortHead>
+                <th className="px-2 py-2 text-center" title="Số buổi có mặt / số buổi đã học">Có mặt</th>
+                <th className="px-2 py-2 text-center" title="Vắng có phép / không phép">Vắng P/KP</th>
+                <th className="px-2 py-2 text-right" title="Điểm cộng từ đơn">Cộng</th>
+                <th className={cx(SEP, "w-20 bg-cyan-400/[0.07] px-2 py-2 text-right text-cyan-100")} title="Điểm trừ nhập tay">Trừ ✎</th>
+                <th className="px-2 py-2 text-right">TX</th>
+                <th className="w-28 bg-cyan-400/[0.07] px-2 py-2 text-center text-cyan-100">Nhóm TT ✎</th>
+                <th className="w-20 bg-cyan-400/[0.07] px-2 py-2 text-center text-cyan-100">%TT ✎</th>
+                <th className="px-2 py-2 text-right">TT</th>
+                <th className="px-2 py-2 text-right" title="Trung bình điểm bài tập">BT</th>
+                <th className="w-20 bg-cyan-400/[0.07] px-2 py-2 text-right text-cyan-100" title="Điểm khuyến khích">KK ✎</th>
+                <th className={cx(SEP, "px-2 py-2 text-right font-semibold text-slate-50")}>GK</th>
+                <th className="w-28 bg-cyan-400/[0.07] px-2 py-2 text-center text-cyan-100">Nhóm CK ✎</th>
+                <th className="w-20 bg-cyan-400/[0.07] px-2 py-2 text-center text-cyan-100">%CK ✎</th>
+                <th className={cx(SEP, "px-2 py-2 text-right font-semibold text-slate-50")}>CK</th>
                 <th className="px-2 py-2 text-left">Chuyên cần</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ e, db, tt, ck, r }, i) => (
-                <tr key={e.id} className={cx("border-t border-white/[0.06] hover:bg-white/[0.04]", selected.has(e.id) && "bg-violet-500/[0.12]")}>
-                  <td className="px-2 py-0.5 text-center">
-                    <input type="checkbox" aria-label={`Chọn ${e.students.full_name}`} checked={selected.has(e.id)} onChange={() => toggle(e.id)} className="accent-cyan-400" />
-                  </td>
-                  <td className="px-2 py-0.5 text-right text-slate-400 tabular-nums">{i + 1}</td>
-                  <td className="px-2 py-0.5 font-mono text-xs">{e.students.student_code}</td>
-                  <td className="sticky left-0 bg-galaxy-panel px-2 py-0.5 whitespace-nowrap">{e.students.full_name}</td>
-                  <td className="px-2 py-0.5 text-center tabular-nums">{db ? `${db.present_n}/${r.held}` : ""}</td>
-                  <td className="px-2 py-0.5 text-center tabular-nums">{r.absent ? `${r.absentOk}/${r.absentKo}` : "–"}</td>
-                  <td className="px-2 py-0.5 text-right tabular-nums">{n(db?.bonus_pts) ? fmt(n(db?.bonus_pts), 1) : ""}</td>
-                  <td className="bg-cyan-400/[0.04] px-0.5">
-                    <CellInput label={`Trừ – ${e.students.full_name}`} id={`${i}:${COLS[5]}`} value={n(e.minus_pts) ? String(n(e.minus_pts)).replace(".", ",") : ""} onCommit={(v) => saveNum(e, "minus_pts", v)} />
-                  </td>
-                  <td className="px-2 py-0.5 text-right tabular-nums">{fmt(r.tx, 2)}</td>
-                  <td className="bg-cyan-400/[0.04] px-0.5">
-                    <CellInput label={`Nhóm TT – ${e.students.full_name}`} id={`${i}:${COLS[0]}`} align="left" value={tt?.name.replace(/^Nhóm /, "") ?? ""} onCommit={(v) => saveGroup(e, "TT", v)} />
-                  </td>
-                  <td className="bg-cyan-400/[0.04] px-0.5">
-                    <CellInput label={`%TT – ${e.students.full_name}`} id={`${i}:${COLS[1]}`} placeholder="100" value={e.tt_pct == null ? "" : String(n(e.tt_pct))} onCommit={(v) => saveNum(e, "tt_pct", v)} />
-                  </td>
-                  <td className="px-2 py-0.5 text-right tabular-nums">{fmt(r.tt, 2)}</td>
-                  <td className="px-2 py-0.5 text-right tabular-nums">{fmt(r.bt, 2)}</td>
-                  <td className="bg-cyan-400/[0.04] px-0.5">
-                    <CellInput label={`KK – ${e.students.full_name}`} id={`${i}:${COLS[4]}`} value={n(e.bonus_kk) ? String(n(e.bonus_kk)).replace(".", ",") : ""} onCommit={(v) => saveNum(e, "bonus_kk", v)} />
-                  </td>
-                  <td className="px-2 py-0.5 text-right font-semibold tabular-nums">{fmt(r.gk)}</td>
-                  <td className="bg-cyan-400/[0.04] px-0.5">
-                    <CellInput label={`Nhóm CK – ${e.students.full_name}`} id={`${i}:${COLS[2]}`} align="left" value={ck?.name.replace(/^Nhóm /, "") ?? ""} onCommit={(v) => saveGroup(e, "CK", v)} />
-                  </td>
-                  <td className="bg-cyan-400/[0.04] px-0.5">
-                    <CellInput label={`%CK – ${e.students.full_name}`} id={`${i}:${COLS[3]}`} placeholder={g.ck_pct_trong ? "100" : "0"} value={e.ck_pct == null ? "" : String(n(e.ck_pct))} onCommit={(v) => saveNum(e, "ck_pct", v)} />
-                  </td>
-                  <td className="px-2 py-0.5 text-right font-semibold tabular-nums">{fmt(r.ck)}</td>
-                  <td className="px-2 py-0.5">{r.status && <Badge tone={statusTone(r.status)}>{r.status}</Badge>}</td>
-                </tr>
-              ))}
+              {rows.map(({ e, db, r }, i) => {
+                const bonus = n(db?.bonus_pts) ?? 0;
+                return (
+                  <tr key={e.id} className={cx("border-t border-white/[0.06] hover:bg-white/[0.04]", selected.has(e.id) && "bg-violet-500/[0.12]")}>
+                    <td className="px-2 py-0.5 text-center">
+                      <input type="checkbox" aria-label={`Chọn ${e.students.full_name}`} checked={selected.has(e.id)} onChange={() => toggle(e.id)} className="accent-cyan-400" />
+                    </td>
+                    <td className="px-2 py-0.5 text-right text-slate-400 tabular-nums">{i + 1}</td>
+                    <td className="px-2 py-0.5 font-mono text-xs tabular-nums">{e.students.student_code}</td>
+                    <td className={cx(SEP, "sticky left-0 bg-galaxy-panel px-2 py-0.5 whitespace-nowrap")}>{e.students.full_name}</td>
+                    <td className="px-2 py-0.5 text-center tabular-nums">{db ? `${db.present_n}/${r.held}` : ""}</td>
+                    <td className="px-2 py-0.5 text-center tabular-nums">{r.absent ? `${r.absentOk}/${r.absentKo}` : "–"}</td>
+                    <td className={cx("px-2 py-0.5 text-right tabular-nums", !bonus && "text-slate-500")}>{f2(bonus)}</td>
+                    <td className={cx(SEP, "bg-cyan-400/[0.04] px-0.5")}>
+                      <CellInput id={`${i}:minus`} label={`Trừ – ${e.students.full_name}`} placeholder="0,00" value={n(e.minus_pts) ? f2(n(e.minus_pts)) : ""} onCommit={(v) => saveNum(e, "minus_pts", v)} />
+                    </td>
+                    <td className="px-2 py-0.5 text-right tabular-nums">{f2(r.tx)}</td>
+                    <td className="bg-cyan-400/[0.04] px-1 py-0.5">
+                      <GroupSelect id={`${i}:ttg`} kind="TT" value={e.tt_group_id} groups={groupsOf.TT} label={`Nhóm TT – ${e.students.full_name}`} onPick={(p) => assignGroup(e, "TT", p)} />
+                    </td>
+                    <td className="bg-cyan-400/[0.04] px-0.5">
+                      <CellInput id={`${i}:ttp`} align="center" label={`%TT – ${e.students.full_name}`} placeholder="100%" bright value={pctText(n(e.tt_pct))} onCommit={(v) => saveNum(e, "tt_pct", v)} />
+                    </td>
+                    <td className="px-2 py-0.5 text-right tabular-nums">{f2(r.tt)}</td>
+                    <td className="px-2 py-0.5 text-right tabular-nums">{f2(r.bt)}</td>
+                    <td className="bg-cyan-400/[0.04] px-0.5">
+                      <CellInput id={`${i}:kk`} label={`KK – ${e.students.full_name}`} placeholder="0,00" value={n(e.bonus_kk) ? f2(n(e.bonus_kk)) : ""} onCommit={(v) => saveNum(e, "bonus_kk", v)} />
+                    </td>
+                    <td className={cx(SEP, "px-2 py-0.5 text-right font-semibold tabular-nums")}>{f2(r.gk)}</td>
+                    <td className="bg-cyan-400/[0.04] px-1 py-0.5">
+                      <GroupSelect id={`${i}:ckg`} kind="CK" value={e.ck_group_id} groups={groupsOf.CK} label={`Nhóm CK – ${e.students.full_name}`} onPick={(p) => assignGroup(e, "CK", p)} />
+                    </td>
+                    <td className="bg-cyan-400/[0.04] px-0.5">
+                      <CellInput id={`${i}:ckp`} align="center" label={`%CK – ${e.students.full_name}`} placeholder={ckDefault} bright value={pctText(n(e.ck_pct))} onCommit={(v) => saveNum(e, "ck_pct", v)} />
+                    </td>
+                    <td className={cx(SEP, "px-2 py-0.5 text-right font-semibold tabular-nums")}>{f2(r.ck)}</td>
+                    <td className="px-2 py-0.5">{r.status && <Badge tone={statusTone(r.status)}>{r.status}</Badge>}</td>
+                  </tr>
+                );
+              })}
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={19} className="p-6 text-center text-slate-400">Chưa có sinh viên. Vào tab “Sinh viên” để nhập danh sách.</td>
@@ -385,46 +382,33 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
           </table>
         </div>
       </Card>
-      <p className="text-xs text-slate-400">
-        Ô có dấu ✎ sửa được: bấm vào ô, gõ, Enter để lưu và xuống dòng, Tab sang ô bên cạnh, Esc để huỷ. Nhóm gõ số (vd. 7). %TT/%CK để trống = 100%.
+      <p className="text-xs text-slate-300">
+        Ô có dấu ✎ sửa được: bấm vào ô, gõ, Enter để lưu và xuống dòng, Tab sang ô bên cạnh, Esc để huỷ. Ô nhóm: bấm để chọn nhóm.
+        %TT/%CK để trống = {"100%"}. Điểm nhóm nhập trong <b>Quản lý nhóm</b> và tự áp cho cả nhóm.
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {(["TT", "CK"] as const).map((kind) => (
-          <Card key={kind} dense className="p-4">
-            <h3 className="font-semibold">{kind === "TT" ? "Điểm nhóm thuyết trình" : "Điểm tiểu luận cuối kỳ"}</h3>
-            {sortedGroups(kind).length === 0 ? (
-              <p className="mt-2 text-sm text-slate-400">Chưa có nhóm. Gõ số nhóm vào cột “Nhóm {kind}” ở bảng trên để tạo nhóm.</p>
-            ) : (
-              <table className="mt-2 w-full text-sm">
-                <thead className="text-xs text-slate-400">
-                  <tr>
-                    <th className="py-1 text-left">Nhóm</th>
-                    <th className="py-1 text-left">Đề tài</th>
-                    <th className="py-1 text-right">SV</th>
-                    <th className="w-20 py-1 text-right">Điểm ✎</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedGroups(kind).map((gr, i) => (
-                    <tr key={gr.id} className="border-t border-white/[0.06]">
-                      <td className="py-0.5 whitespace-nowrap">{gr.name}</td>
-                      <td className="py-0.5">
-                        <CellInput label={`Đề tài ${gr.name}`} id={`${i}:topic${kind}`} align="left" value={gr.topic ?? ""} placeholder="Đề tài…" onCommit={(v) => saveGroupField(gr, "topic", v)} />
-                      </td>
-                      <td className="py-0.5 text-right text-slate-400 tabular-nums">{members(gr)}</td>
-                      <td className="bg-cyan-400/[0.04] py-0.5">
-                        <CellInput label={`Điểm ${gr.name}`} id={`${i}:score${kind}`} value={gr.score == null ? "" : String(n(gr.score)).replace(".", ",")} onCommit={(v) => saveGroupField(gr, "score", v)} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </Card>
-        ))}
-      </div>
+      {managing && (
+        <GroupManager
+          onClose={() => setManaging(false)}
+          classId={cls.id}
+          enrollments={enrollments}
+          groupsOf={groupsOf}
+          setGroups={setGroups}
+          setEnrollments={setEnrollments}
+          addGroup={addGroup}
+          saveGroupField={saveGroupField}
+          err={err}
+          afterBulk={async () => {
+            await Promise.all([reloadGroups(), reloadEnrollments()]);
+            await reloadGrades();
+          }}
+        />
+      )}
+
       <FloatingDock show={selected.size > 0} label={<>Đã chọn <b className="tabular-nums">{selected.size}</b> sinh viên</>}>
+        <Button variant="ghost" onClick={mailSelected}>
+          <Mail size={16} /> Gửi email thông báo
+        </Button>
         <Button variant="ghost" onClick={() => exportDetailXlsx(cls.section_code, detailRows())}>
           <FileSpreadsheet size={16} /> Xuất Excel
         </Button>
@@ -436,5 +420,27 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
         </Button>
       </FloatingDock>
     </div>
+  );
+}
+
+function SortHead({ k, children, className, sort, setSort }: {
+  k: SortKey;
+  children: string;
+  className?: string;
+  sort: { key: SortKey; dir: 1 | -1 };
+  setSort: (s: { key: SortKey; dir: 1 | -1 }) => void;
+}) {
+  const on = sort.key === k;
+  const Icon = !on ? ArrowUpDown : sort.dir === 1 ? ArrowUp : ArrowDown;
+  return (
+    <th className={className} aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+      <button
+        className="inline-flex items-center gap-1 rounded px-1 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+        onClick={() => setSort({ key: k, dir: on ? ((sort.dir * -1) as 1 | -1) : 1 })}
+        title={`Sắp xếp theo ${children}`}
+      >
+        {children} <Icon size={12} aria-hidden className={on ? "text-cyan-300" : "text-slate-500"} />
+      </button>
+    </th>
   );
 }

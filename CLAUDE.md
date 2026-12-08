@@ -59,9 +59,12 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
   - **Storage:** bucket riêng tư `submissions`, đường dẫn **`<semester_id>/<class_id>/<assignment_id>/<MSSV>_<tên file>`**. SV chỉ ghi được file mang MSSV của mình vào bài `file` đã công bố (và còn hạn nếu `allow_late = false`); GV đọc/xoá file trong lớp mình. Tải file bằng **signed URL** ngắn hạn.
   - **Dashboard:** `lecturer_agenda(from, to)` trả ca dạy (ngày, giờ/tiết, phòng, lớp) + hạn chót (số đã nộp / sĩ số) trong khoảng ngày.
 
+- `0006`: khoá giảng viên đúng nghĩa (`owns_class`/`owns_semester` kiểm `is_teacher()`), `admin_lecturers` liệt kê cả GV đã khoá.
+- `0007`: **phân cấp Trường → Năm học → Học kỳ → Môn → Lớp → Lịch**: bảng `schools` (+ `classes.school_id`, trigger đồng bộ với cột chữ `classes.school`), `academic_years` (+ `semesters.academic_year_id`, `term`; `semesters.code` = "2026-2027 HK1"); hàm `ensure_academic_year`, `ensure_term`; `auto_group(class, kind, n, random, only_empty)` chia nhóm tự động.
+
 ## 5. Ràng buộc bắt buộc
 
-1. **Email:** thầy đã chốt **không làm tính năng gửi email** (thông báo điểm, kết quả). Yêu cầu 08/12 có nhắc "gửi email thông báo điểm" ở Floating Dock → **chưa làm, chờ thầy xác nhận lại**. Thanh công cụ nổi hiện chỉ có xuất Excel/CSV. Email xác thực đăng nhập của Supabase Auth thì được dùng.
+1. **Email:** app **không tự gửi email** (không SMTP, không khoá bí mật). Nút "Gửi email thông báo" ở Floating Dock chỉ **mở ứng dụng email của giảng viên** (`mailto:`) với các sinh viên đã chọn ở ô Bcc; danh sách dài thì chép địa chỉ vào bộ nhớ tạm. Gửi điểm riêng từng bạn tự động cần dịch vụ email + khoá bí mật → hỏi thầy trước. Email xác thực đăng nhập của Supabase Auth thì được dùng.
 2. **Điểm phải khớp hệ thống cũ.** Công thức theo `docs/LEGACY_LOGIC.md` §3; `web/lib/grading/compute.ts` phải cho cùng kết quả với `v_grades` (có kiểm thử đối chiếu chéo). Không tự "cải tiến" công thức; đổi thì hỏi thầy trước.
 3. **Phản hồi dưới 0,5 giây:** mỗi màn hình chỉ tải dữ liệu của 1 lớp (hoặc 1 khoảng ngày cho lịch); ghi theo kiểu optimistic; tính điểm bằng view/hàm SQL có chỉ mục.
 4. Không đưa khoá bí mật vào repo (repo công khai). Khoá publishable là ngoại lệ có chủ đích.
@@ -89,6 +92,7 @@ Email thông báo (xem §5.1), nhắn tin, thanh toán, chấm bài tự động
 
 ### 7.3 Vùng dữ liệu dày đặc (ưu tiên tốc độ & dễ đọc)
 - **Bảng điểm (150+ SV) và Thời khoá biểu** dùng kính tối đặc `bg-[#0D122B]/85`, chữ `#F8FAFC`, số `tabular-nums`. **Không** đặt `backdrop-blur` trên từng dòng/ô (chỉ trên khung ngoài), không animation theo từng ô.
+- **Bảng điểm:** mặc định sắp theo MSSV tăng dần (bấm tiêu đề MSSV / Họ tên để đổi); mọi cột điểm 2 chữ số thập phân; %TT/%CK hiện `100%`; nhóm cột Sinh viên | Chuyên cần | Giữa kỳ | Cuối kỳ | Trạng thái ngăn bằng `border-r border-white/10`; ô nhóm là badge chọn nhanh; nút **Quản lý nhóm** (thêm nhóm, đề tài, điểm nhóm, chia tự động).
 - **Nhập điểm kiểu Excel:** `Enter` / `↓` xuống dòng, `↑` lên dòng, `Tab` / `Shift+Tab` sang ô bên, `Esc` huỷ. Tự lưu khi rời ô; lưu xong ô loé viền `ring-emerald-400/50` (~800 ms); lỗi thì viền rose + trả giá trị cũ.
 - **Floating Mirror Dock:** hiện ở đáy màn hình khi chọn ≥ 1 sinh viên (checkbox): "Xuất Excel", "Xuất CSV", "Bỏ chọn". (Gửi email: chờ thầy — §5.1.)
 - **Cổng sinh viên:** vùng kéo-thả **Glowing Dropzone** (viền cyan phát sáng khi kéo file vào, nảy nhẹ 3D khi thả), hiện tiến trình tải, nhãn Đúng hạn/Nộp trễ ngay sau khi nộp. Mobile-first.
@@ -113,7 +117,7 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 ## 9. Câu hỏi chờ thầy chốt
 
-1. **Email thông báo điểm** ở Floating Dock: làm hay giữ quyết định không làm email? (Mặc định: không làm.)
+1. **Email thông báo điểm:** hiện là nút mở ứng dụng email (Bcc). Muốn app tự gửi điểm riêng cho từng bạn thì cần dịch vụ email + khoá bí mật — chờ thầy quyết.
 2. **Sinh viên đăng nhập:** yêu cầu mới ghi "bằng MSSV hoặc email". Chỉ MSSV thì ai biết MSSV bạn khác cũng nộp bài thay được. Đề xuất: SV đăng ký bằng **email trường + mật khẩu** (tự gắn MSSV theo danh sách lớp); khi cần xác thực email thì cấu hình SMTP riêng (vd Gmail) cho Supabase Auth. (Mặc định: email trường + mật khẩu.)
 3. **Dung lượng:** giữ gói Free (1 GB) và giới hạn 20 MB/file, hay lên gói Pro khi cần?
 

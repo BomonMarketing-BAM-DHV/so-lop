@@ -55,7 +55,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -314,5 +314,55 @@ describe("0006: khoá giảng viên", () => {
     expect(list.some((x) => x.user_id === X)).toBe(false); // SV thường không lẫn vào
     await as(T1, `select admin_set_role($1, 'lecturer')`, [T2]);
     expect(await as(T2, `select id from classes`)).toHaveLength(mine);
+  });
+});
+
+describe("0007: trường học, chia nhóm tự động", () => {
+  let C = "";
+  beforeAll(async () => {
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK2') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'MKT101', 'Quản trị quan hệ khách hàng', 'DH24MK01', null, ' Trường Đại học Hùng Vương TP.HCM ', 15::smallint) id`, [sem]))[0].id;
+    const rows = Array.from({ length: 10 }, (_, i) => ({ mssv: `NG${String(i + 1).padStart(4, "0")}`, ho_ten: `SV ${i + 1}` }));
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify(rows)]);
+  });
+
+  it("tạo lớp có tên trường → tự có bản ghi schools; đổi tên trường cập nhật lớp; GV khác không thấy", async () => {
+    const c = await as<{ school: string; name: string }>(T1, `select c.school, s.name from classes c join schools s on s.id = c.school_id where c.id = $1`, [C]);
+    expect(c[0]).toEqual({ school: "Trường Đại học Hùng Vương TP.HCM", name: "Trường Đại học Hùng Vương TP.HCM" });
+    await as(T1, `update schools set name = 'ĐH Hùng Vương TP.HCM' where name = 'Trường Đại học Hùng Vương TP.HCM'`);
+    expect((await as<{ school: string }>(T1, `select school from classes where id = $1`, [C]))[0].school).toBe("ĐH Hùng Vương TP.HCM");
+    expect(await as(T2, `select * from schools where name like '%Hùng Vương%'`)).toHaveLength(0);
+    const other = (await as<{ id: string }>(T2, `select ensure_semester('GV2 HK9') id`))[0].id;
+    const sid = (await as<{ id: string }>(T1, `select id from schools limit 1`))[0].id;
+    await expect(as(T2, `insert into classes (semester_id, course_id, section_code, school_id)
+      select $1, (select id from courses limit 1), 'X', $2`, [other, sid])).rejects.toThrow();
+  });
+
+  it("năm học → học kỳ: chuẩn hoá tên, học kỳ cũ được tách năm học, GV khác không thấy", async () => {
+    const y = (await as<{ id: string }>(T1, `select ensure_academic_year(' 2027 - 2028 ') id`))[0].id;
+    const t = (await as<{ id: string }>(T1, `select ensure_term($1, 'hk 1') id`, [y]))[0].id;
+    expect((await as(T1, `select code, term from semesters where id = $1`, [t]))[0]).toEqual({ code: "2027-2028 HK1", term: "HK1" });
+    expect((await as<{ id: string }>(T1, `select ensure_term($1, 'HK1') id`, [y]))[0].id).toBe(t); // không tạo trùng
+    await expect(as(T1, `select ensure_academic_year('2027-2029')`)).rejects.toThrow(/dạng 2026-2027/);
+    await expect(as(T2, `select ensure_term($1, 'HK2')`, [y])).rejects.toThrow(/năm học/);
+    expect(await as(T2, `select * from academic_years where id = $1`, [y])).toHaveLength(0);
+  });
+
+  it("auto_group chia đều 10 SV vào 3 nhóm (4/3/3 liền khối theo MSSV), chỉ xếp bạn chưa có nhóm", async () => {
+    expect((await as<{ n: number }>(T1, `select auto_group($1, 'CK', 3) n`, [C]))[0].n).toBe(10);
+    const sizes = await as<{ name: string; n: number; first: string }>(T1, `select g.name, count(*)::int n, min(s.student_code) first
+      from enrollments e join class_groups g on g.id = e.ck_group_id join students s on s.id = e.student_id
+      where e.class_id = $1 group by g.name order by g.name`, [C]);
+    expect(sizes).toEqual([
+      { name: "Nhóm 1", n: 4, first: "NG0001" },
+      { name: "Nhóm 2", n: 3, first: "NG0005" },
+      { name: "Nhóm 3", n: 3, first: "NG0008" },
+    ]);
+    await as(T1, `update enrollments e set ck_group_id = null from students s where s.id = e.student_id and s.student_code in ('NG0001', 'NG0002')`);
+    expect((await as<{ n: number }>(T1, `select auto_group($1, 'CK', 3, true, true) n`, [C]))[0].n).toBe(2);
+    const after = await as<{ n: number }>(T1, `select count(*)::int n from enrollments e where e.class_id = $1 and ck_group_id is not null group by ck_group_id order by 1`, [C]);
+    expect(after.map((x) => x.n)).toEqual([3, 3, 4]);
+    await expect(as(T2, `select auto_group($1, 'TT', 2)`, [C])).rejects.toThrow(/quyền/);
+    await expect(as(T1, `select auto_group($1, 'TT', 0)`, [C])).rejects.toThrow(/Số nhóm/);
   });
 });

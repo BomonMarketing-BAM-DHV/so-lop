@@ -52,7 +52,7 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
   const nav = isAdmin ? [...NAV, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : NAV;
   return (
     <div className="min-h-dvh">
-      <header className="mirror sticky top-0 z-30 rounded-none border-x-0 border-t-0">
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2">
           <div className="flex items-center gap-1 sm:gap-4">
             <Link href="/" className="flex items-center gap-2 font-semibold text-slate-50">

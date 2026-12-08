@@ -1,16 +1,18 @@
 "use client";
-import { CalendarPlus, FlaskConical, Plus, Users, BookOpen, Inbox } from "lucide-react";
-import Link from "next/link";
+// Trung tâm lớp học: Năm học → Học kỳ → (theo Trường) → thẻ lớp.
 import { motion } from "framer-motion";
+import { BookOpen, CalendarPlus, Clock, FlaskConical, Inbox, Plus, School as SchoolIcon, Users } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { shortDate, todayVN } from "@/lib/schedule";
+import { scheduleSummary, shortDate, todayVN } from "@/lib/schedule";
+import { fetchYearsAndSemesters } from "@/lib/semesters";
 import { sb, viError } from "@/lib/supabase/client";
-import type { Semester } from "@/lib/types";
+import type { AcademicYear, ScheduleRow, Semester } from "@/lib/types";
 import { UpcomingPanel } from "./calendar";
 import { CreateClassDialog } from "./create-class-dialog";
 import { SemesterDialog } from "./semester-dialog";
-import { Badge, Button, Card, ErrorText, Select, Spinner } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, Select, Spinner } from "./ui";
 
 type HubClass = {
   id: string;
@@ -22,24 +24,16 @@ type HubClass = {
   enrollments: { count: number }[];
   requests: { count: number }[];
   sessions: { no: number; date: string | null }[];
+  class_schedules: ScheduleRow[];
 };
 
 export const SEM_KEY = "solop.semester";
-
-async function fetchSemesters() {
-  const { data, error } = await sb().from("semesters").select("id, code, is_current, start_date").order("code", { ascending: false });
-  if (error) throw error;
-  // Học kỳ thật (bắt đầu bằng năm, vd 2026-2027 HK2) mới nhất lên đầu; "Lớp mẫu (thử)" xuống cuối
-  const isReal = (s: Semester) => /^\d/.test(s.code);
-  return ((data ?? []) as Semester[]).sort(
-    (a, b) => Number(isReal(b)) - Number(isReal(a)) || b.code.localeCompare(a.code, "vi", { numeric: true }),
-  );
-}
+const OTHER = "__other__";
 
 async function fetchClasses(semesterId: string) {
   const { data, error } = await sb()
     .from("classes")
-    .select("id, section_code, label, school, session_total, courses(code, name), enrollments(count), requests(count), sessions(no, date)")
+    .select("id, section_code, label, school, session_total, courses(code, name), enrollments(count), requests(count), sessions(no, date), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
     .eq("semester_id", semesterId)
     .eq("requests.status", "pending")
     .order("section_code");
@@ -49,7 +43,7 @@ async function fetchClasses(semesterId: string) {
 
 export function ClassHub() {
   const router = useRouter();
-  const [semesters, setSemesters] = useState<Semester[] | null>(null);
+  const [tree, setTree] = useState<{ years: AcademicYear[]; semesters: Semester[] } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<{ sem: string; list: HubClass[] } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -57,6 +51,7 @@ export function ClassHub() {
   const [creating, setCreating] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
   const [newSem, setNewSem] = useState(false);
+  const semesters = tree?.semesters;
 
   // Học kỳ đang xem: chọn tay > lần trước > học kỳ hiện tại > mới nhất
   const semId = useMemo(() => {
@@ -65,14 +60,16 @@ export function ClassHub() {
     const saved = typeof window !== "undefined" ? localStorage.getItem(SEM_KEY) : null;
     return semesters.find((s) => s.id === saved)?.id ?? semesters.find((s) => s.is_current)?.id ?? semesters[0]?.id ?? null;
   }, [semesters, picked]);
+  const sem = semesters?.find((s) => s.id === semId);
+  const yearKey = sem ? sem.academic_year_id ?? OTHER : null;
 
   useEffect(() => {
     let alive = true;
-    fetchSemesters().then(
-      (list) => {
+    fetchYearsAndSemesters().then(
+      (t) => {
         if (!alive) return;
-        setSemesters(list);
-        setPicked(null); // dùng học kỳ đã lưu (lớp vừa mở / vừa tạo)
+        setTree(t);
+        setPicked(null);
       },
       (e) => alive && setErr(viError(e)),
     );
@@ -93,7 +90,17 @@ export function ClassHub() {
     };
   }, [semId, reloadKey]);
 
-  const classes = semesters?.length === 0 ? [] : loaded?.sem === semId ? loaded.list : null;
+  const classes = useMemo(() => (semesters?.length === 0 ? [] : loaded?.sem === semId ? loaded.list : null), [semesters, loaded, semId]);
+  const bySchool = useMemo(() => {
+    const m = new Map<string, HubClass[]>();
+    for (const c of classes ?? []) m.set(c.school ?? "Chưa ghi trường", [...(m.get(c.school ?? "Chưa ghi trường") ?? []), c]);
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "vi"));
+  }, [classes]);
+
+  function pick(id: string) {
+    localStorage.setItem(SEM_KEY, id);
+    setPicked(id);
+  }
 
   async function makeDemo() {
     setDemoBusy(true);
@@ -104,27 +111,49 @@ export function ClassHub() {
     router.push(`/lop/${data}`);
   }
 
-  if (!semesters) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!tree || !semesters) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
   const today = todayVN();
+  const yearOptions = [
+    ...tree.years.filter((y) => semesters.some((s) => s.academic_year_id === y.id)),
+    ...(semesters.some((s) => !s.academic_year_id) ? [{ id: OTHER, name: "Lớp mẫu / khác" }] : []),
+  ];
+  const termsOfYear = semesters.filter((s) => (s.academic_year_id ?? OTHER) === yearKey);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="space-y-2">
           <h1 className="text-xl font-semibold">Trung tâm lớp học</h1>
           {semesters.length > 0 && (
-            <div className="mt-2 flex items-center gap-2">
-              <div className="w-64">
-                <Select value={semId ?? ""} onChange={(e) => {
-                    localStorage.setItem(SEM_KEY, e.target.value);
-                    setPicked(e.target.value);
-                  }} aria-label="Học kỳ">
-                  {semesters.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.code}{s.is_current ? " (hiện tại)" : ""}
-                    </option>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-56">
+                <Select
+                  aria-label="Năm học"
+                  value={yearKey ?? ""}
+                  onChange={(e) => {
+                    const inYear = semesters.filter((s) => (s.academic_year_id ?? OTHER) === e.target.value);
+                    const next = inYear.find((s) => s.is_current) ?? inYear[0];
+                    if (next) pick(next.id);
+                  }}
+                >
+                  {yearOptions.map((y) => (
+                    <option key={y.id} value={y.id}>{y.id === OTHER ? y.name : `Năm học ${y.name}`}</option>
                   ))}
                 </Select>
+              </div>
+              <div className="mirror flex flex-wrap rounded-xl p-0.5" role="tablist" aria-label="Học kỳ">
+                {termsOfYear.map((s) => (
+                  <button
+                    key={s.id}
+                    role="tab"
+                    aria-selected={s.id === semId}
+                    onClick={() => pick(s.id)}
+                    className={cx("rounded-lg px-3 py-1 text-sm", s.id === semId ? "bg-violet-500/30 text-violet-50" : "text-slate-200 hover:text-white")}
+                  >
+                    {s.term ?? s.code}
+                    {s.is_current && <span className="ml-1 text-xs text-emerald-300">●<span className="sr-only"> (hiện tại)</span></span>}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -134,7 +163,7 @@ export function ClassHub() {
             <FlaskConical size={16} /> {demoBusy ? "Đang tạo…" : "Lớp mẫu để thử"}
           </Button>
           <Button variant="secondary" onClick={() => setNewSem(true)}>
-            <CalendarPlus size={16} /> Học kỳ mới
+            <CalendarPlus size={16} /> Năm học / Học kỳ mới
           </Button>
           <Button onClick={() => setCreating(true)}>
             <Plus size={16} /> Tạo lớp mới
@@ -145,58 +174,70 @@ export function ClassHub() {
       <ErrorText>{err}</ErrorText>
 
       <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-5">
           {semesters.length === 0 && (
             <Card className="p-6 text-sm text-slate-300">
               <p className="font-medium text-slate-50">Chào thầy/cô! Chưa có lớp nào.</p>
-              <p className="mt-1">Bấm <b>Học kỳ mới</b> rồi <b>Tạo lớp mới</b> để tạo lớp đầu tiên, hoặc <b>Lớp mẫu để thử</b> để xem app với dữ liệu giả.</p>
+              <p className="mt-1">
+                Bấm <b>Năm học / Học kỳ mới</b>, rồi <b>Tạo lớp mới</b>. Hoặc bấm <b>Lớp mẫu để thử</b> để xem app với dữ liệu giả.
+              </p>
             </Card>
           )}
-
           {classes === null && semesters.length > 0 && <Spinner />}
           {classes?.length === 0 && semesters.length > 0 && (
             <Card className="p-6 text-sm text-slate-300">Học kỳ này chưa có lớp. Bấm <b>Tạo lớp mới</b> để thêm.</Card>
           )}
 
-          <motion.div
-            key={semId ?? "none"}
-            initial={{ scale: 0.96, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-            className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3"
-          >
-            {classes?.map((c) => {
-              const next = c.sessions
-                .filter((s) => s.date && s.date >= today)
-                .sort((a, b) => (a.date! < b.date! ? -1 : 1))[0];
-              const pending = c.requests[0]?.count ?? 0;
-              return (
-                <Link key={c.id} href={`/lop/${c.id}`} className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">
-                  <Card tilt sheen className="h-full p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-mono text-sm font-semibold text-cyan-300">{c.section_code}</div>
-                        <div className="mt-0.5 font-medium leading-snug text-slate-50">{c.courses?.name}</div>
-                      </div>
-                      {pending > 0 && (
-                        <Badge tone="amber">
-                          <Inbox size={12} aria-hidden /> {pending} đơn chờ
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-300">
-                      <span className="inline-flex items-center gap-1"><Users size={14} aria-hidden /> {c.enrollments[0]?.count ?? 0} sinh viên</span>
-                      <span className="inline-flex items-center gap-1"><BookOpen size={14} aria-hidden /> {c.session_total} buổi</span>
-                      {c.label && <span>{c.label}</span>}
-                    </div>
-                    <div className="mt-2 text-xs text-slate-400">
-                      {next ? `Buổi kế tiếp: B${next.no} · ${shortDate(next.date)}` : "Chưa có buổi sắp tới"}
-                      {c.school && ` · ${c.school}`}
-                    </div>
-                  </Card>
-                </Link>
-              );
-            })}
+          <motion.div key={semId ?? "none"} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.2, ease: "easeOut" }} className="space-y-5">
+            {bySchool.map(([school, list]) => (
+              <section key={school} aria-label={school} className="space-y-2">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                  <SchoolIcon size={16} className="text-cyan-300" aria-hidden /> {school}
+                  <span className="font-normal text-slate-400">· {list.length} lớp</span>
+                </h2>
+                <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                  {list.map((c) => {
+                    const next = c.sessions.filter((s) => s.date && s.date >= today).sort((a, b) => (a.date! < b.date! ? -1 : 1))[0];
+                    const pending = c.requests[0]?.count ?? 0;
+                    const sched = scheduleSummary(c.class_schedules ?? []);
+                    return (
+                      <Link key={c.id} href={`/lop/${c.id}`} className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">
+                        <Card tilt sheen className="h-full p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs text-slate-300">
+                                <span className="font-mono text-cyan-200">{c.courses?.code}</span> · {c.courses?.name}
+                              </div>
+                              <div className="mt-0.5 text-base font-semibold leading-snug text-slate-50">
+                                {c.section_code}
+                                {c.label && <span className="font-normal text-slate-300"> · {c.label}</span>}
+                              </div>
+                            </div>
+                            {pending > 0 && (
+                              <Badge tone="amber">
+                                <Inbox size={12} aria-hidden /> {pending} đơn chờ
+                              </Badge>
+                            )}
+                          </div>
+                          {sched && (
+                            <div className="mt-2 flex items-start gap-1.5 text-xs text-slate-200">
+                              <Clock size={13} className="mt-0.5 shrink-0 text-violet-300" aria-hidden /> {sched}
+                            </div>
+                          )}
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-300">
+                            <span className="inline-flex items-center gap-1"><Users size={14} aria-hidden /> {c.enrollments[0]?.count ?? 0} sinh viên</span>
+                            <span className="inline-flex items-center gap-1"><BookOpen size={14} aria-hidden /> {c.session_total} buổi</span>
+                          </div>
+                          <div className="mt-1 text-xs text-slate-400">
+                            {next ? `Buổi kế tiếp: B${next.no} · ${shortDate(next.date)}` : "Chưa có buổi sắp tới"}
+                          </div>
+                        </Card>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </motion.div>
         </div>
         <UpcomingPanel refreshKey={reloadKey} />
@@ -204,6 +245,8 @@ export function ClassHub() {
 
       {newSem && (
         <SemesterDialog
+          years={tree.years}
+          defaultYearId={sem?.academic_year_id}
           onClose={() => setNewSem(false)}
           onCreated={(id) => {
             localStorage.setItem(SEM_KEY, id);
@@ -217,9 +260,10 @@ export function ClassHub() {
             setCreating(false);
             setReloadKey((k) => k + 1); // cập nhật sĩ số + lịch sau khi nhập danh sách
           }}
+          years={tree.years}
           semesters={semesters}
           defaultSemesterId={semId}
-          onCreated={() => setReloadKey((k) => k + 1)}
+          onCreated={(id) => localStorage.setItem(SEM_KEY, id)}
         />
       )}
     </div>

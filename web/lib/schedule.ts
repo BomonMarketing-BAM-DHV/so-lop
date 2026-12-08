@@ -98,3 +98,18 @@ export function weekdayOf(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
+
+/** "T2 Tiết 1–4 · A.301; T5 13:00–15:30 · B.205" — lịch cố định của một lớp. */
+export function scheduleSummary(rows: { weekday: number; period_from: number | null; period_to: number | null; start_time: string | null; end_time: string | null; room: string | null }[]) {
+  return [...rows]
+    .sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || (a.start_time ?? "").localeCompare(b.start_time ?? "") || (a.period_from ?? 0) - (b.period_from ?? 0))
+    .map((r) => `${WEEKDAYS.find((w) => w.v === r.weekday)?.label} ${slotText(r)}`.trim())
+    .join("; ");
+}
+
+/** "07/09/2026" */
+export function dmy(iso: string | null | undefined) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}

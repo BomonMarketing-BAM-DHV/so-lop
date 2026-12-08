@@ -2,6 +2,13 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-08 (khuya, sau) · Claude B — Sửa bảng điểm, phân cấp Trường → Năm học → Học kỳ, quản lý nhóm
+Theo yêu cầu chỉnh sửa của thầy (cùng nhánh `b/giao-dien-dashboard`, PR #5):
+- `0007_hierarchy_groups.sql`: `schools`, `academic_years`, `semesters.academic_year_id/term`, `ensure_academic_year`, `ensure_term`, `auto_group`. Học kỳ cũ tự tách năm học; lớp cũ tự gắn trường. Chạy trong 1 giao dịch.
+- Tạo lớp: Trường → Năm học → Học kỳ → Môn → Lớp, bước 2 Thời gian & phòng (+ tổng số buổi). Dashboard chọn Năm học → Học kỳ, thẻ lớp nhóm theo Trường. Tiêu đề lớp 6 cấp.
+- Bảng điểm: sắp theo MSSV (đổi được), 2 chữ số thập phân, `100%`, đường ngăn nhóm cột, badge nhóm chọn nhanh, Quản lý nhóm, dock nền đặc + "Gửi email thông báo" (mailto, không tự gửi).
+- Kiểm thử: 42 vitest; Playwright với lớp mẫu.
+
 ## 2026-12-08 (khuya, tiếp) · Claude B — Bước 2 + Bước 3 xong, chờ thầy duyệt
 Nhánh `b/giao-dien-dashboard`.
 - **Giao diện Galaxy & Mirror** (`web/components/ui/`): GalaxyBackground (nền cố định, starfield CSS), MirrorCard (tilt ±5° chỉ khi có chuột, sheen, dense), GalaxyButton, HoloBadge, FloatingDock, GlowDropzone, MirrorDialog (0.96→1, 200 ms), MirrorInput/Select/Field. Tôn trọng `prefers-reduced-motion`. Áp cho mọi màn hình cũ.
