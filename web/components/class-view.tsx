@@ -1,14 +1,19 @@
 "use client";
+import { ArrowLeft, Construction } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
-import type { ClassRow, Enrollment, GradeRow, Group } from "@/lib/types";
+import { dmy, scheduleSummary } from "@/lib/schedule";
+import type { ClassRow, Enrollment, GradeRow, Group, ScheduleRow } from "@/lib/types";
 import { SEM_KEY } from "./class-hub";
 import { GradeGrid } from "./grade-grid";
 import { RosterImport } from "./roster-import";
-import { Card, ErrorText, Spinner } from "./ui";
+import { Card, cx, ErrorText, Spinner } from "./ui";
 
-type Cls = ClassRow & { semesters: { code: string } | null };
+type Cls = ClassRow & {
+  semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
+  class_schedules: ScheduleRow[];
+};
 const TABS = [
   { key: "diem", label: "Bảng điểm" },
   { key: "sv", label: "Sinh viên" },
@@ -18,12 +23,7 @@ const TABS = [
   { key: "cai-dat", label: "Cài đặt", later: true },
 ] as const;
 
-const byName = (a: Enrollment, b: Enrollment) => {
-  // Sắp theo Tên (từ cuối), rồi họ — như danh sách lớp của trường
-  const la = a.students.full_name.trim().split(/\s+/);
-  const lb = b.students.full_name.trim().split(/\s+/);
-  return la.at(-1)!.localeCompare(lb.at(-1)!, "vi") || a.students.full_name.localeCompare(b.students.full_name, "vi");
-};
+const byCode = (a: Enrollment, b: Enrollment) => a.students.student_code.localeCompare(b.students.student_code, "vi", { numeric: true });
 
 export function ClassView({ classId }: { classId: string }) {
   const [tab, setTab] = useState<string>("diem");
@@ -49,10 +49,10 @@ export function ClassView({ classId }: { classId: string }) {
   const reloadEnrollments = useCallback(async () => {
     const { data, error } = await sb()
       .from("enrollments")
-      .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, email, phone)")
+      .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, email, school_email, phone)")
       .eq("class_id", classId);
     if (error) return setErr(viError(error));
-    setEnrollments((data as unknown as Enrollment[]).sort(byName));
+    setEnrollments((data as unknown as Enrollment[]).sort(byCode));
   }, [classId]);
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export function ClassView({ classId }: { classId: string }) {
       setLoading(true);
       const { data, error } = await sb()
         .from("classes")
-        .select("id, semester_id, section_code, label, school, session_total, grading, portal, courses(id, code, name), semesters(code)")
+        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
         .eq("id", classId)
         .maybeSingle();
       if (error) setErr(viError(error));
@@ -77,31 +77,36 @@ export function ClassView({ classId }: { classId: string }) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <Link href="/" className="text-sm text-blue-700 hover:underline">← Trung tâm lớp học</Link>
-        <h1 className="mt-1 text-xl font-semibold">
-          <span className="font-mono text-blue-800">{cls.section_code}</span> · {cls.courses?.name}
-        </h1>
-        <p className="text-sm text-slate-500">
-          {[cls.semesters?.code, cls.label, cls.school, `${cls.session_total} buổi`, `${enrollments.length} sinh viên`].filter(Boolean).join(" · ")}
-        </p>
+      <div className="space-y-2">
+        <Link href="/" className="inline-flex items-center gap-1 text-sm text-cyan-300 hover:underline"><ArrowLeft size={14} /> Trung tâm lớp học</Link>
+        <ClassHeader cls={cls} students={enrollments.length} />
       </div>
 
-      <nav className="flex gap-1 overflow-x-auto border-b border-slate-200">
+      <nav className="mirror flex gap-1 overflow-x-auto rounded-2xl p-1" aria-label="Các mục của lớp">
         {TABS.map((t) => (
           <button
             key={t.key}
-            disabled={"later" in t}
-            title={"later" in t ? "Sẽ có ở giai đoạn 3" : undefined}
+            aria-current={tab === t.key ? "page" : undefined}
             onClick={() => setTab(t.key)}
-            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${
-              tab === t.key ? "border-blue-700 text-blue-800" : "border-transparent text-slate-600 hover:text-slate-900"
-            } disabled:cursor-not-allowed disabled:text-slate-300`}
+            className={cx(
+              "whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition-colors",
+              tab === t.key ? "bg-violet-500/25 text-violet-50 ring-1 ring-inset ring-violet-300/40" : "text-slate-200 hover:bg-white/[0.06] hover:text-white",
+            )}
           >
             {t.label}
           </button>
         ))}
       </nav>
+
+      {TABS.find((t) => t.key === tab && "later" in t) && (
+        <Card className="flex items-start gap-3 p-6 text-sm text-slate-200">
+          <Construction size={20} className="mt-0.5 shrink-0 text-amber-300" aria-hidden />
+          <div>
+            <p className="font-medium text-slate-50">Mục “{TABS.find((t) => t.key === tab)?.label}” đang được làm (Bước 4).</p>
+            <p className="mt-1 text-slate-300">Hiện thầy/cô dùng được Bảng điểm và Sinh viên.</p>
+          </div>
+        </Card>
+      )}
 
       <ErrorText>{err}</ErrorText>
 
@@ -115,15 +120,16 @@ export function ClassView({ classId }: { classId: string }) {
           grades={grades}
           reloadGrades={reloadGrades}
           reloadGroups={reloadGroups}
+          reloadEnrollments={reloadEnrollments}
         />
       )}
 
       {tab === "sv" && (
         <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
-          <Card className="overflow-hidden">
+          <Card dense className="overflow-hidden">
             <div className="max-h-[70dvh] overflow-auto">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-slate-100 text-left text-xs text-slate-600">
+                <thead className="sticky top-0 bg-galaxy-panel text-left text-xs text-slate-300">
                   <tr>
                     <th className="px-3 py-2">#</th>
                     <th className="px-3 py-2">MSSV</th>
@@ -134,17 +140,17 @@ export function ClassView({ classId }: { classId: string }) {
                 </thead>
                 <tbody>
                   {enrollments.map((e, i) => (
-                    <tr key={e.id} className="border-t border-slate-100">
-                      <td className="px-3 py-1.5 text-slate-400">{i + 1}</td>
+                    <tr key={e.id} className="border-t border-white/[0.06]">
+                      <td className="px-3 py-1.5 text-slate-400 tabular-nums">{i + 1}</td>
                       <td className="px-3 py-1.5 font-mono text-xs">{e.students.student_code}</td>
                       <td className="px-3 py-1.5">{e.students.full_name}</td>
-                      <td className="px-3 py-1.5 text-slate-500">{e.students.email}</td>
-                      <td className="px-3 py-1.5 text-slate-500">{e.students.phone}</td>
+                      <td className="px-3 py-1.5 text-slate-300">{e.students.email}</td>
+                      <td className="px-3 py-1.5 text-slate-300">{e.students.phone}</td>
                     </tr>
                   ))}
                   {enrollments.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="p-6 text-center text-slate-500">Chưa có sinh viên.</td>
+                      <td colSpan={5} className="p-6 text-center text-slate-400">Chưa có sinh viên.</td>
                     </tr>
                   )}
                 </tbody>
@@ -165,5 +171,40 @@ export function ClassView({ classId }: { classId: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Tiêu đề lớp theo thứ bậc từ lớn đến nhỏ: Trường • Năm học • Học kỳ • Môn • Lớp • Thời gian & phòng. */
+function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
+  const sem = cls.semesters;
+  const sched = scheduleSummary(cls.class_schedules ?? []);
+  const range = cls.start_date ? `${dmy(cls.start_date)}${cls.end_date ? ` – ${dmy(cls.end_date)}` : ""}` : "";
+  const parts: { label: string; value: React.ReactNode; strong?: boolean }[] = [
+    { label: "Trường", value: cls.school || "Chưa ghi trường" },
+    { label: "Năm học", value: sem?.academic_years?.name ?? "—" },
+    { label: "Học kỳ", value: sem?.term ?? sem?.code ?? "—" },
+    { label: "Môn học", value: <><span className="font-mono text-cyan-200">{cls.courses?.code}</span> – {cls.courses?.name}</>, strong: true },
+    { label: "Lớp học phần", value: <>{cls.section_code}{cls.label && <span className="font-normal text-slate-300"> ({cls.label})</span>}</>, strong: true },
+    {
+      label: "Thời gian & phòng học",
+      value: [sched || "Chưa có lịch cố định", range, `${cls.session_total} buổi`].filter(Boolean).join(" · "),
+    },
+  ];
+  return (
+    <Card className="px-4 py-3">
+      <h1 className="sr-only">{cls.courses?.code} – {cls.courses?.name} · Lớp {cls.section_code}</h1>
+      <ol className="flex flex-wrap items-stretch gap-x-1 gap-y-2" aria-label="Thông tin lớp từ lớn đến nhỏ">
+        {parts.map((p, i) => (
+          <li key={p.label} className="flex items-center gap-1">
+            {i > 0 && <span className="px-1 text-lg text-slate-500" aria-hidden>•</span>}
+            <div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">{p.label}</div>
+              <div className={cx("leading-snug", p.strong ? "text-base font-semibold text-slate-50" : "text-sm text-slate-200")}>{p.value}</div>
+            </div>
+          </li>
+        ))}
+        <li className="ml-auto self-center text-sm text-slate-300 tabular-nums">{students} sinh viên</li>
+      </ol>
+    </Card>
   );
 }

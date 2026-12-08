@@ -1,7 +1,26 @@
 import type { GradingConfig } from "./grading/config";
 
 export type Profile = { id: string; role: "admin" | "lecturer" | "student"; full_name: string | null; student_code: string | null };
-export type Semester = { id: string; code: string; is_current: boolean; start_date: string | null };
+export type AcademicYear = { id: string; name: string; start_date: string | null; end_date: string | null };
+export type Semester = {
+  id: string;
+  code: string;
+  is_current: boolean;
+  start_date: string | null;
+  end_date?: string | null;
+  academic_year_id?: string | null;
+  term?: string | null;
+};
+export type School = { id: string; name: string };
+export type ScheduleRow = {
+  id: string;
+  weekday: number;
+  period_from: number | null;
+  period_to: number | null;
+  start_time: string | null;
+  end_time: string | null;
+  room: string | null;
+};
 export type Course = { id: string; code: string; name: string };
 export type ClassRow = {
   id: string;
@@ -9,6 +28,9 @@ export type ClassRow = {
   section_code: string;
   label: string | null;
   school: string | null;
+  school_id?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
   session_total: number;
   grading: Partial<GradingConfig>;
   portal: Record<string, unknown>;
@@ -26,7 +48,7 @@ export type Enrollment = {
   bonus_kk: number;
   minus_pts: number;
   note: string | null;
-  students: { student_code: string; full_name: string; email: string | null; phone: string | null };
+  students: { student_code: string; full_name: string; email: string | null; school_email?: string | null; phone: string | null };
 };
 export type GradeRow = {
   enrollment_id: string;

@@ -31,3 +31,85 @@ export function shortDate(iso: string | null): string {
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return `${WEEKDAYS.find((w) => w.v === wd)?.label} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
 }
+
+/** Một dòng lịch học cố định (bảng class_schedules). */
+export type ScheduleSlot = {
+  weekday: number;
+  period_from: number | null;
+  period_to: number | null;
+  start_time: string | null; // "HH:MM"
+  end_time: string | null;
+  room: string;
+};
+
+/**
+ * Xếp ngày cho buổi 1..total, giống hệt hàm SQL apply_class_schedule:
+ * đi từng ngày từ start (tới end nếu có), trong một ngày xếp theo giờ rồi tiết.
+ */
+export function planSessions(start: string, end: string, slots: ScheduleSlot[], total: number) {
+  const out: { no: number; date: string; slot: number }[] = [];
+  if (!start || slots.length === 0 || total <= 0) return out;
+  const [y, m, d] = start.split("-").map(Number);
+  const cur = new Date(Date.UTC(y, m - 1, d));
+  const order = slots
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => cmpNullLast(a.s.start_time, b.s.start_time) || cmpNullLast(a.s.period_from, b.s.period_from));
+  for (let guard = 0; out.length < total && guard < 400; guard++) {
+    const iso = cur.toISOString().slice(0, 10);
+    if (end && iso > end) break;
+    for (const { s, i } of order) {
+      if (s.weekday !== cur.getUTCDay() || out.length >= total) continue;
+      out.push({ no: out.length + 1, date: iso, slot: i });
+    }
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return out;
+}
+function cmpNullLast<T extends string | number>(a: T | null, b: T | null) {
+  if (a == null) return b == null ? 0 : 1;
+  if (b == null) return -1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Mô tả ngắn một ca: "Tiết 1–4 · 07:00–10:30 · P.A201" */
+export function slotText(s: { period_from: number | null; period_to: number | null; start_time: string | null; end_time: string | null; room: string | null }) {
+  const parts: string[] = [];
+  if (s.period_from) parts.push(`Tiết ${s.period_from}${s.period_to && s.period_to !== s.period_from ? `–${s.period_to}` : ""}`);
+  if (s.start_time) parts.push(`${s.start_time.slice(0, 5)}${s.end_time ? `–${s.end_time.slice(0, 5)}` : ""}`);
+  if (s.room) parts.push(s.room);
+  return parts.join(" · ");
+}
+
+/** Ngày theo giờ Việt Nam dạng YYYY-MM-DD. */
+export function todayVN(now = new Date()) {
+  return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+}
+export function addDays(iso: string, n: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+/** Thứ Hai của tuần chứa ngày iso. */
+export function mondayOf(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return addDays(iso, -((wd + 6) % 7));
+}
+export function weekdayOf(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/** "T2 Tiết 1–4 · A.301; T5 13:00–15:30 · B.205" — lịch cố định của một lớp. */
+export function scheduleSummary(rows: { weekday: number; period_from: number | null; period_to: number | null; start_time: string | null; end_time: string | null; room: string | null }[]) {
+  return [...rows]
+    .sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || (a.start_time ?? "").localeCompare(b.start_time ?? "") || (a.period_from ?? 0) - (b.period_from ?? 0))
+    .map((r) => `${WEEKDAYS.find((w) => w.v === r.weekday)?.label} ${slotText(r)}`.trim())
+    .join("; ");
+}
+
+/** "07/09/2026" */
+export function dmy(iso: string | null | undefined) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
