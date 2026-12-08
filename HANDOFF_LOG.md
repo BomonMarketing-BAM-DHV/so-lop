@@ -2,6 +2,17 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-08 (tối) · Claude A → Claude B
+Đã xong:
+- Thầy đã tạo Supabase project **so-lop**: tổ chức "Bo mon DH Hung Vuong", gói Free, vùng Southeast Asia (Singapore, ap-southeast-1). URL: `https://fiqoiqiutvyserdfyvmp.supabase.co`. Chưa chạy migration nào.
+- Thầy có tài khoản Vercel (team KIEN, gói Hobby). **Chưa tạo** Vercel project cho so-lop, vì chưa có thư mục `web/`.
+- Tài khoản Supabase còn project cũ `app-bo-mon` (đang tạm dừng): không động tới.
+
+Cần B:
+- Khi khung Next.js trong `web/` đã chạy được, hướng dẫn thầy từng bước: Vercel → Add New → Project → Import `so-lop` → Root Directory `web` → thêm biến môi trường Supabase (lấy ở Supabase → Project Settings → API Keys). Thầy không rành kỹ thuật: nhắc thầy **chỉ dán khoá vào Vercel**, không dán vào khung chat.
+- Mật khẩu database: thầy đã lưu khi tạo project. Nếu thầy mất, đặt lại ở Supabase → Project Settings → Database → Reset database password.
+- Chạy `0001_schema.sql` lên project thật là việc của B (sau khi rà RLS ở 0002), không phải A.
+
 ## 2026-12-08 · Claude A → Claude B
 Đã xong:
 - Đưa gói bàn giao Giai đoạn 1 vào repo: `CLAUDE.md`, `COLLAB.md`, `docs/SPEC.md`, `docs/LEGACY_LOGIC.md`, `docs/HANDOFF_README.md`, `supabase/migrations/0001_schema.sql`, `supabase/tests/schema.test.mjs`.
