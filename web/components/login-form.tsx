@@ -46,7 +46,7 @@ export function LoginForm() {
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white"><Sparkles size={18} /></span>
           <h1 className="text-xl font-semibold">{APP_NAME}</h1>
         </div>
-        <p className="mt-2 text-sm text-slate-300">{mode === "login" ? "Đăng nhập vào Sổ lớp" : "Tạo tài khoản (giảng viên được mời hoặc sinh viên)"}</p>
+        <p className="mt-2 text-sm text-slate-300">{mode === "login" ? "Đăng nhập trang giảng viên" : "Tạo tài khoản giảng viên (bằng đúng email được quản trị mời)"}</p>
         <form onSubmit={submit} className="mt-5 space-y-4">
           {mode === "signup" && (
             <Field label="Họ tên">
@@ -82,6 +82,9 @@ export function LoginForm() {
         >
           {mode === "login" ? "Chưa có tài khoản? Tạo tài khoản" : "Đã có tài khoản? Đăng nhập"}
         </button>
+        <p className="mt-3 text-center text-xs text-slate-400">
+          Sinh viên? <a href="/sv" className="text-cyan-300 hover:underline">Vào Cổng sinh viên (đăng nhập bằng MSSV)</a>
+        </p>
       </Card>
     </main>
   );

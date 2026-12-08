@@ -42,7 +42,8 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
     setBusy(true);
     setErr("");
     try {
-      const payload = ok.map(({ mssv, ho_ten, email, sdt }) => ({ mssv, ho_ten, email, sdt }));
+      // Không lưu email sinh viên (thầy chốt 08/12/2026): chỉ MSSV, họ tên, SĐT
+      const payload = ok.map(({ mssv, ho_ten, sdt }) => ({ mssv, ho_ten, sdt }));
       const { data, error } = await sb().rpc("import_roster", { p_class: classId, p_rows: payload });
       if (error) throw error;
       const r = (Array.isArray(data) ? data[0] : data) as Result;
@@ -90,7 +91,6 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
                   <th className="px-2 py-1.5">Dòng</th>
                   <th className="px-2 py-1.5">MSSV</th>
                   <th className="px-2 py-1.5">Họ tên</th>
-                  <th className="px-2 py-1.5">Email</th>
                   <th className="px-2 py-1.5">Ghi chú</th>
                 </tr>
               </thead>
@@ -100,7 +100,6 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
                     <td className="px-2 py-1 text-slate-400">{r.line}</td>
                     <td className="px-2 py-1 font-mono">{r.mssv}</td>
                     <td className="px-2 py-1">{r.ho_ten}</td>
-                    <td className="px-2 py-1 text-slate-400">{r.email}</td>
                     <td className="px-2 py-1 text-amber-200">{r.problem}</td>
                   </tr>
                 ))}

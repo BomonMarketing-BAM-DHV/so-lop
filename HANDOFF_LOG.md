@@ -2,6 +2,19 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-08 (khuya, cuối) · Claude B — Bước 4: điểm danh + QR, bài tập/form, đơn từ, xác nhận điểm, cài đặt lớp, Cổng sinh viên
+Đã xong:
+- `0008_student_portal.sql`: `link_my_student`, `my_classes`, `my_group_members`, `confirm_my_grades` (+ kiểm thử PGlite). File chạy một lần cho Supabase thật: `supabase/nang-cap/2026-12-08-buoc-4.sql`.
+- Trang lớp có đủ tab: Bảng điểm · Sinh viên · Điểm danh (bấm Có mặt/Vắng, cả lớp có mặt, màn chiếu QR đổi mã mỗi phút) · Bài tập & Form (nộp file / điền form / nộp giấy, hạn chót, trừ trễ, công bố, chấm điểm + nhận xét, mở file bằng signed URL) · Đơn từ (duyệt / từ chối, GV ghi đơn & cộng điểm) · Xác nhận điểm (trả lời khiếu nại) · Cài đặt (cờ Cổng SV, số buổi, lịch học cố định + xếp lại ngày, cấu hình điểm).
+- Quản lý nhóm: nút % đóng góp → `peer_summary` + “Áp % trung bình”.
+- Cổng sinh viên `/sv` (mobile-first): bài tập (Glowing Dropzone tải thẳng lên Storage → `submit_assignment`, nhãn Đúng hạn/Nộp trễ ngay), điểm (khi `show_grades`), điểm danh, gửi đơn, % đóng góp, xác nhận/khiếu nại điểm; `/sv/qr` điểm danh QR. Sinh viên mở trang giảng viên sẽ được chuyển sang `/sv`.
+- Thử bằng Playwright trên Supabase local: toàn bộ luồng GV ↔ SV chạy đúng; BT trong GK = trung bình điểm sau trừ trễ (8,5 và 10 − 2×0,5 → 8,75).
+
+- Thầy chốt: **không dùng email sinh viên**. `0009_student_login.sql`: SV kích hoạt bằng MSSV + họ tên, đăng nhập MSSV + mật khẩu; GV "Đặt lại" ở tab Sinh viên. Bỏ nút "Gửi email thông báo"; nhập danh sách không lưu email.
+
+Cần A:
+- Khi nhập dữ liệu thật: **không nhập email sinh viên**. Họ tên phải đúng chính tả có dấu (SV dùng họ tên để kích hoạt).
+
 ## 2026-12-08 (khuya, sau) · Claude B — Sửa bảng điểm, phân cấp Trường → Năm học → Học kỳ, quản lý nhóm
 Theo yêu cầu chỉnh sửa của thầy (cùng nhánh `b/giao-dien-dashboard`, PR #5):
 - `0007_hierarchy_groups.sql`: `schools`, `academic_years`, `semesters.academic_year_id/term`, `ensure_academic_year`, `ensure_term`, `auto_group`. Học kỳ cũ tự tách năm học; lớp cũ tự gắn trường. Chạy trong 1 giao dịch.

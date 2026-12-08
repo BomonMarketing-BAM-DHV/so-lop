@@ -1,8 +1,8 @@
 "use client";
 import { CalendarDays, LayoutGrid, LogOut, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME, TEACHER_DISPLAY } from "@/lib/brand";
 import { useAuth } from "./auth";
@@ -32,13 +32,14 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
   if (!session) return <LoginForm />;
   if (!profile) return <Spinner label="Đang tải hồ sơ…" />;
   const isAdmin = profile.role === "admin";
+  if (profile.role === "student") return <GoStudent />;
   if ((profile.role !== "lecturer" && !isAdmin) || (adminOnly && !isAdmin)) {
     return (
       <main className="flex min-h-dvh items-center justify-center p-4">
         <Card className="max-w-md space-y-3 p-6 text-sm">
           <h1 className="text-lg font-semibold">{adminOnly ? "Trang này chỉ dành cho quản trị" : "Tài khoản này không phải giảng viên"}</h1>
           <p className="text-slate-300">
-            {adminOnly ? "Thầy/cô dùng tài khoản quản trị để mở trang này." : "Nếu thầy/cô là giảng viên, hãy nhờ quản trị mời bằng đúng email này rồi đăng ký lại. Cổng sinh viên sẽ có ở giai đoạn sau."}
+            {adminOnly ? "Thầy/cô dùng tài khoản quản trị để mở trang này." : "Nếu thầy/cô là giảng viên, hãy nhờ quản trị mời bằng đúng email này rồi đăng ký lại."}
           </p>
           <div className="flex gap-2">
             {adminOnly && <Link href="/" className="rounded-xl px-3.5 py-2 text-sm text-cyan-300 hover:bg-white/5">← Về trang lớp học</Link>}
@@ -107,5 +108,19 @@ function NavLinks({ nav, path }: { nav: NavItem[]; path: string | null }) {
         );
       })}
     </nav>
+  );
+}
+
+/** Sinh viên mở trang giảng viên → chuyển sang Cổng sinh viên. */
+function GoStudent() {
+  const router = useRouter();
+  useEffect(() => router.replace("/sv"), [router]);
+  return (
+    <main className="flex min-h-dvh items-center justify-center p-4">
+      <Card className="max-w-md space-y-3 p-6 text-sm">
+        <p>Đang chuyển sang Cổng sinh viên…</p>
+        <Link href="/sv" className="text-cyan-300 hover:underline">Bấm vào đây nếu trang không tự chuyển</Link>
+      </Card>
+    </main>
   );
 }

@@ -3,11 +3,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SCHOOLS } from "@/lib/brand";
 import { guessYearName } from "@/lib/semesters";
-import { Plus, Trash2 } from "lucide-react";
-import { planSessions, shortDate, slotText, WEEKDAYS, type ScheduleSlot } from "@/lib/schedule";
+import { planSessions, shortDate, slotText, type ScheduleSlot } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import type { AcademicYear, Semester } from "@/lib/types";
 import { RosterImport } from "./roster-import";
+import { SlotRows } from "./slot-rows";
 import { Button, Dialog, ErrorText, Field, Input, Notice, Select } from "./ui";
 
 type SourceClass = { id: string; section_code: string; label: string | null; school: string | null; session_total: number; semesters: { code: string } | null; courses: { code: string; name: string } | null };
@@ -95,7 +95,6 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
   }
 
   const plan = planSessions(start, end, slots, total);
-  const setSlot = (i: number, patch: Partial<ScheduleSlot>) => setSlots(slots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const schoolOptions = [...new Set([...schools.map((s) => s.name), ...SCHOOLS])];
 
   function check1() {
@@ -277,46 +276,7 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
           </div>
           <div className="space-y-2">
             <span className="text-sm font-medium text-slate-200">Lịch học cố định mỗi tuần</span>
-            {slots.map((s, i) => (
-              <div key={i} className="grid grid-cols-12 items-end gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-2">
-                <label className="col-span-6 text-xs text-slate-400 sm:col-span-2">
-                  Thứ
-                  <Select value={s.weekday} onChange={(e) => setSlot(i, { weekday: Number(e.target.value) })} aria-label={`Thứ, ca ${i + 1}`}>
-                    {WEEKDAYS.map((w) => (
-                      <option key={w.v} value={w.v}>{w.label === "CN" ? "Chủ nhật" : `Thứ ${w.label.slice(1)}`}</option>
-                    ))}
-                  </Select>
-                </label>
-                <label className="col-span-6 text-xs text-slate-400 sm:col-span-2">
-                  Tiết từ–đến
-                  <div className="flex items-center gap-1">
-                    <Input type="number" min={1} max={16} value={s.period_from ?? ""} aria-label={`Tiết bắt đầu, ca ${i + 1}`}
-                      onChange={(e) => setSlot(i, { period_from: e.target.value ? Number(e.target.value) : null })} className="px-2" />
-                    <Input type="number" min={1} max={16} value={s.period_to ?? ""} aria-label={`Tiết kết thúc, ca ${i + 1}`}
-                      onChange={(e) => setSlot(i, { period_to: e.target.value ? Number(e.target.value) : null })} className="px-2" />
-                  </div>
-                </label>
-                <label className="col-span-12 text-xs text-slate-400 sm:col-span-4">
-                  Giờ (tuỳ chọn)
-                  <div className="flex items-center gap-1">
-                    <Input type="time" value={s.start_time ?? ""} aria-label={`Giờ bắt đầu, ca ${i + 1}`} onChange={(e) => setSlot(i, { start_time: e.target.value })} className="px-2" />
-                    <Input type="time" value={s.end_time ?? ""} aria-label={`Giờ kết thúc, ca ${i + 1}`} onChange={(e) => setSlot(i, { end_time: e.target.value })} className="px-2" />
-                  </div>
-                </label>
-                <label className="col-span-10 text-xs text-slate-400 sm:col-span-3">
-                  Phòng
-                  <Input value={s.room} placeholder="A.201" aria-label={`Phòng, ca ${i + 1}`} onChange={(e) => setSlot(i, { room: e.target.value })} />
-                </label>
-                <div className="col-span-2 flex justify-end sm:col-span-1">
-                  <Button variant="ghost" className="px-2" aria-label={`Xoá ca ${i + 1}`} onClick={() => setSlots(slots.filter((_, j) => j !== i))}>
-                    <Trash2 size={16} />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            <Button variant="secondary" onClick={() => setSlots([...slots, { weekday: 4, period_from: 1, period_to: 4, start_time: "", end_time: "", room: slots.at(-1)?.room ?? "" }])}>
-              <Plus size={16} /> Thêm ca học trong tuần
-            </Button>
+            <SlotRows slots={slots} setSlots={setSlots} />
           </div>
           {plan.length > 0 && (
             <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-300">

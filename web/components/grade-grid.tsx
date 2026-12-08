@@ -2,7 +2,7 @@
 // Bảng điểm sửa trực tiếp. Ô sửa được: nhóm TT/CK (chọn nhanh), %TT/%CK, điểm khuyến khích, điểm trừ.
 // Điểm nhóm nhập ở "Quản lý nhóm". GK/CK hiện ngay bằng compute.ts (cùng công thức với v_grades),
 // sau đó đồng bộ lại từ database.
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileSpreadsheet, Mail, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileSpreadsheet, UsersRound, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { computeGrade, type GradeResult } from "@/lib/grading/compute";
 import { withDefaults } from "@/lib/grading/config";
@@ -12,7 +12,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { n, type ClassRow, type Enrollment, type GradeRow, type Group, type GroupKind } from "@/lib/types";
 import { byGroupName, CellInput, groupNo, GroupSelect, parseNum } from "./grade-cells";
 import { GroupManager } from "./group-manager";
-import { Badge, Button, Card, cx, ErrorText, FloatingDock, Input, Notice } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, FloatingDock, Input } from "./ui";
 
 type Props = {
   cls: ClassRow & { semesters?: { code: string } | null };
@@ -37,7 +37,6 @@ const SEP = "border-r border-white/10";
 export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, reloadGrades, reloadGroups, reloadEnrollments }: Props) {
   const [q, setQ] = useState("");
   const [err, setErr] = useState("");
-  const [info, setInfo] = useState("");
   const [saving, setSaving] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "mssv", dir: 1 });
@@ -226,26 +225,6 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     }));
   }
 
-  /** Mở ứng dụng email của thầy/cô, sinh viên đã chọn nằm ở Bcc. App không tự gửi email. */
-  async function mailSelected() {
-    const emails = [...new Set(pickedRows().map(({ e }) => e.students.school_email || e.students.email).filter((x): x is string => !!x))];
-    const missing = selected.size - emails.length;
-    if (!emails.length) return setErr("Các sinh viên đã chọn chưa có email trong danh sách lớp.");
-    const subject = encodeURIComponent(`[${cls.section_code}] Thông báo điểm ${cls.courses?.name ?? ""}`.trim());
-    const bcc = emails.join(",");
-    let url = `mailto:?bcc=${encodeURIComponent(bcc)}&subject=${subject}`;
-    let msg = `Đã mở ứng dụng email với ${emails.length} địa chỉ ở ô Bcc.`;
-    if (url.length > 1800) {
-      // Liên kết quá dài với một số ứng dụng email: chép địa chỉ để dán vào Bcc
-      await navigator.clipboard?.writeText(bcc).catch(() => undefined);
-      url = `mailto:?subject=${subject}`;
-      msg = `Đã chép ${emails.length} email vào bộ nhớ tạm. Trong thư mới, bấm vào ô Bcc rồi dán (⌘V).`;
-    }
-    if (missing > 0) msg += ` ${missing} bạn chưa có email nên không có trong danh sách.`;
-    setInfo(msg);
-    window.location.href = url;
-  }
-
   const visibleIds = rows.map((x) => x.e.id);
   const allOn = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
   const toggle = (id: string) =>
@@ -283,7 +262,6 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
         </div>
       </div>
       <ErrorText>{err}</ErrorText>
-      <Notice>{info}</Notice>
 
       <Card dense className="overflow-hidden">
         <div className="max-h-[70dvh] overflow-auto">
@@ -406,9 +384,6 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
       )}
 
       <FloatingDock show={selected.size > 0} label={<>Đã chọn <b className="tabular-nums">{selected.size}</b> sinh viên</>}>
-        <Button variant="ghost" onClick={mailSelected}>
-          <Mail size={16} /> Gửi email thông báo
-        </Button>
         <Button variant="ghost" onClick={() => exportDetailXlsx(cls.section_code, detailRows())}>
           <FileSpreadsheet size={16} /> Xuất Excel
         </Button>

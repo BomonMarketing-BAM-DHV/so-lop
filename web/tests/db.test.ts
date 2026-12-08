@@ -40,7 +40,11 @@ beforeAll(async () => {
     create extension pgcrypto schema extensions;
     create role anon nologin; create role authenticated nologin;
     create schema auth;
-    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
+    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb, instance_id uuid, aud text, role text,
+      encrypted_password text, email_confirmed_at timestamptz, raw_app_meta_data jsonb, created_at timestamptz, updated_at timestamptz,
+      confirmation_token text, recovery_token text, email_change_token_new text, email_change text);
+    create table auth.identities (id uuid primary key, user_id uuid references auth.users on delete cascade, provider_id text, provider text,
+      identity_data jsonb, created_at timestamptz, updated_at timestamptz, last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth, public, extensions to anon, authenticated;
@@ -55,7 +59,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -364,5 +368,89 @@ describe("0007: trường học, chia nhóm tự động", () => {
     expect(after.map((x) => x.n)).toEqual([3, 3, 4]);
     await expect(as(T2, `select auto_group($1, 'TT', 2)`, [C])).rejects.toThrow(/quyền/);
     await expect(as(T1, `select auto_group($1, 'TT', 0)`, [C])).rejects.toThrow(/Số nhóm/);
+  });
+});
+
+describe("0008: Cổng sinh viên, xác nhận điểm", () => {
+  const S2 = "00000000-0000-0000-0000-000000000008";
+  let C = "";
+  beforeAll(async () => {
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK3') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'PRT101', 'Cổng thử', 'CONG01', null, null, 10::smallint) id`, [sem]))[0].id;
+    // SV đăng ký TRƯỚC khi có tên trong danh sách
+    await signUp(S2, "svmuon@st.example.com");
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([
+      { mssv: "PT0001", ho_ten: "Bạn Muộn", email: "svmuon@st.example.com" },
+      { mssv: "PT0002", ho_ten: "Bạn Cùng Nhóm" },
+      { mssv: "PT0003", ho_ten: "Bạn Khác Nhóm" },
+    ])]);
+  });
+
+  it("đăng ký trước, có tên sau: link_my_student gắn MSSV; my_classes trả lớp", async () => {
+    expect(await as(S2, `select * from my_classes()`)).toHaveLength(0);
+    expect((await as<{ c: string }>(S2, `select link_my_student() c`))[0].c).toBe("PT0001");
+    const cls = await as<{ section_code: string; course_name: string }>(S2, `select section_code, course_name from my_classes()`);
+    expect(cls).toEqual([{ section_code: "CONG01", course_name: "Cổng thử" }]);
+    expect((await as<{ c: string | null }>(T1, `select link_my_student() c`))[0].c).toBeNull();
+  });
+
+  it("my_group_members chỉ trả nhóm của mình", async () => {
+    await as(T1, `select set_group(e.id, 'CK', 'Nhóm 1') from enrollments e join students s on s.id = e.student_id
+      where e.class_id = $1 and s.student_code in ('PT0001', 'PT0002')`, [C]);
+    await as(T1, `select set_group(e.id, 'CK', 'Nhóm 2') from enrollments e join students s on s.id = e.student_id
+      where e.class_id = $1 and s.student_code = 'PT0003'`, [C]);
+    const m = await as<{ student_code: string; is_me: boolean }>(S2, `select student_code, is_me from my_group_members($1, 'CK')`, [C]);
+    expect(m).toEqual([{ student_code: "PT0001", is_me: true }, { student_code: "PT0002", is_me: false }]);
+    expect(await as(S2, `select * from my_group_members($1, 'TT')`, [C])).toHaveLength(0);
+    expect(await as(X, `select * from my_group_members($1, 'CK')`, [C])).toHaveLength(0);
+  });
+
+  it("xác nhận / khiếu nại điểm theo cờ Cổng; GV trả lời qua bảng", async () => {
+    await expect(as(S2, `select confirm_my_grades($1, 'confirmed')`, [C])).rejects.toThrow(/chưa mở/);
+    await as(T1, `update classes set portal = portal || '{"confirm":true,"show_grades":true}' where id = $1`, [C]);
+    await expect(as(S2, `select confirm_my_grades($1, 'disputed', '  ')`, [C])).rejects.toThrow(/lý do/);
+    await expect(as(X, `select confirm_my_grades($1, 'confirmed')`, [C])).rejects.toThrow(/danh sách/);
+    await as(S2, `select confirm_my_grades($1, 'disputed', 'Điểm CK chưa có')`, [C]);
+    await as(S2, `select confirm_my_grades($1, 'confirmed')`, [C]);
+    const r = await as<{ status: string; submit_count: number }>(S2, `select status, submit_count from grade_confirmations`);
+    expect(r).toEqual([{ status: "confirmed", submit_count: 2 }]);
+    await expect(as(S2, `update grade_confirmations set status = 'updated'`)).resolves.toEqual([]);
+    const t = await as(T1, `update grade_confirmations g set teacher_reply = 'OK', status = 'updated', replied_at = now()
+      from enrollments e where e.id = g.enrollment_id and e.class_id = $1 returning g.status`, [C]);
+    expect(t).toHaveLength(1);
+    expect(await as(T2, `select * from grade_confirmations g join enrollments e on e.id = g.enrollment_id where e.class_id = $1`, [C])).toHaveLength(0);
+  });
+});
+
+describe("0009: sinh viên đăng nhập bằng MSSV, không email", () => {
+  let C = "";
+  beforeAll(async () => {
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK4') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'MS101', 'Đăng nhập MSSV', 'MSSV01', null, null, 10::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "MS0001", ho_ten: "Nguyễn Thị  Ánh" }])]);
+  });
+
+  it("kích hoạt bằng MSSV + họ tên (không phân biệt hoa thường, khoảng trắng), không trùng", async () => {
+    await expect(as(null, `select activate_student('MS0001', 'Nguyen Thi Anh', 'abcdef')`)).rejects.toThrow(/không khớp/);
+    await expect(as(null, `select activate_student('MS0001', 'Nguyễn Thị Ánh', '123')`)).rejects.toThrow(/6 ký tự/);
+    await expect(as(null, `select activate_student('XX9999', 'Ai', 'abcdef')`)).rejects.toThrow(/không khớp/);
+    const r = await as<{ e: string }>(null, `select activate_student(' ms0001 ', ' NGUYỄN THỊ ÁNH ', 'abcdef') e`);
+    expect(r[0].e).toBe("ms0001@sv.solop.invalid");
+    const p = await db.query<{ role: string; student_code: string }>(`select p.role, p.student_code from profiles p join auth.users u on u.id = p.id where u.email = $1`, [r[0].e]);
+    expect(p.rows).toEqual([{ role: "student", student_code: "MS0001" }]);
+    const pw = await db.query<{ ok: boolean }>(`select encrypted_password = extensions.crypt('abcdef', encrypted_password) ok from auth.users where email = $1`, [r[0].e]);
+    expect(pw.rows[0].ok).toBe(true);
+    await expect(as(null, `select activate_student('MS0001', 'Nguyễn Thị Ánh', 'khac123')`)).rejects.toThrow(/đã kích hoạt/);
+  });
+
+  it("GV xem ai đã kích hoạt, đặt lại; GV khác / SV không làm được", async () => {
+    const acc = await as<{ activated: boolean }>(T1, `select activated from class_portal_accounts($1)`, [C]);
+    expect(acc).toEqual([{ activated: true }]);
+    const e = (await as<{ id: string }>(T1, `select id from enrollments where class_id = $1`, [C]))[0].id;
+    await expect(as(T2, `select reset_student_login($1)`, [e])).rejects.toThrow(/quyền/);
+    await expect(as(null, `select class_portal_accounts($1)`, [C])).rejects.toThrow(/permission/);
+    expect((await as<{ n: number }>(T1, `select reset_student_login($1) n`, [e]))[0].n).toBe(1);
+    expect((await as<{ activated: boolean }>(T1, `select activated from class_portal_accounts($1)`, [C]))[0].activated).toBe(false);
+    await as(null, `select activate_student('MS0001', 'Nguyễn Thị Ánh', 'moi1234')`);
   });
 });

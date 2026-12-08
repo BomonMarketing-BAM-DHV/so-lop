@@ -1,14 +1,20 @@
 "use client";
-import { ArrowLeft, Construction } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { dmy, scheduleSummary } from "@/lib/schedule";
 import type { ClassRow, Enrollment, GradeRow, Group, ScheduleRow } from "@/lib/types";
 import { SEM_KEY } from "./class-hub";
+import { AssignmentsTab } from "./assignments-tab";
+import { AttendanceTab } from "./attendance-tab";
+import { ConfirmTab } from "./confirm-tab";
 import { GradeGrid } from "./grade-grid";
+import { RequestsTab } from "./requests-tab";
+import { SettingsTab } from "./settings-tab";
 import { RosterImport } from "./roster-import";
-import { Card, cx, ErrorText, Spinner } from "./ui";
+import { AccountCell, useAccounts } from "./student-accounts";
+import { Badge, Card, cx, ErrorText, Spinner } from "./ui";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
@@ -17,10 +23,11 @@ type Cls = ClassRow & {
 const TABS = [
   { key: "diem", label: "Bảng điểm" },
   { key: "sv", label: "Sinh viên" },
-  { key: "diem-danh", label: "Điểm danh", later: true },
-  { key: "don", label: "Đơn từ", later: true },
-  { key: "bai-tap", label: "Bài tập", later: true },
-  { key: "cai-dat", label: "Cài đặt", later: true },
+  { key: "diem-danh", label: "Điểm danh" },
+  { key: "bai-tap", label: "Bài tập & Form" },
+  { key: "don", label: "Đơn từ" },
+  { key: "xac-nhan", label: "Xác nhận điểm" },
+  { key: "cai-dat", label: "Cài đặt" },
 ] as const;
 
 const byCode = (a: Enrollment, b: Enrollment) => a.students.student_code.localeCompare(b.students.student_code, "vi", { numeric: true });
@@ -33,6 +40,8 @@ export function ClassView({ classId }: { classId: string }) {
   const [grades, setGrades] = useState<Map<string, GradeRow>>(new Map());
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(0);
+  const accounts = useAccounts(classId, tab === "sv" ? enrollments.length : -1);
 
   const reloadGrades = useCallback(async () => {
     const { data, error } = await sb().from("v_grades").select("*").eq("class_id", classId);
@@ -49,7 +58,7 @@ export function ClassView({ classId }: { classId: string }) {
   const reloadEnrollments = useCallback(async () => {
     const { data, error } = await sb()
       .from("enrollments")
-      .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, email, school_email, phone)")
+      .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, phone)")
       .eq("class_id", classId);
     if (error) return setErr(viError(error));
     setEnrollments((data as unknown as Enrollment[]).sort(byCode));
@@ -67,10 +76,27 @@ export function ClassView({ classId }: { classId: string }) {
       setCls((data as unknown as Cls) ?? null);
       // Quay về Trung tâm lớp học thì mở đúng học kỳ của lớp này
       if (data) localStorage.setItem(SEM_KEY, (data as unknown as Cls).semester_id);
-      await Promise.all([reloadEnrollments(), reloadGroups(), reloadGrades()]);
+      await Promise.all([
+        reloadEnrollments(),
+        reloadGroups(),
+        reloadGrades(),
+        sb().from("requests").select("id", { count: "exact", head: true }).eq("class_id", classId).eq("status", "pending").then(({ count }) => setPending(count ?? 0)),
+      ]);
       setLoading(false);
     })();
   }, [classId, reloadEnrollments, reloadGroups, reloadGrades]);
+
+  async function savePortal(patch: Record<string, unknown>) {
+    if (!cls) return false;
+    const portal = { ...cls.portal, ...patch };
+    const { error } = await sb().from("classes").update({ portal }).eq("id", cls.id);
+    if (error) {
+      setErr(viError(error));
+      return false;
+    }
+    setCls({ ...cls, portal });
+    return true;
+  }
 
   if (loading) return <Spinner />;
   if (!cls) return <ErrorText>{err || "Không tìm thấy lớp, hoặc thầy không có quyền xem lớp này."}</ErrorText>;
@@ -94,19 +120,10 @@ export function ClassView({ classId }: { classId: string }) {
             )}
           >
             {t.label}
+            {t.key === "don" && pending > 0 && <Badge tone="amber" className="ml-1.5">{pending}</Badge>}
           </button>
         ))}
       </nav>
-
-      {TABS.find((t) => t.key === tab && "later" in t) && (
-        <Card className="flex items-start gap-3 p-6 text-sm text-slate-200">
-          <Construction size={20} className="mt-0.5 shrink-0 text-amber-300" aria-hidden />
-          <div>
-            <p className="font-medium text-slate-50">Mục “{TABS.find((t) => t.key === tab)?.label}” đang được làm (Bước 4).</p>
-            <p className="mt-1 text-slate-300">Hiện thầy/cô dùng được Bảng điểm và Sinh viên.</p>
-          </div>
-        </Card>
-      )}
 
       <ErrorText>{err}</ErrorText>
 
@@ -124,6 +141,22 @@ export function ClassView({ classId }: { classId: string }) {
         />
       )}
 
+      {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPortal={savePortal} />}
+      {tab === "bai-tap" && <AssignmentsTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} />}
+      {tab === "don" && <RequestsTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPending={setPending} />}
+      {tab === "xac-nhan" && <ConfirmTab cls={cls} enrollments={enrollments} grades={grades} />}
+      {tab === "cai-dat" && (
+        <SettingsTab
+          cls={cls}
+          onSaved={(patch) => {
+            setCls((c) => (c ? { ...c, ...patch } : c));
+            if ("grading" in patch || "session_total" in patch) reloadGrades();
+          }}
+          sessionsNeedReload={reloadGrades}
+        />
+      )}
+
+      {tab === "sv" && <ErrorText>{accounts.err}</ErrorText>}
       {tab === "sv" && (
         <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
           <Card dense className="overflow-hidden">
@@ -134,7 +167,7 @@ export function ClassView({ classId }: { classId: string }) {
                     <th className="px-3 py-2">#</th>
                     <th className="px-3 py-2">MSSV</th>
                     <th className="px-3 py-2">Họ tên</th>
-                    <th className="px-3 py-2">Email</th>
+                    <th className="px-3 py-2">Cổng sinh viên</th>
                     <th className="px-3 py-2">SĐT</th>
                   </tr>
                 </thead>
@@ -144,7 +177,9 @@ export function ClassView({ classId }: { classId: string }) {
                       <td className="px-3 py-1.5 text-slate-400 tabular-nums">{i + 1}</td>
                       <td className="px-3 py-1.5 font-mono text-xs">{e.students.student_code}</td>
                       <td className="px-3 py-1.5">{e.students.full_name}</td>
-                      <td className="px-3 py-1.5 text-slate-300">{e.students.email}</td>
+                      <td className="px-3 py-1">
+                        <AccountCell e={e} activated={accounts.acc.get(e.id)} onReset={accounts.load} onError={accounts.setErr} />
+                      </td>
                       <td className="px-3 py-1.5 text-slate-300">{e.students.phone}</td>
                     </tr>
                   ))}
