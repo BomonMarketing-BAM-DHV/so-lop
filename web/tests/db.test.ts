@@ -45,9 +45,7 @@ beforeAll(async () => {
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth, public, extensions to anon, authenticated;
     grant execute on function auth.uid() to anon, authenticated;
-    alter default privileges in schema public grant all on tables to anon, authenticated;
-    alter default privileges in schema public grant all on functions to anon, authenticated;
-    alter default privileges in schema public grant all on sequences to anon, authenticated;
+    -- Như project Supabase mới: KHÔNG tự cấp quyền bảng cho anon/authenticated (0005 cấp rõ)
     -- Supabase Storage (rút gọn): đủ để migration tạo bucket + chính sách
     create schema storage;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
@@ -57,7 +55,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -135,7 +133,7 @@ describe("công thức điểm (LEGACY_LOGIC §3.4) qua hàm của giảng viên
     expect(await as(T2, `select * from students`)).toHaveLength(0);
     await expect(as(T2, `select * from import_roster($1, '[{"mssv":"Z1","ho_ten":"Z"}]')`, [C])).rejects.toThrow(/quyền/);
     await expect(as(T2, `select clone_class($1, (select id from semesters limit 1), 'HACK', null)`, [C])).rejects.toThrow();
-    expect(await as(null, `select * from classes`)).toHaveLength(0);
+    await expect(as(null, `select * from classes`)).rejects.toThrow(/permission/); // khách: không có quyền bảng
     await expect(as(null, `select * from v_grades`)).rejects.toThrow(/permission/);
     await expect(as(null, `select ensure_semester('x')`)).rejects.toThrow(/permission/);
   });
