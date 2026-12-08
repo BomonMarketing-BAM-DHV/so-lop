@@ -24,7 +24,7 @@ export function TeacherShell({ children }: { children: ReactNode }) {
   if (!ready) return <Spinner />;
   if (!session) return <LoginForm />;
   if (!profile) return <Spinner label="Đang tải hồ sơ…" />;
-  if (profile.role !== "teacher") {
+  if (profile.role !== "lecturer" && profile.role !== "admin") {
     return (
       <main className="flex min-h-dvh items-center justify-center p-4">
         <Card className="max-w-md space-y-3 p-6 text-sm">

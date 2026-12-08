@@ -1,5 +1,7 @@
 # SPEC — Sổ lớp mini-LMS
 
+> **Cập nhật 08/12/2026:** kiến trúc mới thay Google Drive / Google Forms / Apps Script bằng Supabase Storage + form trong app, thêm 3 vai trò admin / lecturer / student, lịch giảng dạy và giao diện Galaxy & Mirror. Nguồn chính thức: `CLAUDE.md` §2–§9 và `supabase/migrations/0004_multitenant_storage.sql`. Các mục nói tới Drive / Apps Script bên dưới là thiết kế cũ.
+
 ## 1. Tóm tắt
 
 Chuyển Sổ lớp từ Google Sheets + Apps Script sang Next.js + Supabase. Một Apps Script nhỏ được giữ lại làm cầu nối Drive. Mọi nghiệp vụ hiện có được giữ nguyên, trừ email (đã bỏ). Dữ liệu chia theo cây: Học kỳ → Lớp học phần → Sinh viên của lớp → Bài tập & điểm, Điểm danh, Đơn từ.

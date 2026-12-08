@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-08 (khuya) · Claude B — Nâng cấp "Mini-LMS khép kín", Bước 1 xong
+Thầy gửi yêu cầu mới: đa giảng viên, Supabase Storage thay Drive/Forms, lịch giảng dạy, giao diện Galaxy & Mirror.
+Đã xong (cùng nhánh `b/giai-doan-2`, PR #3):
+- `CLAUDE.md` viết lại theo kiến trúc mới (vai trò, dữ liệu, Storage, quy chuẩn UI §7, lộ trình 4 bước, câu hỏi chờ thầy §9).
+- `0004_multitenant_storage.sql`: admin/lecturer/student + mời giảng viên; `class_schedules` + `apply_class_schedule`; bài tập dạng file/form/offline, hạn chót, nhãn Đúng hạn/Nộp trễ, trừ điểm trễ (`v_submissions`, BT trong GK dùng điểm sau trừ trễ); bucket `submissions` + chính sách Storage theo đường dẫn `semester/class/assignment/MSSV_file`; `lecturer_agenda`; `admin_lecturers` (chỉ số đếm).
+- Kiểm thử: 35 vitest (PGlite) + 23 bước tích hợp trên Supabase local có Storage thật (`supabase/tests/storage.integration.mjs`).
+- App hiện tại nhận vai trò mới (admin/lecturer vào được trang giảng viên).
+Chờ thầy: 3 câu hỏi ở CLAUDE.md §9 (email, cách SV đăng nhập, dung lượng). Tiếp theo: Bước 2 (design system) khi thầy duyệt.
+
 ## 2026-12-08 (đêm) · Claude B (phiên này) — Giai đoạn 2 xong, chờ thầy duyệt
 Đã xong (nhánh `b/giai-doan-2`):
 - `0002_rls.sql`: RLS cho mọi bảng; hồ sơ tự tạo khi đăng ký (người đầu tiên = giảng viên, thêm GV qua bảng `teacher_emails`; SV tự nhận MSSV theo email trường); `v_grades` lọc theo người gọi (SV chỉ xem khi `portal.show_grades`); `import_roster` thành security definer có kiểm quyền.

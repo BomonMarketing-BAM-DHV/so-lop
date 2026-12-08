@@ -1,6 +1,6 @@
 import type { GradingConfig } from "./grading/config";
 
-export type Profile = { id: string; role: "teacher" | "student"; full_name: string | null; student_code: string | null };
+export type Profile = { id: string; role: "admin" | "lecturer" | "student"; full_name: string | null; student_code: string | null };
 export type Semester = { id: string; code: string; is_current: boolean; start_date: string | null };
 export type Course = { id: string; code: string; name: string };
 export type ClassRow = {

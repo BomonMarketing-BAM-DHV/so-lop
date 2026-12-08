@@ -48,25 +48,34 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on functions to anon, authenticated;
     alter default privileges in schema public grant all on sequences to anon, authenticated;
+    -- Supabase Storage (rút gọn): đủ để migration tạo bucket + chính sách
+    create schema storage;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
+    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
+    alter table storage.objects enable row level security;
     set search_path = public, extensions;
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
 describe("tạo hồ sơ khi đăng ký", () => {
-  it("người đầu tiên là giảng viên, người sau là sinh viên, email trong danh sách là giảng viên", async () => {
+  it("người đầu tiên là admin, email được admin mời là lecturer, còn lại là student", async () => {
     await signUp(X, "nguoila@example.com");
-    await db.query(`insert into teacher_emails values ('gv2@example.com')`);
+    await as(T1, `select admin_invite_lecturer('GV2@example.com')`);
+    await expect(as(X, `select admin_invite_lecturer('x@example.com')`)).rejects.toThrow(/quản trị/);
+    expect(await as(T1, `select * from admin_pending_invites()`)).toHaveLength(1);
     await signUp(T2, "GV2@example.com");
     const r = await db.query<{ id: string; role: string }>(`select id, role from profiles order by id`);
     expect(r.rows).toEqual([
-      { id: T1, role: "teacher" },
-      { id: T2, role: "teacher" },
+      { id: T1, role: "admin" },
+      { id: T2, role: "lecturer" },
       { id: X, role: "student" },
     ]);
+    expect(await as(T1, `select * from admin_pending_invites()`)).toHaveLength(0);
+    await expect(as(T1, `select admin_set_role($1, 'student')`, [T1])).rejects.toThrow(/chính mình/);
   });
 });
 
@@ -228,5 +237,65 @@ describe("lớp mẫu", () => {
       distinctStatus.add(String(r.attendance_status));
     }
     expect(distinctStatus.size).toBeGreaterThan(1);
+  });
+});
+
+describe("0004: lịch học, bài tập trễ hạn, form, thống kê admin", () => {
+  let C = "";
+  beforeAll(async () => {
+    C = (await as<{ id: string }>(T1, `select create_demo_class() id`))[0].id;
+  });
+
+  it("apply_class_schedule xếp ngày theo thứ + phòng; lecturer_agenda trả về ca dạy và hạn chót", async () => {
+    await as(T1, `update classes set start_date = '2027-02-22', end_date = null where id = $1`, [C]);
+    await as(T1, `insert into class_schedules (class_id, weekday, start_time, end_time, room) values ($1, 1, '07:00', '09:30', 'A.301'), ($1, 4, '13:00', '15:30', 'B.205')`, [C]);
+    expect((await as<{ n: number }>(T1, `select apply_class_schedule($1) n`, [C]))[0].n).toBe(15);
+    const s = await as<{ no: number; date: string; room: string }>(T1, `select no, to_char(date, 'YYYY-MM-DD') date, room from sessions where class_id = $1 and no in (1, 2, 15) order by no`, [C]);
+    expect(s).toEqual([
+      { no: 1, date: "2027-02-22", room: "A.301" },
+      { no: 2, date: "2027-02-25", room: "B.205" },
+      { no: 15, date: "2027-04-12", room: "A.301" },
+    ]);
+    await as(T1, `insert into assignments (class_id, no, title, due_at, published) values ($1, 9, 'Hạn thử', '2027-02-24 23:59+07', true)`, [C]);
+    const ag = await as<{ kind: string }>(T1, `select kind from lecturer_agenda('2027-02-22', '2027-02-28')`);
+    expect(ag.map((x) => x.kind).sort()).toEqual(["deadline", "session", "session"]);
+    expect(await as(T2, `select * from lecturer_agenda('2027-02-22', '2027-02-28')`)).toHaveLength(0); // GV khác không thấy
+  });
+
+  it("điểm trễ hạn: trễ 26 giờ = 2 ngày × 0,5 → 9 thành 8; có trần trừ tối đa", async () => {
+    const r = await db.query<{ a: string; b: string; c: string; d: number }>(`select
+      effective_score(9, '2027-01-02 02:00+00', '2027-01-01 00:00+00', 0.5, null) a,
+      effective_score(9, '2027-01-02 02:00+00', '2027-01-01 00:00+00', 0.5, 0.5) b,
+      effective_score(9, '2026-12-31 00:00+00', '2027-01-01 00:00+00', 0.5, null) c,
+      late_days('2027-01-01 00:01+00', '2027-01-01 00:00+00') d`);
+    expect(r.rows[0]).toEqual({ a: "8.0", b: "8.5", c: "9.0", d: 1 });
+  });
+
+  it("SV gửi form; SV không thấy bài chưa công bố; bài offline không nộp được", async () => {
+    const SV = "00000000-0000-0000-0000-000000000005";
+    await as(T1, `update students set school_email = 'demo1@st.example.com' where student_code = 'DEMO0001'`);
+    await signUp(SV, "demo1@st.example.com");
+    const ids = await as<{ f: string; h: string; o: string }>(T1, `
+      with f as (insert into assignments (class_id, no, title, mode, is_graded, published, form_schema)
+                 values ($1, 10, 'Khảo sát', 'form', false, true, '[{"id":"q1","type":"text","label":"?"}]') returning id),
+           h as (insert into assignments (class_id, no, title, published) values ($1, 11, 'Chưa công bố', false) returning id),
+           o as (insert into assignments (class_id, no, title, mode, published) values ($1, 12, 'Thuyết trình', 'offline', true) returning id)
+      select f.id f, h.id h, o.id o from f, h, o`, [C]);
+    const { f, h, o } = ids[0];
+    const seen = await as<{ id: string }>(SV, `select id from assignments`);
+    expect(seen.map((x) => x.id)).not.toContain(h);
+    const r = await as<{ timeliness: string }>(SV, `select * from submit_assignment($1, null, '{"q1":"Marketing"}')`, [f]);
+    expect(r[0].timeliness).toBe("Đúng hạn");
+    await expect(as(SV, `select * from submit_assignment($1, null, '{}')`, [h])).rejects.toThrow(/Không tìm thấy/);
+    await expect(as(SV, `select * from submit_assignment($1, null, '{}')`, [o])).rejects.toThrow(/trực tuyến/);
+    await expect(as(SV, `select * from submit_assignment($1, '[{"path":"x","size":1}]', null)`, [f])).rejects.toThrow(/câu trả lời/); // form cần câu trả lời
+    const v = await as<{ n: number }>(SV, `select count(*)::int n from v_submissions`);
+    expect(v[0].n).toBe(1);
+  });
+
+  it("admin_lecturers chỉ trả số đếm; GV thường không gọi được", async () => {
+    const st = await as<{ role: string; classes: number }>(T1, `select role, classes from admin_lecturers() order by created_at`);
+    expect(st.length).toBe(2);
+    await expect(as(T2, `select * from admin_lecturers()`)).rejects.toThrow(/quản trị/);
   });
 });
