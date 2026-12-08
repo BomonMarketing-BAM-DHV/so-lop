@@ -13,6 +13,7 @@ import { GradeGrid } from "./grade-grid";
 import { RequestsTab } from "./requests-tab";
 import { SettingsTab } from "./settings-tab";
 import { RosterImport } from "./roster-import";
+import { AccountCell, useAccounts } from "./student-accounts";
 import { Badge, Card, cx, ErrorText, Spinner } from "./ui";
 
 type Cls = ClassRow & {
@@ -40,6 +41,7 @@ export function ClassView({ classId }: { classId: string }) {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(0);
+  const accounts = useAccounts(classId, tab === "sv" ? enrollments.length : -1);
 
   const reloadGrades = useCallback(async () => {
     const { data, error } = await sb().from("v_grades").select("*").eq("class_id", classId);
@@ -56,7 +58,7 @@ export function ClassView({ classId }: { classId: string }) {
   const reloadEnrollments = useCallback(async () => {
     const { data, error } = await sb()
       .from("enrollments")
-      .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, email, school_email, phone)")
+      .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, phone)")
       .eq("class_id", classId);
     if (error) return setErr(viError(error));
     setEnrollments((data as unknown as Enrollment[]).sort(byCode));
@@ -154,6 +156,7 @@ export function ClassView({ classId }: { classId: string }) {
         />
       )}
 
+      {tab === "sv" && <ErrorText>{accounts.err}</ErrorText>}
       {tab === "sv" && (
         <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
           <Card dense className="overflow-hidden">
@@ -164,7 +167,7 @@ export function ClassView({ classId }: { classId: string }) {
                     <th className="px-3 py-2">#</th>
                     <th className="px-3 py-2">MSSV</th>
                     <th className="px-3 py-2">Họ tên</th>
-                    <th className="px-3 py-2">Email</th>
+                    <th className="px-3 py-2">Cổng sinh viên</th>
                     <th className="px-3 py-2">SĐT</th>
                   </tr>
                 </thead>
@@ -174,7 +177,9 @@ export function ClassView({ classId }: { classId: string }) {
                       <td className="px-3 py-1.5 text-slate-400 tabular-nums">{i + 1}</td>
                       <td className="px-3 py-1.5 font-mono text-xs">{e.students.student_code}</td>
                       <td className="px-3 py-1.5">{e.students.full_name}</td>
-                      <td className="px-3 py-1.5 text-slate-300">{e.students.email}</td>
+                      <td className="px-3 py-1">
+                        <AccountCell e={e} activated={accounts.acc.get(e.id)} onReset={accounts.load} onError={accounts.setErr} />
+                      </td>
                       <td className="px-3 py-1.5 text-slate-300">{e.students.phone}</td>
                     </tr>
                   ))}

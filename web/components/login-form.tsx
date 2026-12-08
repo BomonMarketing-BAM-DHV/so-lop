@@ -5,7 +5,7 @@ import { APP_NAME } from "@/lib/brand";
 import { Sparkles } from "lucide-react";
 import { Button, Card, ErrorText, Field, Input, Notice } from "./ui";
 
-export function LoginForm({ student }: { student?: boolean } = {}) {
+export function LoginForm() {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,13 +46,7 @@ export function LoginForm({ student }: { student?: boolean } = {}) {
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white"><Sparkles size={18} /></span>
           <h1 className="text-xl font-semibold">{APP_NAME}</h1>
         </div>
-        <p className="mt-2 text-sm text-slate-300">{student
-            ? mode === "login"
-              ? "Cổng sinh viên: đăng nhập để nộp bài, xem điểm, điểm danh."
-              : "Đăng ký bằng email trường (đúng email trong danh sách lớp) và mật khẩu tự đặt."
-            : mode === "login"
-              ? "Đăng nhập vào Sổ lớp"
-              : "Tạo tài khoản (giảng viên được mời hoặc sinh viên)"}</p>
+        <p className="mt-2 text-sm text-slate-300">{mode === "login" ? "Đăng nhập trang giảng viên" : "Tạo tài khoản giảng viên (bằng đúng email được quản trị mời)"}</p>
         <form onSubmit={submit} className="mt-5 space-y-4">
           {mode === "signup" && (
             <Field label="Họ tên">
@@ -88,6 +82,9 @@ export function LoginForm({ student }: { student?: boolean } = {}) {
         >
           {mode === "login" ? "Chưa có tài khoản? Tạo tài khoản" : "Đã có tài khoản? Đăng nhập"}
         </button>
+        <p className="mt-3 text-center text-xs text-slate-400">
+          Sinh viên? <a href="/sv" className="text-cyan-300 hover:underline">Vào Cổng sinh viên (đăng nhập bằng MSSV)</a>
+        </p>
       </Card>
     </main>
   );

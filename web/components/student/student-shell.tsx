@@ -1,13 +1,12 @@
 "use client";
-// Khung Cổng sinh viên: đăng nhập, gắn MSSV theo email (nếu đăng ký trước khi có tên trong
-// danh sách lớp), thanh tiêu đề gọn cho điện thoại.
+// Khung Cổng sinh viên: đăng nhập bằng MSSV + mật khẩu, thanh tiêu đề gọn cho điện thoại.
 import { GraduationCap, LogOut, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { APP_NAME } from "@/lib/brand";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
-import { LoginForm } from "../login-form";
+import { StudentLogin } from "./student-login";
 import { Button, Card, Spinner } from "../ui";
 
 export function StudentShell({ children }: { children: ReactNode }) {
@@ -36,7 +35,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
 
   if (!supabaseConfigured) return <Center>Chưa kết nối database.</Center>;
   if (!ready) return <Spinner />;
-  if (!session) return <LoginForm student />;
+  if (!session) return <StudentLogin />;
   if (!profile || linking) return <Spinner label="Đang tải hồ sơ…" />;
 
   if (profile.role !== "student") {
@@ -76,10 +75,8 @@ export function StudentShell({ children }: { children: ReactNode }) {
           <Card className="space-y-3 p-5 text-sm">
             <h1 className="text-base font-semibold">Chưa tìm thấy bạn trong danh sách lớp nào</h1>
             <p className="text-slate-300">
-              Tài khoản <b className="text-slate-100">{session.user.email}</b> chưa khớp email nào trong danh sách lớp. Có thể giảng viên chưa nhập danh sách, hoặc
-              danh sách ghi email khác (thường là email trường).
+              Tài khoản này chưa gắn với MSSV nào. Hãy đăng xuất, rồi vào Cổng sinh viên bấm “Kích hoạt lần đầu” bằng MSSV và họ tên như danh sách lớp.
             </p>
-            <p className="text-slate-300">Hãy báo giảng viên kiểm tra email của bạn trong danh sách lớp, rồi bấm “Thử lại”. Nếu cần, đăng xuất và đăng ký lại bằng đúng email đó.</p>
             <div className="flex gap-2">
               <Button onClick={() => setTried(false)}><RefreshCw size={16} /> Thử lại</Button>
               <Button variant="secondary" onClick={() => sb().auth.signOut()}>Đăng xuất</Button>

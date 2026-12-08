@@ -80,7 +80,7 @@ function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => 
   return (
     <Card className="p-4">
       <Head icon={Globe} title="Cổng sinh viên">
-        Sinh viên vào <span className="font-mono text-cyan-200">{origin}/sv</span>, đăng ký bằng email (trùng email trong danh sách lớp) và mật khẩu tự đặt.
+        Sinh viên vào <span className="font-mono text-cyan-200">{origin}/sv</span>, lần đầu bấm “Kích hoạt” bằng MSSV + họ tên (như danh sách lớp) rồi tự đặt mật khẩu. Không dùng email.
       </Head>
       <div className="space-y-2">
         {PORTAL.map((p) => (

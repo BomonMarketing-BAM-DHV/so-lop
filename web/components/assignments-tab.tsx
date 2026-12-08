@@ -68,10 +68,8 @@ export async function openFile(path: string, download?: string) {
     w?.close();
     throw error;
   }
-  if (w) {
-    w.opener = null;
-    w.location.href = data.signedUrl;
-  } else window.location.href = data.signedUrl;
+  if (w) w.location.href = data.signedUrl;
+  else window.location.href = data.signedUrl;
 }
 
 export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow; enrollments: Enrollment[]; onChanged: () => void }) {

@@ -78,7 +78,7 @@ export function QrProjector({ cls, session, total, onClose, onPortal }: {
               {present}
               <span className="text-xl font-medium text-slate-400"> / {total} có mặt</span>
             </div>
-            <p className="mt-1 text-sm text-slate-300">Mở camera điện thoại, quét mã, đăng nhập bằng email trường. Mã tự đổi mỗi phút.</p>
+            <p className="mt-1 text-sm text-slate-300">Mở camera điện thoại, quét mã, đăng nhập bằng MSSV. Mã tự đổi mỗi phút.</p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             <Button variant="secondary" onClick={() => box.current?.requestFullscreen?.()}>

@@ -10,8 +10,10 @@ Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một
 - Cổng sinh viên `/sv` (mobile-first): bài tập (Glowing Dropzone tải thẳng lên Storage → `submit_assignment`, nhãn Đúng hạn/Nộp trễ ngay), điểm (khi `show_grades`), điểm danh, gửi đơn, % đóng góp, xác nhận/khiếu nại điểm; `/sv/qr` điểm danh QR. Sinh viên mở trang giảng viên sẽ được chuyển sang `/sv`.
 - Thử bằng Playwright trên Supabase local: toàn bộ luồng GV ↔ SV chạy đúng; BT trong GK = trung bình điểm sau trừ trễ (8,5 và 10 − 2×0,5 → 8,75).
 
+- Thầy chốt: **không dùng email sinh viên**. `0009_student_login.sql`: SV kích hoạt bằng MSSV + họ tên, đăng nhập MSSV + mật khẩu; GV "Đặt lại" ở tab Sinh viên. Bỏ nút "Gửi email thông báo"; nhập danh sách không lưu email.
+
 Cần A:
-- Khi nhập dữ liệu thật, cột `students.school_email` (hoặc `email`) phải đúng email sinh viên dùng để đăng ký Cổng.
+- Khi nhập dữ liệu thật: **không nhập email sinh viên**. Họ tên phải đúng chính tả có dấu (SV dùng họ tên để kích hoạt).
 
 ## 2026-12-08 (khuya, sau) · Claude B — Sửa bảng điểm, phân cấp Trường → Năm học → Học kỳ, quản lý nhóm
 Theo yêu cầu chỉnh sửa của thầy (cùng nhánh `b/giao-dien-dashboard`, PR #5):
