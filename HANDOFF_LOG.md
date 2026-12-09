@@ -2,6 +2,13 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-10 · Claude B — Bước 9: nhập lịch Google (Gmail) + xuất lịch .ics
+- `0014_calendar_export.sql` (+ kiểm thử PGlite): link xuất lịch riêng của mỗi GV (token), `calendar_export_items` trả buổi dạy / hạn nộp / việc bộ môn / họp bộ môn, không có dữ liệu sinh viên. File chạy một lần: `supabase/nang-cap/2026-12-10-xuat-lich.sql`.
+- Route `/api/calendar/export/<token>.ics` (không khoá bí mật). `/cai-dat`: tab Outlook / Google (Gmail) để nhập lịch, mục "Xuất lịch sang app khác" (Google Calendar, iPhone/Mac, Outlook công việc / cá nhân, tạo link mới, tắt).
+- Playwright (iPhone): link Google "nhúng" bị chặn kèm hướng dẫn; tạo link xuất → tải được 16 sự kiện, giờ UTC đúng; tạo link mới → link cũ rỗng; token sai → 404.
+
+Tiếp theo: thầy gửi CTĐT + mã môn → làm chọn CTĐT / môn tự điền thông tin.
+
 ## 2026-12-10 · Claude B — Giao diện điện thoại
 Thầy thấy Thời khoá biểu trên iPhone chưa tối ưu. Đã sửa (không đổi database):
 - Thanh điều hướng dưới đáy màn hình trên điện thoại (Lớp học · Lịch dạy · Bộ môn · Quản trị, có chữ); máy tính giữ thanh trên. Floating Dock nhích lên trên thanh này.

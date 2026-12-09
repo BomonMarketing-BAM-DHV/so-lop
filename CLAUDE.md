@@ -96,6 +96,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
   - `dept_sync_term_tasks(term)` sinh `dept_tasks` (cột mới `term_id`/`milestone_id`/`offering_id`/`section_id`, khoá sau khi tạo) giao đúng người; chạy lại không trùng, giữ việc đã tick, lớp đổi GV thì đổi người phụ trách việc chưa xong.
   - Sau này: CTĐT → bảng môn theo **mã môn**, nối vào `dept_offerings.course_code`.
 - `0013`: **File trên Cloudflare R2** (§2b): `r2_check(action, key, size)` kiểm quyền ghi / đọc / xoá theo đúng luật Storage cũ, kèm đuôi file + dung lượng; `dept_documents.storage` (`supabase` | `r2`); bài nộp ghi `"store":"r2"` trong từng phần tử `submissions.files`.
+- `0014`: **Xuất lịch .ics sang app khác** (Google Calendar, Lịch iPhone/Mac, Outlook): `calendar_exports` (1 token 64 ký tự / GV, chỉ chủ thấy), `calendar_export_enable()` (tạo / tạo lại → link cũ hết hiệu lực), `calendar_export_disable()`, `calendar_export_items(token)` (gọi được không cần đăng nhập; buổi dạy, hạn nộp bài, hạn việc bộ môn mình phụ trách, lịch họp bộ môn, −60 → +240 ngày; không có tên / MSSV sinh viên; GV bị khoá → rỗng). Route `GET /api/calendar/export/<token>.ics` (`web/lib/ics-export.ts`, giờ UTC, nhắc trước 30 phút / 1 ngày). Nhập lịch Google (Gmail) dùng chung `calendar_feeds` với Outlook: "Địa chỉ bí mật ở định dạng iCal".
 
 ## 5. Ràng buộc bắt buộc
 
@@ -155,6 +156,10 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 **Bước 7 — Học kỳ & phân công giảng dạy** ✅ chờ thầy duyệt (09/12/2026, `0012_dept_terms.sql`): tab "Học kỳ & phân công" ở `/bo-mon`: phân công (theo môn / theo giảng viên), đầu việc học kỳ, nút "Chia việc theo phân công", bảng tiến độ đầu việc × môn / lớp có tick hoàn thành. Bộ môn hiện có: Bộ môn Marketing (Khoa Quản trị kinh doanh - Marketing), 4 giảng viên. Vai trò `head` hiển thị là "Quản lý bộ môn (trưởng / phó)".
 
 **Bước 8 — Lưu file trên Cloudflare R2** ✅ chờ thầy duyệt (09/12/2026, `0013_r2_files.sql`): bài nộp và tài liệu bộ môn tải thẳng lên R2 bằng link ký sẵn, xem / tải bằng link 1 giờ; có % tiến trình; chưa cấu hình thì vẫn dùng Supabase Storage. Cần thầy tạo bucket + khoá R2 và nhập 4 biến trên Vercel (§2b).
+
+**Bước 9 — Lịch Google + xuất lịch** ✅ chờ thầy duyệt (10/12/2026, `0014_calendar_export.sql`): `/cai-dat` có 2 nguồn nhập lịch (Outlook / Google-Gmail, kèm hướng dẫn từng bước) và mục "Xuất lịch sang app khác" (link .ics riêng + nút mở thẳng Google Calendar, Lịch iPhone/Mac, Outlook).
+
+**Tiếp theo (chờ thầy gửi file):** Chương trình đào tạo (CTĐT) + mã môn → bảng CTĐT / môn theo mã; khi tạo lớp hoặc thêm môn vào học kỳ bộ môn: chọn CTĐT → chọn môn → tự điền mã, tên, tín chỉ…
 
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
