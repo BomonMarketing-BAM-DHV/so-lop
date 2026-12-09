@@ -28,6 +28,7 @@ export function AdminPanel() {
   const { session } = useAuth();
   const [list, setList] = useState<Lecturer[] | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [deptMb, setDeptMb] = useState(0);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -42,6 +43,10 @@ export function AdminPanel() {
       if (a.error || b.error) return setErr(viError(a.error ?? b.error));
       setList((a.data ?? []) as Lecturer[]);
       setInvites((b.data ?? []) as Invite[]);
+    });
+    // Kho tài liệu bộ môn (0010); chưa chạy nâng cấp thì bỏ qua
+    sb().rpc("admin_department_storage").then(({ data }) => {
+      if (alive && data) setDeptMb((data as { storage_mb: number | string }[]).reduce((s, x) => s + Number(x.storage_mb || 0), 0));
     });
     return () => {
       alive = false;
@@ -67,7 +72,8 @@ export function AdminPanel() {
   }
 
   if (!list) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
-  const totalMb = list.reduce((s, x) => s + Number(x.storage_mb || 0), 0);
+  const submissionsMb = list.reduce((s, x) => s + Number(x.storage_mb || 0), 0);
+  const totalMb = submissionsMb + deptMb;
   const pct = Math.min(100, (totalMb / STORAGE_LIMIT_MB) * 100);
   const tone = pct >= 85 ? "rose" : pct >= 60 ? "amber" : "emerald";
   const appUrl = typeof window !== "undefined" ? window.location.origin : "";
@@ -115,7 +121,7 @@ export function AdminPanel() {
         </Card>
 
         <Card className="space-y-3 p-4">
-          <h2 className="flex items-center gap-2 font-semibold"><HardDrive size={18} className="text-cyan-300" aria-hidden /> Dung lượng file bài nộp</h2>
+          <h2 className="flex items-center gap-2 font-semibold"><HardDrive size={18} className="text-cyan-300" aria-hidden /> Dung lượng lưu trữ</h2>
           <div className="flex items-baseline gap-2 tabular-nums">
             <span className="text-2xl font-semibold">{totalMb.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB</span>
             <span className="text-sm text-slate-400">/ {STORAGE_LIMIT_MB.toLocaleString("vi-VN")} MB (gói miễn phí)</span>
@@ -126,6 +132,9 @@ export function AdminPanel() {
               style={{ width: `${Math.max(pct, 0.5)}%` }}
             />
           </div>
+          <p className="text-xs text-slate-400 tabular-nums">
+            Bài nộp sinh viên {submissionsMb.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB · Kho tài liệu bộ môn {deptMb.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB
+          </p>
           <p className="text-xs text-slate-400">
             {pct >= 85
               ? "Sắp đầy. Nên xoá bớt file học kỳ cũ hoặc nâng lên gói Pro (25 USD/tháng, 100 GB)."

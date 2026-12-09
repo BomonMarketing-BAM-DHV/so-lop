@@ -2,6 +2,17 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-09 · Claude B — Bước 5: Không gian Bộ môn (công việc, lịch làm việc, kho tài liệu)
+Đã xong:
+- `0010_department.sql` (+ kiểm thử PGlite, đã chạy thử trên Supabase local): bộ môn + thành viên, danh mục công việc màu, công việc (người phụ trách, hạn chót ngày giờ, checklist, trao đổi, đính kèm), lịch làm việc, kho tài liệu (bucket `department`). Chỉ thành viên bộ môn đọc/ghi; GV ngoài bộ môn và sinh viên không thấy gì (có kiểm thử). File chạy một lần cho Supabase thật: `supabase/nang-cap/2026-12-09-bo-mon.sql`.
+- Trang `/bo-mon` (5 tab). Hạn công việc mình phụ trách hiện trên `/lich` và khung "Hạn chót sắp tới" ở Dashboard. Trang Quản trị cộng dung lượng kho tài liệu bộ môn.
+- Thử bằng Playwright (3 giảng viên, máy tính + iPhone): tạo bộ môn, thêm thành viên, giao việc, kéo thả, danh sách, danh mục, đính kèm link, lịch họp / sự kiện cả ngày, tải file, giảng viên ngoài bộ môn bị chặn.
+
+Cần A:
+- Không cần nhập dữ liệu bộ môn; thầy tự tạo trên app. Bảng mới không chứa dữ liệu sinh viên.
+
+Đang chờ thầy: Bước 6 (Outlook, Web Push, Zalo), xem CLAUDE.md §9.4–9.7.
+
 ## 2026-12-08 (khuya, cuối) · Claude B — Bước 4: điểm danh + QR, bài tập/form, đơn từ, xác nhận điểm, cài đặt lớp, Cổng sinh viên
 Đã xong:
 - `0008_student_portal.sql`: `link_my_student`, `my_classes`, `my_group_members`, `confirm_my_grades` (+ kiểm thử PGlite). File chạy một lần cho Supabase thật: `supabase/nang-cap/2026-12-08-buoc-4.sql`.

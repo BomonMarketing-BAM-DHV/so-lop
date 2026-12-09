@@ -1,10 +1,10 @@
 "use client";
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarClock, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, ListTodo, MapPin } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { fetchAgenda, vnTime, type AgendaItem } from "@/lib/agenda";
+import { fetchAgendaAll, vnTime, type AgendaItem } from "@/lib/agenda";
 import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
@@ -74,6 +74,30 @@ function DeadlineChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   );
 }
 
+function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
+  const done = it.status === "done";
+  return (
+    <Link
+      href="/bo-mon"
+      title={`Hạn công việc bộ môn: ${it.title} · ${vnTime(it.due_at)} · ${it.department}`}
+      className={cx("block rounded-lg border border-fuchsia-300/30 bg-fuchsia-400/[0.08] px-2 py-1 text-xs hover:bg-fuchsia-400/[0.16]", done && "opacity-60")}
+    >
+      <div className="flex items-center gap-1 text-fuchsia-100">
+        <ListTodo size={11} aria-hidden />
+        <span className={cx("truncate font-medium", done && "line-through")}>Việc: {it.title}</span>
+      </div>
+      {!compact && <div className="text-slate-300 tabular-nums">{vnTime(it.due_at)} · {it.department}{done ? " · Hoàn thành" : ""}</div>}
+    </Link>
+  );
+}
+
+function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
+  if (it.kind === "session") return <SessionChip it={it} compact={compact} />;
+  if (it.kind === "task") return <TaskChip it={it} compact={compact} />;
+  return <DeadlineChip it={it} compact={compact} />;
+}
+const chipKey = (it: AgendaItem) => (it.kind === "session" ? `s${it.class_id}${it.session_no}` : `${it.kind[0]}${it.assignment_id}`);
+
 export function TeachingCalendar({ initialView = "week" }: { initialView?: View }) {
   const today = todayVN();
   const [view, setView] = useState<View>(initialView);
@@ -85,7 +109,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
 
   useEffect(() => {
     let alive = true;
-    fetchAgenda(from, to).then(
+    fetchAgendaAll(from, to).then(
       (items) => alive && setData({ key, items }),
       (e) => alive && setErr(viError(e)),
     );
@@ -178,13 +202,9 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
                       {isToday && <span className="sr-only">(hôm nay)</span>}
                     </div>
                     <div className="space-y-1">
-                      {(view === "month" ? items.slice(0, 3) : items).map((it) =>
-                        it.kind === "session" ? (
-                          <SessionChip key={`s${it.class_id}${it.session_no}`} it={it} compact={view === "month"} />
-                        ) : (
-                          <DeadlineChip key={`d${it.assignment_id}`} it={it} compact={view === "month"} />
-                        ),
-                      )}
+                      {(view === "month" ? items.slice(0, 3) : items).map((it) => (
+                        <AgendaChip key={chipKey(it)} it={it} compact={view === "month"} />
+                      ))}
                       {view === "month" && items.length > 3 && (
                         <button className="text-xs text-cyan-300 hover:underline" onClick={() => { setAnchor(d); setView("week"); }}>
                           +{items.length - 3} mục khác
@@ -196,7 +216,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
               })}
             </div>
             {!loading && byDay.size === 0 && (
-              <p className="p-4 text-center text-sm text-slate-400">Không có buổi dạy hay hạn chót nào trong {view === "week" ? "tuần" : "tháng"} này.</p>
+              <p className="p-4 text-center text-sm text-slate-400">Không có buổi dạy, hạn chót hay công việc nào trong {view === "week" ? "tuần" : "tháng"} này.</p>
             )}
           </Card>
         </motion.div>
@@ -204,6 +224,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
       <div className="flex flex-wrap gap-2 text-xs">
         <HoloBadge tone="cyan">Buổi dạy</HoloBadge>
         <HoloBadge tone="amber">Hạn chót bài tập</HoloBadge>
+        <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-400/10 px-2 py-0.5 text-xs font-medium text-fuchsia-200 ring-1 ring-inset ring-fuchsia-300/30">Hạn công việc bộ môn</span>
       </div>
     </div>
   );
@@ -216,7 +237,7 @@ export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const [err, setErr] = useState("");
   useEffect(() => {
     let alive = true;
-    fetchAgenda(today, addDays(today, 13)).then(
+    fetchAgendaAll(today, addDays(today, 13)).then(
       (x) => alive && setItems(x),
       (e) => alive && setErr(viError(e)),
     );
@@ -226,7 +247,7 @@ export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   }, [today, refreshKey]);
   const week = addDays(today, 6);
   const sessions = items?.filter((x) => x.kind === "session" && x.at_date <= week) ?? [];
-  const deadlines = items?.filter((x) => x.kind === "deadline") ?? [];
+  const deadlines = items?.filter((x) => x.kind === "deadline" || (x.kind === "task" && x.status !== "done")) ?? [];
   const label = (iso: string) => (iso === today ? "Hôm nay" : iso === addDays(today, 1) ? "Ngày mai" : `${DOW[(new Date(iso + "T00:00:00Z").getUTCDay() + 6) % 7]} ${dm(iso)}`);
 
   return (
@@ -253,9 +274,9 @@ export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
         {items && deadlines.length === 0 && <p className="text-sm text-slate-400">Chưa có hạn chót nào trong 2 tuần tới.</p>}
         <ul className="space-y-1.5">
           {deadlines.map((it) => (
-            <li key={it.assignment_id} className="flex items-start gap-2 text-sm">
+            <li key={chipKey(it)} className="flex items-start gap-2 text-sm">
               <span className="w-20 shrink-0 text-xs text-slate-400 tabular-nums">{label(it.at_date)}</span>
-              <div className="min-w-0 flex-1"><DeadlineChip it={it} /></div>
+              <div className="min-w-0 flex-1"><AgendaChip it={it} /></div>
             </li>
           ))}
         </ul>

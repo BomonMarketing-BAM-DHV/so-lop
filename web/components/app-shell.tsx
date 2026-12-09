@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, LayoutGrid, LogOut, ShieldCheck, Sparkles } from "lucide-react";
+import { Building2, CalendarDays, LayoutGrid, LogOut, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
@@ -12,6 +12,7 @@ import { Button, Card, cx, Spinner } from "./ui";
 const NAV = [
   { href: "/", label: "Lớp học", icon: LayoutGrid },
   { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
+  { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
 ];
 
 /** Khung trang giảng viên: kiểm tra đăng nhập + vai trò, thanh tiêu đề kính. */
