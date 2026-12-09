@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-10 · Claude B — Giao diện điện thoại
+Thầy thấy Thời khoá biểu trên iPhone chưa tối ưu. Đã sửa (không đổi database):
+- Thanh điều hướng dưới đáy màn hình trên điện thoại (Lớp học · Lịch dạy · Bộ môn · Quản trị, có chữ); máy tính giữ thanh trên. Floating Dock nhích lên trên thanh này.
+- `/lich` trên điện thoại: thanh công cụ gọn (tiêu đề + Tuần/Tháng cùng hàng), tuần = mỗi ngày một dòng (ngày trống gọn), tháng = lịch tháng thu nhỏ có chấm màu, bấm ngày xem chi tiết. Thẻ buổi dạy ghi "Buổi n" + tên môn.
+- Bỏ vòng sáng nhấp nháy quanh chuông thông báo.
+
 ## 2026-12-09 (khuya, cuối) · Claude B — Bước 8: lưu file trên Cloudflare R2
 Thầy yêu cầu tách phần lưu file (bài nộp, tài liệu bộ môn) sang Cloudflare R2 để không đầy 1 GB của Supabase, tải thẳng bằng presigned URL.
 Đã xong:

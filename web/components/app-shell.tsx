@@ -62,11 +62,13 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
               <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white shadow-glow-cyan">
                 <Sparkles size={16} />
               </span>
-              <span className="hidden sm:inline">{APP_NAME}</span>
+              <span>{APP_NAME}</span>
             </Link>
-            <Suspense fallback={<NavLinks nav={nav} path={null} />}>
-              <ActiveNav nav={nav} />
-            </Suspense>
+            <div className="hidden md:block">
+              <Suspense fallback={<NavLinks nav={nav} path={null} />}>
+                <ActiveNav nav={nav} />
+              </Suspense>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden text-sm text-slate-300 lg:inline">{isAdmin ? TEACHER_DISPLAY : profile.full_name}</span>
@@ -81,7 +83,11 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-[1400px] px-4 py-5">{children}</div>
+      <div className="mx-auto max-w-[1400px] px-4 pt-5 pb-24 md:pb-5">{children}</div>
+      {/* Điện thoại: thanh điều hướng dưới đáy, có chữ (dễ bấm bằng ngón cái) */}
+      <Suspense fallback={<BottomNav nav={nav} path={null} />}>
+        <ActiveBottomNav nav={nav} />
+      </Suspense>
     </div>
   );
 }
@@ -92,11 +98,42 @@ function ActiveNav({ nav }: { nav: NavItem[] }) {
   return <NavLinks nav={nav} path={usePathname()} />;
 }
 
+function ActiveBottomNav({ nav }: { nav: NavItem[] }) {
+  return <BottomNav nav={nav} path={usePathname()} />;
+}
+
+const isActive = (href: string, path: string | null) => path != null && (href === "/" ? path === "/" || path.startsWith("/lop") : path.startsWith(href));
+
+function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
+  return (
+    <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0B0F29]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+      <div className="mx-auto flex max-w-lg">
+        {nav.map(({ href, label, icon: Icon }) => {
+          const active = isActive(href, path);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={cx("flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium", active ? "text-violet-100" : "text-slate-400 active:text-white")}
+            >
+              <span className={cx("grid h-7 w-12 place-items-center rounded-full transition-colors", active && "bg-violet-500/30 ring-1 ring-inset ring-violet-300/30")}>
+                <Icon size={18} aria-hidden />
+              </span>
+              {label === "Thời khoá biểu" ? "Lịch dạy" : label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 function NavLinks({ nav, path }: { nav: NavItem[]; path: string | null }) {
   return (
     <nav className="flex items-center gap-1">
       {nav.map(({ href, label, icon: Icon }) => {
-        const active = path != null && (href === "/" ? path === "/" || path.startsWith("/lop") : path.startsWith(href));
+        const active = isActive(href, path);
         return (
           <Link
             key={href}
@@ -108,8 +145,7 @@ function NavLinks({ nav, path }: { nav: NavItem[]; path: string | null }) {
             )}
           >
             <Icon size={16} aria-hidden />
-            <span className="hidden sm:inline">{label}</span>
-            <span className="sr-only sm:hidden">{label}</span>
+            <span>{label}</span>
           </Link>
         );
       })}

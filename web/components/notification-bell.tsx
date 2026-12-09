@@ -101,10 +101,9 @@ export function NotificationBell() {
         data-testid="bell"
         className={cx(
           "relative grid h-9 w-9 place-items-center rounded-xl transition-colors",
-          n ? "bg-cyan-400/10 text-cyan-100 shadow-glow-cyan ring-1 ring-inset ring-cyan-300/40" : "text-slate-300 hover:bg-white/[0.07] hover:text-white",
+          n ? "text-cyan-100 hover:bg-white/[0.07]" : "text-slate-300 hover:bg-white/[0.07] hover:text-white",
         )}
       >
-        {n > 0 && <span className="absolute inset-0 rounded-xl ring-2 ring-cyan-300/40 motion-safe:animate-ping" aria-hidden />}
         <Bell size={17} aria-hidden />
         {n > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[1.15rem] rounded-full bg-rose-500 px-1 text-center text-[10px] leading-[1.15rem] font-bold text-white tabular-nums shadow-[0_0_10px_rgba(244,63,94,0.7)]">
