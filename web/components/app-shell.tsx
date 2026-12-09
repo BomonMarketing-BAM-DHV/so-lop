@@ -71,6 +71,8 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {/* Tên của chính người đang đăng nhập (họ tên lúc đăng ký), không ghi học hàm */}
+            {profile.full_name && <span className="hidden max-w-56 truncate text-sm text-slate-300 lg:inline">{profile.full_name}</span>}
             <NotificationBell />
             <Link href="/cai-dat" aria-label="Cài đặt cá nhân" title="Cài đặt cá nhân" className="grid h-9 w-9 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.07] hover:text-white">
               <Settings size={17} aria-hidden />

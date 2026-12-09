@@ -1,7 +1,7 @@
 "use client";
-// Cài đặt cá nhân: kết nối lịch Outlook (.ics), bật thông báo trên trình duyệt, ghi chú Zalo.
+// Cài đặt cá nhân: tên hiển thị, kết nối lịch Outlook (.ics), bật thông báo trên trình duyệt, ghi chú Zalo.
 import { publicOrigin } from "@/lib/brand";
-import { Bell, BellOff, CalendarRange, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { Bell, BellOff, CalendarRange, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CAT_COLORS, type CatColor } from "@/lib/dept";
 import { FeedError, normalizeFeedUrl } from "@/lib/feed-url";
@@ -12,12 +12,14 @@ import { fetchFeeds, syncFeed, type CalendarFeed } from "@/lib/outlook";
 import { subscribeLinks } from "@/lib/ics-export";
 import { vnDateTime } from "@/lib/datetime";
 import { sb, viError } from "@/lib/supabase/client";
+import { useAuth } from "./auth";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Spinner, cx } from "./ui";
 
 export function PersonalSettings() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <h1 className="text-xl font-semibold">Cài đặt cá nhân</h1>
+      <NameSection />
       <OutlookSection />
       <ExportSection />
       <NotifySection />
@@ -29,6 +31,41 @@ export function PersonalSettings() {
         </p>
       </Card>
     </div>
+  );
+}
+
+// Tên hiển thị của chính mình (góc trên, danh sách thành viên bộ môn, phiếu điểm)
+function NameSection() {
+  const { profile, refreshProfile } = useAuth();
+  const [name, setName] = useState(profile?.full_name ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!profile || !name.trim()) return setErr("Nhập họ tên.");
+    setBusy(true);
+    setErr("");
+    const { error } = await sb().from("profiles").update({ full_name: name.trim().replace(/\s+/g, " ") }).eq("id", profile.id);
+    setBusy(false);
+    if (error) return setErr(viError(error));
+    await refreshProfile();
+    setInfo("Đã lưu tên hiển thị.");
+  }
+  return (
+    <Card dense className="space-y-3 p-5">
+      <h2 className="flex items-center gap-2 font-semibold"><UserRound size={18} className="text-cyan-300" aria-hidden /> Tên hiển thị</h2>
+      <form onSubmit={save} className="flex flex-wrap items-end gap-2">
+        <div className="min-w-60 flex-1">
+          <Field label="Họ tên" hint="Hiện ở góc trên màn hình, danh sách thành viên bộ môn và phiếu điểm Excel. Mỗi người chỉ sửa được tên của mình.">
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="VD: Trần Xuân Hoàng Hải" />
+          </Field>
+        </div>
+        <Button type="submit" disabled={busy || name.trim() === (profile?.full_name ?? "")}>{busy ? "Đang lưu…" : "Lưu"}</Button>
+      </form>
+      <ErrorText>{err}</ErrorText>
+      <Notice>{info}</Notice>
+    </Card>
   );
 }
 
