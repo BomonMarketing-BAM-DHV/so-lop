@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-09 (khuya, cuối) · Claude B — Bước 8: lưu file trên Cloudflare R2
+Thầy yêu cầu tách phần lưu file (bài nộp, tài liệu bộ môn) sang Cloudflare R2 để không đầy 1 GB của Supabase, tải thẳng bằng presigned URL.
+Đã xong:
+- `0013_r2_files.sql` (+ kiểm thử PGlite): `r2_check(action, key, size)` (quyền như Storage cũ + đuôi file + dung lượng), `dept_documents.storage`. File chạy một lần: `supabase/nang-cap/2026-12-09-luu-file-r2.sql`.
+- API `/api/files/{config,upload,download,delete}` (`@aws-sdk/client-s3` + presigner; khoá R2 chỉ ở biến môi trường Vercel), `web/lib/files.ts` cho trình duyệt; chưa cấu hình R2 thì tự dùng Supabase Storage. Mẫu biến: `web/.env.example`. Hướng dẫn: CLAUDE.md §2b.
+- Playwright trên Supabase local (dùng S3 của Supabase local thay R2): SV iPhone nộp file 6 MB + docx, GV mở bằng link 1 giờ, tài liệu bộ môn tải lên / mở / xoá; chặn file mang MSSV khác, quá dung lượng, gửi file khác dung lượng đã ký, SV xoá file.
+
+Cần A: khi nhập bài nộp cũ, `submissions.files` không có `store` → vẫn mở qua Supabase Storage như trước.
+
 ## 2026-12-09 (khuya) · Claude B — Bước 7: Học kỳ & phân công giảng dạy của bộ môn
 Thầy cho biết: chỉ có 1 bộ môn Marketing (Khoa Quản trị kinh doanh - Marketing), 4 giảng viên (thầy + phó trưởng bộ môn + 2 GV). Mỗi học kỳ: môn – GV phụ trách (nhiều lớp / nhiều GV), các đầu việc phân lớp, phân GV, nộp điểm giữa kỳ, nộp đề thi (đề, đáp án, biên bản, phiếu thẩm định), chấm bài… cần chia việc và tick hoàn thành. Sau này đưa CTĐT lên để quản lý theo mã môn.
 Đã xong:

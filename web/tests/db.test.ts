@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -710,5 +710,63 @@ describe("0012: phân công giảng dạy + tiến độ học kỳ", () => {
     expect(await as(L, `select count(*)::int n from dept_milestones where term_id = $1`, [t2])).toEqual([{ n: 6 }]);
     expect(await as(L, `select count(*)::int n from dept_sections s join dept_offerings o on o.id = s.offering_id where o.term_id = $1`, [t2])).toEqual([{ n: 4 }]);
     expect(await as(L, `select count(*)::int n from dept_tasks where term_id = $1`, [t2])).toEqual([{ n: 0 }]);
+  });
+});
+
+describe("0013: kiểm quyền file trên Cloudflare R2 (r2_check)", () => {
+  const T6 = "00000000-0000-0000-0000-000000000061";
+  const SV6 = "00000000-0000-0000-0000-000000000062";
+  const M6 = "00000000-0000-0000-0000-000000000063"; // thành viên bộ môn
+  let C = "";
+  let A = "";
+  let SEM = "";
+  let D = "";
+  beforeAll(async () => {
+    await as(T1, `select admin_invite_lecturer('gv6@example.com')`);
+    await signUp(T6, "gv6@example.com");
+    await as(T1, `select admin_invite_lecturer('gv6m@example.com')`);
+    await signUp(M6, "gv6m@example.com");
+    C = (await as<{ id: string }>(T6, `select create_demo_class() id`))[0].id;
+    SEM = (await as<{ s: string }>(T6, `select semester_id s from classes where id = $1`, [C]))[0].s;
+    await as(T6, `update students set school_email = 'r2sv@st.example.com' where student_code = 'DEMO0003'`);
+    await signUp(SV6, "r2sv@st.example.com");
+    A = (await as<{ id: string }>(T6, `insert into assignments (class_id, no, title, mode, accept, max_file_mb, published) values ($1, 20, 'Tiểu luận', 'file', '{pdf,docx,zip}', 20, true) returning id`, [C]))[0].id;
+    D = (await as<{ id: string }>(T1, `select create_department('BM R2') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2)`, [D, M6]);
+  });
+
+  it("bài nộp: SV chỉ ghi file mang MSSV của mình, đúng đuôi, không vượt dung lượng; GV lớp đọc / xoá", async () => {
+    const key = `${SEM}/${C}/${A}/DEMO0003_Tieu_luan.pdf`;
+    expect(await as(SV6, `select r2_check('write', $1, 5000000) n`, [key])).toEqual([{ n: 20971520 }]);
+    await expect(as(SV6, `select r2_check('write', $1, 30000000)`, [key])).rejects.toThrow(/20 MB/);
+    await expect(as(SV6, `select r2_check('write', $1, 100)`, [`${SEM}/${C}/${A}/DEMO0003_virus.exe`])).rejects.toThrow(/chỉ nhận/);
+    await expect(as(SV6, `select r2_check('write', $1, 100)`, [`${SEM}/${C}/${A}/DEMO0004_bai.pdf`])).rejects.toThrow(/Không có quyền/);
+    await expect(as(SV6, `select r2_check('write', $1, 100)`, [`${SEM}/${C}/${A}/../DEMO0003_x.pdf`])).rejects.toThrow(/không hợp lệ/);
+    await expect(as(SV6, `select r2_check('delete', $1)`, [key])).rejects.toThrow(/Không có quyền/);
+    expect(await as(SV6, `select r2_check('read', $1) n`, [key])).toEqual([{ n: 0 }]);
+    expect(await as(T6, `select r2_check('read', $1) n`, [key])).toEqual([{ n: 0 }]);
+    expect(await as(T6, `select r2_check('delete', $1) n`, [key])).toEqual([{ n: 0 }]);
+    await expect(as(T2, `select r2_check('read', $1)`, [key])).rejects.toThrow(/Không có quyền/); // GV khác
+    await expect(as(null, `select r2_check('read', $1)`, [key])).rejects.toThrow(/permission denied/);
+    // nộp xong (ghi "store":"r2") vẫn đọc được qua storage_student_can_read
+    const r = await as<{ timeliness: string }>(SV6, `select * from submit_assignment($1, $2::jsonb, null)`, [A, JSON.stringify([{ path: key, name: "Tiểu luận.pdf", size: 5000000, store: "r2" }])]);
+    expect(r[0].timeliness).toBe("Đúng hạn");
+    // hết hạn và không cho nộp trễ → khoá ghi
+    await as(T6, `update assignments set due_at = now() - interval '1 hour', allow_late = false where id = $1`, [A]);
+    await expect(as(SV6, `select r2_check('write', $1, 100)`, [key])).rejects.toThrow(/Không có quyền/);
+    expect(await as(SV6, `select r2_check('read', $1) n`, [key])).toEqual([{ n: 0 }]);
+  });
+
+  it("tài liệu bộ môn: chỉ thành viên ghi / đọc, tối đa 50 MB; xoá theo người tải lên / trưởng bộ môn", async () => {
+    const key = `${D}/abc123_bien_ban.pdf`;
+    expect(await as(M6, `select r2_check('write', $1, 1000) n`, [key])).toEqual([{ n: 52428800 }]);
+    await expect(as(M6, `select r2_check('write', $1, 60000000)`, [key])).rejects.toThrow(/50 MB/);
+    await expect(as(T6, `select r2_check('write', $1, 1000)`, [key])).rejects.toThrow(/Không có quyền/);
+    await expect(as(SV6, `select r2_check('read', $1)`, [key])).rejects.toThrow(/Không có quyền/);
+    await as(T1, `insert into dept_documents (department_id, kind, title, storage_path, storage, size_bytes) values ($1, 'file', 'Biên bản', $2, 'r2', 1000)`, [D, key]);
+    await expect(as(M6, `select r2_check('delete', $1)`, [key])).rejects.toThrow(/Không có quyền/); // file của trưởng BM
+    expect(await as(T1, `select r2_check('delete', $1) n`, [key])).toEqual([{ n: 0 }]);
+    expect(await as(M6, `select r2_check('read', $1) n`, [key])).toEqual([{ n: 0 }]);
+    await expect(as(M6, `select r2_check('rename', $1)`, [key])).rejects.toThrow(/không hợp lệ/);
   });
 });

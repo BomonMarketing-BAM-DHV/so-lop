@@ -35,3 +35,10 @@ export function checkFile(f: { name: string; size: number }, accept: string[] | 
   if (f.size === 0) return `“${f.name}” rỗng.`;
   return "";
 }
+
+/** Header Content-Disposition cho link tải file R2: giữ tên tiếng Việt (RFC 5987) + tên ASCII dự phòng. */
+export function contentDisposition(name: string, download: boolean) {
+  const ascii = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").replace(/[^\x20-\x7e]|["\\]/g, "_");
+  const star = encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  return `${download ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${star}`;
+}

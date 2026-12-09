@@ -4,6 +4,7 @@
 import { HardDrive, Lock, MailPlus, Unlock, UserX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
+import { r2Enabled } from "@/lib/files";
 import { useAuth } from "./auth";
 import { Badge, Button, Card, cx, ErrorText, Field, Input, Notice, Spinner } from "./ui";
 
@@ -21,7 +22,8 @@ type Lecturer = {
 };
 type Invite = { email: string; invited_at: string };
 
-const STORAGE_LIMIT_MB = 1024; // gói Free: 1 GB
+const STORAGE_LIMIT_MB = 1024; // Supabase gói Free: 1 GB
+const R2_LIMIT_MB = 10240; // Cloudflare R2 miễn phí: 10 GB
 const dateVN = (ts: string) => new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short" }).format(new Date(ts));
 
 export function AdminPanel() {
@@ -29,6 +31,7 @@ export function AdminPanel() {
   const [list, setList] = useState<Lecturer[] | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [deptMb, setDeptMb] = useState(0);
+  const [r2, setR2] = useState(false);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -44,6 +47,7 @@ export function AdminPanel() {
       setList((a.data ?? []) as Lecturer[]);
       setInvites((b.data ?? []) as Invite[]);
     });
+    r2Enabled().then((v) => alive && setR2(v));
     // Kho tài liệu bộ môn (0010); chưa chạy nâng cấp thì bỏ qua
     sb().rpc("admin_department_storage").then(({ data }) => {
       if (alive && data) setDeptMb((data as { storage_mb: number | string }[]).reduce((s, x) => s + Number(x.storage_mb || 0), 0));
@@ -74,7 +78,8 @@ export function AdminPanel() {
   if (!list) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
   const submissionsMb = list.reduce((s, x) => s + Number(x.storage_mb || 0), 0);
   const totalMb = submissionsMb + deptMb;
-  const pct = Math.min(100, (totalMb / STORAGE_LIMIT_MB) * 100);
+  const limitMb = r2 ? R2_LIMIT_MB : STORAGE_LIMIT_MB;
+  const pct = Math.min(100, (totalMb / limitMb) * 100);
   const tone = pct >= 85 ? "rose" : pct >= 60 ? "amber" : "emerald";
   const appUrl = typeof window !== "undefined" ? window.location.origin : "";
 
@@ -124,7 +129,7 @@ export function AdminPanel() {
           <h2 className="flex items-center gap-2 font-semibold"><HardDrive size={18} className="text-cyan-300" aria-hidden /> Dung lượng lưu trữ</h2>
           <div className="flex items-baseline gap-2 tabular-nums">
             <span className="text-2xl font-semibold">{totalMb.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB</span>
-            <span className="text-sm text-slate-400">/ {STORAGE_LIMIT_MB.toLocaleString("vi-VN")} MB (gói miễn phí)</span>
+            <span className="text-sm text-slate-400">/ {limitMb.toLocaleString("vi-VN")} MB ({r2 ? "Cloudflare R2, miễn phí" : "Supabase, gói miễn phí"})</span>
           </div>
           <div className="h-2.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Dung lượng đã dùng">
             <div
@@ -137,7 +142,9 @@ export function AdminPanel() {
           </p>
           <p className="text-xs text-slate-400">
             {pct >= 85
-              ? "Sắp đầy. Nên xoá bớt file học kỳ cũ hoặc nâng lên gói Pro (25 USD/tháng, 100 GB)."
+              ? r2
+                ? "Sắp hết 10 GB miễn phí. Nên xoá bớt file học kỳ cũ; vượt mức R2 tính khoảng 0,015 USD/GB/tháng."
+                : "Sắp đầy. Nên bật Cloudflare R2 (10 GB miễn phí), xoá bớt file học kỳ cũ hoặc nâng lên gói Pro (25 USD/tháng, 100 GB)."
               : `Đã dùng ${pct.toFixed(1)}%. Mỗi file tối đa 20 MB (có thể chỉnh tới 50 MB cho từng bài).`}
           </p>
         </Card>

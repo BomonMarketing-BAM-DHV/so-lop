@@ -24,6 +24,25 @@ Người dùng:
 - **Deploy:** Vercel (Root Directory `web`). Repo GitHub `BomonMarketing-BAM-DHV/so-lop` (công khai).
 - **Không còn** Google Apps Script, Google Drive, Google Forms trong kiến trúc mới.
 - App gọi Supabase thẳng từ trình duyệt bằng khoá *publishable* (công khai, nằm trong `web/lib/supabase/public-config.ts`). Mọi quyền do **RLS** quyết định. Không có khoá secret / service_role ở bất kỳ đâu trong repo hay trên Vercel, trừ khi thầy đồng ý một tính năng thật sự cần nó.
+- **Ngoại lệ đã được thầy đồng ý (09/12/2026): khoá Cloudflare R2** để lưu file (xem §2b). Khoá chỉ nằm ở biến môi trường Vercel, không vào repo.
+
+## 2b. Lưu file trên Cloudflare R2 (09/12/2026)
+
+Bài nộp của sinh viên và tài liệu / đính kèm của bộ môn lưu trên **Cloudflare R2** (giao thức S3, 10 GB miễn phí, không tính phí tải xuống). Supabase Storage chỉ còn giữ file cũ.
+
+- **Luồng tải lên:** trình duyệt gọi `POST /api/files/upload {key, size, type}` kèm `Authorization: Bearer <phiên Supabase>`. Máy chủ gọi `r2_check('write', key, size)` **bằng phiên của người dùng** (database quyết định quyền, đuôi file, dung lượng). Sau đó máy chủ trả link PUT ký sẵn 15 phút, trong đó **content-length và content-type được ký vào link**. Trình duyệt PUT thẳng file lên R2, có % tiến trình, nên không vướng giới hạn 4,5 MB của Vercel. Cuối cùng app ghi vào database như cũ: `submit_assignment` với `files[].store = "r2"`, hoặc `dept_documents.storage = 'r2'`.
+- **Xem / tải:** `POST /api/files/download {key, name, download}` trả link GET ký sẵn **1 giờ**, có `Content-Disposition` giữ tên file tiếng Việt. Xoá file: `POST /api/files/delete {keys}`. `GET /api/files/config` trả `{r2: bool}`.
+- **Chưa cấu hình R2** (thiếu biến môi trường): app tự lưu trên Supabase Storage như trước. File cũ không có `store: "r2"` / `storage = 'r2'` vẫn mở qua Supabase.
+- **Code:** `web/lib/r2.ts` (chỉ chạy phía máy chủ, `server-only`), `web/app/api/files/*`, `web/lib/files.ts` (trình duyệt: `storeFile`, `openStored`, `removeStored`), migration `0013_r2_files.sql`.
+- **Biến môi trường** (Vercel → Settings → Environment Variables; mẫu ở `web/.env.example`): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`. Không có tiền tố `NEXT_PUBLIC_`. `R2_ENDPOINT` / `R2_REGION` chỉ dùng khi kiểm thử với kho S3 khác (vd Supabase local `http://127.0.0.1:54321/storage/v1/s3`).
+- **Cài đặt trên Cloudflare** (một lần):
+  1. dash.cloudflare.com → R2 → Create bucket, ví dụ `so-lop-files`. Để **riêng tư**, không bật Public access.
+  2. Bucket → Settings → CORS Policy, dán:
+     `[{"AllowedOrigins":["*"],"AllowedMethods":["GET","PUT"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]`
+     (Cho mọi địa chỉ cũng an toàn, vì mỗi link đều phải có chữ ký do máy chủ cấp; đồng thời bản xem trước của Vercel cũng dùng được.)
+  3. R2 → Manage R2 API Tokens → Create API token, quyền **Object Read & Write**, chỉ áp cho bucket đó. Chép Access Key ID và Secret Access Key. Account ID nằm ở trang R2.
+  4. Nhập 4 biến trên Vercel, rồi **Redeploy**.
+- Giới hạn vẫn như cũ: bài nộp theo `max_file_mb` của bài (trần 50 MB), tài liệu bộ môn 50 MB/file.
 
 ## 2a. Vị trí code trong repo (quan trọng)
 
@@ -76,6 +95,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
   - `dept_milestones` (đầu việc, phạm vi `term`/`course`/`section`, mục con, hạn). `dept_create_term` tạo sẵn 6 đầu việc (Phân lớp, Phân công giảng viên, Nộp điểm giữa kỳ, Nộp đề thi: đề/đáp án/biên bản/phiếu thẩm định, Chấm bài thi, Nộp điểm cuối kỳ) hoặc chép từ học kỳ cũ.
   - `dept_sync_term_tasks(term)` sinh `dept_tasks` (cột mới `term_id`/`milestone_id`/`offering_id`/`section_id`, khoá sau khi tạo) giao đúng người; chạy lại không trùng, giữ việc đã tick, lớp đổi GV thì đổi người phụ trách việc chưa xong.
   - Sau này: CTĐT → bảng môn theo **mã môn**, nối vào `dept_offerings.course_code`.
+- `0013`: **File trên Cloudflare R2** (§2b): `r2_check(action, key, size)` kiểm quyền ghi / đọc / xoá theo đúng luật Storage cũ, kèm đuôi file + dung lượng; `dept_documents.storage` (`supabase` | `r2`); bài nộp ghi `"store":"r2"` trong từng phần tử `submissions.files`.
 
 ## 5. Ràng buộc bắt buộc
 
@@ -86,7 +106,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
 5. Không đưa dữ liệu sinh viên thật vào repo: chỉ dữ liệu giả (`create_demo_class`). Dữ liệu thật do Claude A nhập thẳng vào Supabase.
 6. Làm từng bước. Xong mỗi bước thì dừng, tóm tắt cho thầy và chờ duyệt rồi mới làm bước sau.
 7. Việc không thể hoàn tác (xoá dữ liệu, đổi schema đã có dữ liệu thật, xoá file Storage) phải hỏi thầy trước.
-8. **Dung lượng Storage gói Free: 1 GB tổng, tối đa 50 MB/file.** Mặc định 20 MB/file, khuyến khích PDF. Theo dõi `storage_mb` ở trang Admin; gần đầy thì báo thầy (gói Pro 25 USD/tháng = 100 GB).
+8. **Dung lượng:** file mới lưu trên Cloudflare R2: 10 GB miễn phí, vượt mức khoảng 0,015 USD/GB/tháng, tải xuống không tính phí. Nếu chưa cấu hình R2 thì dùng Supabase Storage gói Free, 1 GB tổng. Tối đa 50 MB/file, mặc định 20 MB/file, khuyến khích PDF. Theo dõi ở trang Admin; gần đầy thì báo thầy.
 
 ## 6. Không làm (non-goals)
 
@@ -134,13 +154,15 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Bước 7 — Học kỳ & phân công giảng dạy** ✅ chờ thầy duyệt (09/12/2026, `0012_dept_terms.sql`): tab "Học kỳ & phân công" ở `/bo-mon`: phân công (theo môn / theo giảng viên), đầu việc học kỳ, nút "Chia việc theo phân công", bảng tiến độ đầu việc × môn / lớp có tick hoàn thành. Bộ môn hiện có: Bộ môn Marketing (Khoa Quản trị kinh doanh - Marketing), 4 giảng viên. Vai trò `head` hiển thị là "Quản lý bộ môn (trưởng / phó)".
 
+**Bước 8 — Lưu file trên Cloudflare R2** ✅ chờ thầy duyệt (09/12/2026, `0013_r2_files.sql`): bài nộp và tài liệu bộ môn tải thẳng lên R2 bằng link ký sẵn, xem / tải bằng link 1 giờ; có % tiến trình; chưa cấu hình thì vẫn dùng Supabase Storage. Cần thầy tạo bucket + khoá R2 và nhập 4 biến trên Vercel (§2b).
+
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
 ## 9. Câu hỏi chờ thầy chốt
 
 1. ~~Email thông báo điểm~~ — đã chốt: không dùng email (§5.1).
 2. ~~Sinh viên đăng nhập~~ — đã chốt: MSSV + mật khẩu, kích hoạt lần đầu bằng MSSV + họ tên (0009). Rủi ro còn lại: người biết MSSV + họ tên của bạn khác có thể kích hoạt trước; bạn thật báo GV bấm "Đặt lại".
-3. **Dung lượng:** giữ gói Free (1 GB) và giới hạn 20 MB/file, hay lên gói Pro khi cần?
+3. ~~**Dung lượng**~~: đã chốt 09/12: lưu file trên Cloudflare R2 (§2b). Còn hỏi: có muốn nâng trần 50 MB/file (R2 cho phép lớn hơn) không.
 4. **Email phiếu điểm:** yêu cầu 09/12 nói "chỉ giữ lại gửi email thủ công khi giảng viên bấm gửi phiếu điểm cho sinh viên", nhưng 08/12 thầy đã chốt không dùng / không lưu email sinh viên (§5.1) và nút đó đã bị gỡ. Giữ §5.1 cho tới khi thầy xác nhận lại.
 5. **Khoá bí mật cho nhắc việc khi đã tắt app:** hiện chuông + thông báo của trình duyệt chỉ chạy khi app đang mở. Web Push cần `VAPID_PRIVATE_KEY`; nhắc theo giờ (cron) phải đọc hạn chót của mọi giảng viên ở phía máy chủ → cần khoá `service_role` (hoặc Edge Function + pg_cron). Cả hai chỉ để ở biến môi trường Vercel/Supabase, không vào repo. Cần thầy đồng ý (§2).
 6. **Zalo OA ZNS:** thầy chưa có Zalo OA (09/12) → tạm dùng nút "Copy cho nhóm Zalo". Khi có: cần Zalo OA doanh nghiệp đã xác thực, mẫu ZNS được Zalo duyệt, tính phí theo tin, và **số điện thoại** của giảng viên.
@@ -158,5 +180,6 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 ## 11. Kiểm thử
 
 - `cd web && npm test`: vitest — công thức điểm, import Excel, database trên PGlite (RLS, vai trò, lịch, trễ hạn, form, admin).
+- R2: chạy app với `R2_ENDPOINT=http://127.0.0.1:54321/storage/v1/s3 R2_REGION=local` + khoá S3 của Supabase local (`npx supabase status`) để thử link ký sẵn mà không cần tài khoản Cloudflare.
 - `supabase/tests/storage.integration.mjs`: Storage + nộp bài + đa giảng viên trên Supabase local (`npx supabase start`, cần Docker).
 - Trước khi giao: `npm run lint`, `npx tsc --noEmit`, `npm run build`, và bấm thử luồng chính trên trình duyệt (Playwright).

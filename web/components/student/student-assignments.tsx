@@ -7,6 +7,7 @@ import { dueIn, vnDateTime } from "@/lib/datetime";
 import { fmt } from "@/lib/grading/words";
 import { sb, viError } from "@/lib/supabase/client";
 import { n } from "@/lib/types";
+import { storeFile } from "@/lib/files";
 import { checkFile, submissionPath } from "@/lib/upload";
 import { KIND_LABEL, mb, openFile, type Assignment, type FileRef } from "../assignments-tab";
 import { FormAnswers, FormFill, missingAnswers, type Answers } from "../form-fields";
@@ -94,9 +95,8 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
         for (const [i, f] of files.entries()) {
           setBusy(`Đang tải lên ${i + 1}/${files.length}: ${f.name}`);
           const path = submissionPath(cls.semester_id, cls.class_id, a.id, mssv, f.name);
-          const { error } = await sb().storage.from("submissions").upload(path, f, { upsert: true, contentType: f.type || undefined });
-          if (error) throw error;
-          refs.push({ path, name: f.name, size: f.size, type: f.type });
+          const store = await storeFile("submissions", path, f, (pct) => setBusy(`Đang tải lên ${i + 1}/${files.length}: ${f.name} · ${pct}%`));
+          refs.push({ path, name: f.name, size: f.size, type: f.type, ...(store === "r2" ? { store } : {}) });
         }
         payload = { ...payload, p_files: refs };
       } else {
@@ -168,7 +168,7 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
             {group && " · bài nhóm (một bạn nộp cho cả nhóm)"}
           </div>
           {(sub?.files ?? []).map((f) => (
-            <button key={f.path} onClick={() => openFile(f.path).catch((e) => setErr(viError(e)))} className="flex max-w-full items-center gap-1 truncate text-left text-cyan-300 hover:underline">
+            <button key={f.path} onClick={() => openFile(f).catch((e) => setErr(viError(e)))} className="flex max-w-full items-center gap-1 truncate text-left text-cyan-300 hover:underline">
               <Paperclip size={13} className="shrink-0" /> <span className="truncate">{f.name}</span> <span className="shrink-0 text-xs text-slate-400">({mb(f.size)})</span>
             </button>
           ))}
