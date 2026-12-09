@@ -12,7 +12,7 @@ Người dùng:
 - Thầy dạy đại học (ĐH Văn Hiến, ĐH Hùng Vương TP.HCM), nhiều lớp học phần mỗi học kỳ, khoảng 60–150 sinh viên/lớp. Sau này có thể mời thêm giảng viên trong khoa.
 - Thầy làm việc trên Mac và điện thoại. **Thầy không rành kỹ thuật**: việc gì thầy phải tự bấm thì hướng dẫn từng bước, kèm link thẳng tới đúng trang.
 - Giao tiếp **bằng tiếng Việt**, xưng "em", gọi "thầy". Giao diện app cũng bằng tiếng Việt.
-- App là dự án **chung của bộ môn**: không ghi tên thầy trên thanh tiêu đề hay phiếu điểm (phiếu điểm ghi tên giảng viên đang đăng nhập). Thầy là **quản trị app**; trong Bộ môn Marketing chức danh của thầy là **Giảng viên**. ThS. Trần Xuân Hoàng Hải là **Phó trưởng bộ môn** (vai trò quản lý). Bộ môn hiện chưa có trưởng bộ môn.
+- App là dự án **chung của bộ môn**: không ghi học hàm / tên cố định của thầy ở đâu cả. Góc trên và phiếu điểm ghi **họ tên của chính người đang đăng nhập** (`profiles.full_name`, tự sửa ở `/cai-dat` → Tên hiển thị). Thầy là **quản trị app**; trong Bộ môn Marketing chức danh của thầy là **Giảng viên**. ThS. Trần Xuân Hoàng Hải là **Phó trưởng bộ môn** (vai trò quản lý). Bộ môn hiện chưa có trưởng bộ môn.
 
 ## 2. Stack (đã chốt)
 

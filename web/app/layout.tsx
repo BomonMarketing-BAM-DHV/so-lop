@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Sổ lớp",
-  description: "Sổ lớp mini-LMS — Nghiên cứu sinh. Thạc sĩ. Lê Nguyễn Trung Kiên",
+  description: "Sổ lớp mini-LMS của bộ môn",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Sổ lớp", statusBarStyle: "black-translucent" },
 };
