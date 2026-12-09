@@ -1,5 +1,6 @@
 "use client";
 // Cài đặt cá nhân: kết nối lịch Outlook (.ics), bật thông báo trên trình duyệt, ghi chú Zalo.
+import { publicOrigin } from "@/lib/brand";
 import { Bell, BellOff, CalendarRange, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CAT_COLORS, type CatColor } from "@/lib/dept";
@@ -285,7 +286,7 @@ function ExportSection() {
     setBusy(false);
   }
 
-  const url = row && typeof window !== "undefined" ? `${window.location.origin}/api/calendar/export/${row.token}.ics` : "";
+  const url = row && typeof window !== "undefined" ? `${publicOrigin()}/api/calendar/export/${row.token}.ics` : "";
   const links = url ? subscribeLinks(url, "Sổ lớp") : null;
   async function copy() {
     await navigator.clipboard.writeText(url);

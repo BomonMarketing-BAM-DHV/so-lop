@@ -1,5 +1,5 @@
 "use client";
-// Trang Bộ môn: chọn bộ môn, các tab Tổng quan · Công việc · Lịch làm việc · Tài liệu · Thành viên.
+// Trang Bộ môn: chọn bộ môn, các tab Tổng quan · Công việc · Học kỳ & phân công · Chương trình đào tạo · Lịch làm việc · Tài liệu · Thành viên.
 import { AnimatePresence, motion } from "framer-motion";
 import { Building2, Pencil, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,12 +14,14 @@ import { MembersPanel } from "./members";
 import { DeptOverview, type DeptTab } from "./overview";
 import { DeptProvider, type DeptCtx } from "./shared";
 import { TasksBoard } from "./tasks";
+import { ProgramsPanel } from "./programs";
 import { TermsPanel } from "./terms";
 
 const TABS: { k: DeptTab; label: string }[] = [
   { k: "tong-quan", label: "Tổng quan" },
   { k: "cong-viec", label: "Công việc" },
   { k: "hoc-ky", label: "Học kỳ & phân công" },
+  { k: "ctdt", label: "Chương trình đào tạo" },
   { k: "lich", label: "Lịch làm việc" },
   { k: "tai-lieu", label: "Tài liệu" },
   { k: "thanh-vien", label: "Thành viên" },
@@ -98,7 +100,8 @@ export function DepartmentHub() {
   const dept = depts?.find((d) => d.id === sel);
   const ctx = useMemo<DeptCtx | null>(() => {
     if (!dept || !members || !session) return null;
-    const isHead = dept.my_role === "head";
+    // Quản trị là thành viên bộ môn (dù chỉ là "Giảng viên") vẫn có quyền như người quản lý (0015)
+    const isHead = dept.my_role === "head" || (isAdmin && dept.my_role != null);
     return {
       dept, members, byId: new Map(members.map((m) => [m.user_id, m])), meId: session.user.id,
       isHead, canManage: isHead || isAdmin, reloadMembers: () => { loadMembers(); loadDepts(dept.id); },
@@ -174,6 +177,7 @@ export function DepartmentHub() {
               {activeTab === "tong-quan" && <DeptOverview go={setTab} />}
               {activeTab === "cong-viec" && <TasksBoard focusTask={focusTask} onFocused={() => setFocusTask(null)} />}
               {activeTab === "hoc-ky" && <TermsPanel />}
+              {activeTab === "ctdt" && <ProgramsPanel />}
               {activeTab === "lich" && <DeptCalendar />}
               {activeTab === "tai-lieu" && <DocsLibrary />}
               {activeTab === "thanh-vien" && <MembersPanel onLeft={() => { setMembers(null); loadDepts(); }} />}

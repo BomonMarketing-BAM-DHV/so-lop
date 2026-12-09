@@ -10,6 +10,7 @@ import {
 } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Notice, Select, Spinner, Textarea } from "../ui";
+import { CoursePicker } from "../course-picker";
 import { Avatar, AvatarStack, useDept } from "./shared";
 import { fetchCategories, TaskDialog } from "./tasks";
 
@@ -465,6 +466,7 @@ function OfferingDialog({ termId, offering, onClose, onSaved }: { termId: string
   return (
     <Dialog open onClose={onClose} title={offering ? "Sửa môn học" : "Thêm môn học"}>
       <form onSubmit={save} className="space-y-3">
+        {!offering && <CoursePicker departmentId={dept.id} onPick={(c) => { setCode(c.course_code ?? ""); setName(c.course_name); setCredits(c.credits?.toString() ?? ""); }} />}
         <div className="grid grid-cols-[8rem_1fr] gap-3">
           <Field label="Mã môn" hint="Để trống được">
             <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="MAR421" />

@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -464,10 +464,10 @@ describe("0010: bộ môn — công việc, lịch, kho tài liệu", () => {
     await signUp(T3, "gv3@example.com");
   });
 
-  it("chỉ admin tạo bộ môn; admin là trưởng bộ môn; thêm thành viên là giảng viên", async () => {
+  it("chỉ admin tạo bộ môn; admin là thành viên (Giảng viên) nhưng vẫn quản lý; thêm thành viên là giảng viên", async () => {
     await expect(as(T2, `select create_department('BM X')`)).rejects.toThrow(/quản trị/);
     D = (await as<{ id: string }>(T1, `select create_department(' Bộ môn Marketing ', 'ĐH Văn Hiến') id`))[0].id;
-    expect(await as(T1, `select name, my_role, members from my_departments()`)).toEqual([{ name: "Bộ môn Marketing", my_role: "head", members: 1 }]);
+    expect(await as(T1, `select name, my_role, members from my_departments()`)).toEqual([{ name: "Bộ môn Marketing", my_role: "member", members: 1 }]);
     expect(await as(T1, `select count(*)::int n from task_categories where department_id = $1`, [D])).toEqual([{ n: 5 }]);
     expect(await as(T2, `select * from my_departments()`)).toHaveLength(0);
     await expect(as(T2, `select * from dept_members($1)`, [D])).rejects.toThrow(/thành viên/);
@@ -476,9 +476,8 @@ describe("0010: bộ môn — công việc, lịch, kho tài liệu", () => {
     await expect(as(T1, `select dept_set_member($1, $2)`, [D, X])).rejects.toThrow(/giảng viên/);
     await as(T1, `select dept_set_member($1, $2, 'member', 'Thư ký')`, [D, T2]);
     await expect(as(T2, `select dept_set_member($1, $2)`, [D, T3])).rejects.toThrow(/trưởng bộ môn/);
-    await expect(as(T1, `select dept_set_member($1, $2, 'member')`, [D, T1])).rejects.toThrow(/ít nhất một/);
     const m = await as<{ user_id: string; role: string; title: string }>(T2, `select user_id, role, title from dept_members($1)`, [D]);
-    expect(m).toEqual([{ user_id: T1, role: "head", title: "Trưởng bộ môn" }, { user_id: T2, role: "member", title: "Thư ký" }]);
+    expect(m).toEqual([{ user_id: T1, role: "member", title: "Giảng viên" }, { user_id: T2, role: "member", title: "Thư ký" }]);
     await expect(as(T2, `update departments set name = 'Đổi' where id = $1 returning id`, [D])).resolves.toEqual([]);
     await expect(as(T2, `insert into department_members (department_id, user_id) values ($1, $2)`, [D, T3])).rejects.toThrow(/permission/);
   });
@@ -688,7 +687,7 @@ describe("0012: phân công giảng dạy + tiến độ học kỳ", () => {
     expect(de[0].checklist.map((c) => c.text)).toEqual(["Đề thi", "Đáp án", "Biên bản", "Phiếu thẩm định"]);
     expect(de[0].due).toBe("15/03 17:00");
     // Phân lớp giao cho trưởng/phó bộ môn
-    expect(await as(L, `select a.user_id from dept_tasks t join dept_task_assignees a on a.task_id = t.id where t.title = 'Phân lớp · 2026-2027 HK2' order by 1`)).toEqual([{ user_id: T1 }, { user_id: H }]);
+    expect(await as(L, `select a.user_id from dept_tasks t join dept_task_assignees a on a.task_id = t.id where t.title = 'Phân lớp · 2026-2027 HK2' order by 1`)).toEqual([{ user_id: H }]); // admin chỉ là thành viên
     // GV tick hoàn thành; đổi GV lớp MAR42107 sang T1
     await as(L, `update dept_tasks set status = 'done' where title like 'Nộp điểm giữa kỳ · MAR42107%'`);
     await as(H, `update dept_sections set lecturer_id = $1 where section_code = 'MAR42107'`, [T1]);
@@ -812,5 +811,67 @@ describe("0014: xuất lịch .ics", () => {
     await as(T1, `select admin_set_role($1, 'lecturer')`, [T7]);
     await as(T7, `select calendar_export_disable()`);
     expect(await as(null, `select * from calendar_export_items($1)`, [again])).toHaveLength(0);
+  });
+});
+
+describe("0015: vai trò bộ môn linh hoạt, mời trước, chương trình đào tạo", () => {
+  const H8 = "00000000-0000-0000-0000-000000000081"; // phó trưởng bộ môn, mời trước khi đăng ký
+  const M8 = "00000000-0000-0000-0000-000000000082"; // thành viên
+  const O8 = "00000000-0000-0000-0000-000000000083"; // giảng viên ngoài bộ môn
+  let D = "";
+  let P = "";
+  beforeAll(async () => {
+    D = (await as<{ id: string }>(T1, `select create_department('BM CTĐT') id`))[0].id;
+    await as(T1, `select admin_invite_lecturer('gv82@example.com')`);
+    await signUp(M8, "gv82@example.com");
+    await as(T1, `select admin_invite_lecturer('gv83@example.com')`);
+    await signUp(O8, "gv83@example.com");
+  });
+
+  it("admin chỉ là thành viên nhưng vẫn quản lý; mời trước → đăng ký xong tự vào bộ môn đúng vai trò", async () => {
+    expect(await as(T1, `select role, title from dept_members($1)`, [D])).toEqual([{ role: "member", title: "Giảng viên" }]);
+    expect(await as(T1, `select dept_invite_member($1, 'gv82@example.com') r`, [D])).toEqual([{ r: "added" }]);
+    await expect(as(T1, `select dept_invite_member($1, 'la@example.com', 'head')`, [D])).rejects.toThrow(/chưa được mời/);
+    await expect(as(M8, `select dept_invite_member($1, 'x@example.com')`, [D])).rejects.toThrow(/trưởng bộ môn/);
+    await as(T1, `select admin_invite_lecturer('pho81@example.com')`);
+    expect(await as(T1, `select dept_invite_member($1, ' Pho81@example.com ', 'head', 'Phó trưởng bộ môn') r`, [D])).toEqual([{ r: "pending" }]);
+    expect(await as(T1, `select email, role from dept_member_invites where department_id = $1`, [D])).toEqual([{ email: "pho81@example.com", role: "head" }]);
+    expect(await as(M8, `select * from dept_member_invites`)).toHaveLength(0);
+    await signUp(H8, "pho81@example.com");
+    const m = await as<{ user_id: string; role: string; title: string }>(M8, `select user_id, role, title from dept_members($1) order by role`, [D]);
+    expect(m.find((x) => x.user_id === H8)).toEqual({ user_id: H8, role: "head", title: "Phó trưởng bộ môn" });
+    expect(await as(T1, `select * from dept_member_invites where department_id = $1`, [D])).toHaveLength(0);
+    // bộ môn không cần trưởng: phó gỡ vai trò của mình được, admin vẫn quản lý
+    await as(H8, `select dept_set_member($1, $2, 'member', 'Giảng viên')`, [D, H8]);
+    await as(T1, `select dept_set_member($1, $2, 'head', 'Phó trưởng bộ môn')`, [D, H8]);
+    // admin là thành viên vẫn xoá được việc của người khác
+    const t = (await as<{ id: string }>(M8, `insert into dept_tasks (department_id, title) values ($1, 'Việc của M8') returning id`, [D]))[0].id;
+    expect(await as(T1, `delete from dept_tasks where id = $1 returning id`, [t])).toHaveLength(1);
+  });
+
+  it("CTĐT: người quản lý tạo + nhập môn từ Excel; thành viên đọc; người ngoài không thấy", async () => {
+    await expect(as(M8, `insert into programs (department_id, name) values ($1, 'X') returning id`, [D])).rejects.toThrow(/row-level security/);
+    P = (await as<{ id: string }>(H8, `insert into programs (department_id, code, name, cohort) values ($1, '7340115', 'Marketing', 'K2025') returning id`, [D]))[0].id;
+    const rows = [
+      { course_code: "mar 421", course_name: "Truyền thông marketing tích hợp", credits: 3, semester_no: 5, kind: "required", theory_hours: 30, practice_hours: 30 },
+      { course_code: "MAR101", course_name: "Marketing căn bản", credits: "3", semester_no: "2" },
+      { course_code: "", course_name: "Giáo dục thể chất", credits: 1 },
+      { course_code: "X", course_name: "" },
+    ];
+    expect(await as(H8, `select import_program_courses($1, $2::jsonb) n`, [P, JSON.stringify(rows)])).toEqual([{ n: 3 }]);
+    await expect(as(M8, `select import_program_courses($1, '[]'::jsonb)`, [P])).rejects.toThrow(/quản lý/);
+    // nhập lại: trùng mã → cập nhật, không nhân đôi
+    expect(await as(T1, `select import_program_courses($1, $2::jsonb) n`, [P, JSON.stringify([{ course_code: "MAR421", course_name: "IMC", credits: 3 }])])).toEqual([{ n: 1 }]);
+    const list = await as<{ course_code: string | null; course_name: string; credits: number; department_id: string }>(M8, `select course_code, course_name, credits, department_id from program_courses where program_id = $1 order by sort_order`, [P]);
+    expect(list.map((c) => [c.course_code, c.course_name, Number(c.credits)])).toEqual([["MAR421", "IMC", 3], ["MAR101", "Marketing căn bản", 3], [null, "Giáo dục thể chất", 1]]);
+    expect(list.every((c) => c.department_id === D)).toBe(true);
+    expect(await as(M8, `select course_code from my_program_courses() where program_id = $1 and course_code is not null order by 1`, [P])).toEqual([{ course_code: "MAR101" }, { course_code: "MAR421" }]);
+    expect(await as(O8, `select * from programs`)).toHaveLength(0);
+    expect(await as(O8, `select * from my_program_courses()`)).toHaveLength(0);
+    // không lách department_id sang bộ môn khác
+    const fake = (await as<{ d: string }>(H8, `insert into program_courses (program_id, department_id, course_name) values ($1, gen_random_uuid(), 'Lách') returning department_id d`, [P]))[0].d;
+    expect(fake).toBe(D);
+    expect(await as(H8, `select import_program_courses($1, '[{"course_name":"Mới"}]'::jsonb, true) n`, [P])).toEqual([{ n: 1 }]);
+    expect(await as(M8, `select course_name from program_courses where program_id = $1`, [P])).toEqual([{ course_name: "Mới" }]);
   });
 });
