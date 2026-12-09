@@ -13,7 +13,7 @@ import { fetchTasks } from "./tasks";
 import { CopyZaloButton } from "../copy-zalo";
 import { weekDigestText } from "@/lib/zalo";
 
-export type DeptTab = "tong-quan" | "cong-viec" | "lich" | "tai-lieu" | "thanh-vien";
+export type DeptTab = "tong-quan" | "cong-viec" | "hoc-ky" | "lich" | "tai-lieu" | "thanh-vien";
 
 export function DeptOverview({ go }: { go: (t: DeptTab) => void }) {
   const { dept, meId, byId } = useDept();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueState, initials, normalizeUrl, sortTasks, type Task } from "@/lib/dept";
+import { cellKey, courseLabel, dueState, initials, normalizeUrl, sortTasks, taskProgress, workload, type Task } from "@/lib/dept";
 
 const now = Date.parse("2026-12-09T03:00:00Z"); // 10:00 09/12 giờ VN
 
@@ -21,5 +21,19 @@ describe("lib/dept", () => {
     const t = (id: string, o: Partial<Task>) => ({ id, status: "todo", due_at: null, priority: "normal", created_at: "2026-12-01", ...o }) as Task;
     const list = [t("a", { status: "done", due_at: "2026-12-01T00:00:00Z" }), t("b", {}), t("c", { due_at: "2026-12-20T00:00:00Z" }), t("d", { due_at: "2026-12-20T00:00:00Z", priority: "urgent" })];
     expect(list.sort(sortTasks).map((x) => x.id)).toEqual(["d", "c", "b", "a"]);
+  });
+});
+
+describe("học kỳ bộ môn", () => {
+  it("workload: số lớp / số môn mỗi giảng viên", () => {
+    const w = workload([{ offering_id: "imc", lecturer_id: "a" }, { offering_id: "imc", lecturer_id: "a" }, { offering_id: "crm", lecturer_id: "a" }, { offering_id: "imc", lecturer_id: "b" }, { offering_id: "x", lecturer_id: null }]);
+    expect(Object.fromEntries(w)).toEqual({ a: { sections: 3, courses: 2 }, b: { sections: 1, courses: 1 } });
+  });
+  it("taskProgress + nhãn môn + khoá ô", () => {
+    expect(taskProgress({ status: "doing", checklist: [{ id: "1", text: "Đề", done: true }, { id: "2", text: "Đáp án", done: false }] })).toEqual({ done: false, text: "1/2" });
+    expect(taskProgress({ status: "done", checklist: [] })).toEqual({ done: true, text: "Xong" });
+    expect(taskProgress({ status: "review", checklist: [] }).text).toBe("Chờ duyệt");
+    expect(courseLabel({ course_code: "MAR421", course_name: "IMC" })).toBe("MAR421 · IMC");
+    expect(cellKey("m", null, undefined)).toBe("m||");
   });
 });
