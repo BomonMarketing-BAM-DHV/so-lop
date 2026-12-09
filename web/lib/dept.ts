@@ -67,6 +67,8 @@ export type Doc = {
   description: string | null;
   url: string | null;
   storage_path: string | null;
+  /** nơi lưu file: Supabase Storage (cũ) hoặc Cloudflare R2 */
+  storage?: "supabase" | "r2";
   size_bytes: number | null;
   mime: string | null;
   created_by: string | null;

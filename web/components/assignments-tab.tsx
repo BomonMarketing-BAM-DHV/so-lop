@@ -6,6 +6,7 @@ import { Eye, EyeOff, FileText, ListChecks, Paperclip, Pencil, Plus, Trash2, Upl
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dueIn, fromVNInput, lateDays, toVNInput, vnDateTime } from "@/lib/datetime";
 import { fmt } from "@/lib/grading/words";
+import { openStored, type Store } from "@/lib/files";
 import { sb, viError } from "@/lib/supabase/client";
 import { n, type ClassRow, type Enrollment } from "@/lib/types";
 import { FormAnswers, FormBuilder, type Answers, type Question } from "./form-fields";
@@ -34,7 +35,7 @@ export type Assignment = {
   is_graded: boolean;
   published: boolean;
 };
-export type FileRef = { path: string; name: string; size: number; type?: string };
+export type FileRef = { path: string; name: string; size: number; type?: string; store?: Store };
 type Sub = {
   assignment_id: string;
   enrollment_id: string;
@@ -59,17 +60,9 @@ export function mb(bytes: number) {
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** Mở file nộp bằng link ký tạm thời (5 phút). */
-export async function openFile(path: string, download?: string) {
-  // Mở tab ngay trong lúc bấm (Safari chặn cửa sổ mở sau khi chờ mạng), rồi mới gán link.
-  const w = window.open("", "_blank");
-  const { data, error } = await sb().storage.from("submissions").createSignedUrl(path, 300, download ? { download } : undefined);
-  if (error) {
-    w?.close();
-    throw error;
-  }
-  if (w) w.location.href = data.signedUrl;
-  else window.location.href = data.signedUrl;
+/** Mở file nộp bằng link ký tạm thời (R2: 1 giờ; Supabase: 5 phút). */
+export function openFile(f: FileRef, download = false) {
+  return openStored("submissions", f.path, f.store, f.name, download);
 }
 
 export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow; enrollments: Enrollment[]; onChanged: () => void }) {
@@ -486,7 +479,7 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
                       {a.mode === "file" ? (
                         <div className="flex flex-col gap-0.5">
                           {(s?.files ?? []).map((f) => (
-                            <button key={f.path} onClick={() => openFile(f.path).catch((x) => setErr(viError(x)))} className="inline-flex max-w-56 items-center gap-1 truncate text-left text-xs text-cyan-300 hover:underline" title={f.name}>
+                            <button key={f.path} onClick={() => openFile(f).catch((x) => setErr(viError(x)))} className="inline-flex max-w-56 items-center gap-1 truncate text-left text-xs text-cyan-300 hover:underline" title={f.name}>
                               <Paperclip size={12} className="shrink-0" /> <span className="truncate">{f.name}</span>
                             </button>
                           ))}

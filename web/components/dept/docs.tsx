@@ -9,6 +9,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { mb } from "../assignments-tab";
 import { Button, Card, Dialog, ErrorText, Field, GlowDropzone, Input, Notice, Select, Spinner, Textarea } from "../ui";
 import { openDeptFile } from "./attachments";
+import { removeStored, storeFile, type Store } from "@/lib/files";
 import { useDept } from "./shared";
 
 export function DocsLibrary() {
@@ -62,17 +63,19 @@ export function DocsLibrary() {
     for (const f of files) {
       setUploading(`Đang tải ${f.name}…`);
       const p = deptFilePath(dept.id, f.name);
-      const up = await sb().storage.from("department").upload(p, f, { contentType: f.type || undefined });
-      if (up.error) {
-        setErr(`${f.name}: ${viError(up.error)}`);
+      let store: Store;
+      try {
+        store = await storeFile("department", p, f, (pct) => setUploading(`Đang tải ${f.name}… ${pct}%`));
+      } catch (e) {
+        setErr(`${f.name}: ${viError(e)}`);
         continue;
       }
       const { error } = await sb().from("dept_documents").insert({
-        department_id: dept.id, folder_id: cur, kind: "file", title: f.name, storage_path: p,
+        department_id: dept.id, folder_id: cur, kind: "file", title: f.name, storage_path: p, storage: store,
         size_bytes: f.size, mime: f.type || null, created_by: meId,
       });
       if (error) {
-        await sb().storage.from("department").remove([p]);
+        await removeStored("department", [{ key: p, store }]).catch(() => {});
         setErr(`${f.name}: ${viError(error)}`);
         continue;
       }
@@ -87,7 +90,7 @@ export function DocsLibrary() {
     if (!confirm(`Xoá “${d.title}”?${d.kind === "file" ? " File sẽ bị xoá hẳn khỏi kho, không khôi phục được." : ""}`)) return;
     const { error } = await sb().from("dept_documents").delete().eq("id", d.id);
     if (error) return setErr(viError(error));
-    if (d.storage_path) await sb().storage.from("department").remove([d.storage_path]);
+    if (d.storage_path) await removeStored("department", [{ key: d.storage_path, store: d.storage }]).catch(() => {});
     load();
   }
 
@@ -101,7 +104,7 @@ export function DocsLibrary() {
   async function open(d: Doc) {
     try {
       if (d.kind === "link" && d.url) window.open(d.url, "_blank", "noopener");
-      else if (d.storage_path) await openDeptFile(d.storage_path);
+      else if (d.storage_path) await openDeptFile(d);
     } catch (e) {
       setErr(viError(e));
     }

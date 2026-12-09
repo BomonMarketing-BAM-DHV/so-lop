@@ -3,28 +3,21 @@
 import { ExternalLink, FileText, Link2, Paperclip, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEPT_MAX_MB, deptFilePath, normalizeUrl, type Doc } from "@/lib/dept";
+import { openStored, removeStored, storeFile, type Store } from "@/lib/files";
 import { sb, viError } from "@/lib/supabase/client";
 import { mb } from "../assignments-tab";
 import { Button, ErrorText, Input } from "../ui";
 import { useDept } from "./shared";
 
-export async function openDeptFile(path: string, download?: string) {
-  const w = window.open("", "_blank"); // mở trước để Safari không chặn cửa sổ bật lên
-  const { data, error } = await sb().storage.from("department").createSignedUrl(path, 300, download ? { download } : undefined);
-  if (error) {
-    w?.close();
-    throw error;
-  }
-  if (w) w.location.href = data.signedUrl;
-  else window.location.href = data.signedUrl;
+export function openDeptFile(d: Pick<Doc, "storage_path" | "storage" | "title">, download = false) {
+  return openStored("department", d.storage_path!, d.storage, d.title, download);
 }
 
-/** Xoá file Storage của các đính kèm trước khi xoá công việc (dòng tài liệu tự xoá theo công việc). */
+/** Xoá file của các đính kèm trước khi xoá công việc (dòng tài liệu tự xoá theo công việc). */
 export async function removeTaskFiles(taskId: string) {
-  const { data, error } = await sb().from("dept_documents").select("storage_path").eq("task_id", taskId).not("storage_path", "is", null);
+  const { data, error } = await sb().from("dept_documents").select("storage_path, storage").eq("task_id", taskId).not("storage_path", "is", null);
   if (error) throw error;
-  const paths = (data ?? []).map((d) => d.storage_path as string);
-  if (paths.length) await sb().storage.from("department").remove(paths);
+  await removeStored("department", (data ?? []).map((d) => ({ key: d.storage_path as string, store: d.storage as Store })));
 }
 
 export function Attachments({ taskId }: { taskId: string }) {
@@ -50,10 +43,12 @@ export function Attachments({ taskId }: { taskId: string }) {
       if (f.size > DEPT_MAX_MB * 1048576) { setErr(`“${f.name}” vượt ${DEPT_MAX_MB} MB. File lớn hãy để trên Drive rồi dán link.`); continue; }
       setBusy(`Đang tải ${f.name}…`);
       const p = deptFilePath(dept.id, f.name);
-      const up = await sb().storage.from("department").upload(p, f, { contentType: f.type || undefined });
-      if (up.error) { setErr(viError(up.error)); continue; }
-      const { error } = await sb().from("dept_documents").insert({ department_id: dept.id, task_id: taskId, kind: "file", title: f.name, storage_path: p, size_bytes: f.size, mime: f.type || null, created_by: meId });
-      if (error) { await sb().storage.from("department").remove([p]); setErr(viError(error)); }
+      let store: Store;
+      try {
+        store = await storeFile("department", p, f, (pct) => setBusy(`Đang tải ${f.name}… ${pct}%`));
+      } catch (e) { setErr(viError(e)); continue; }
+      const { error } = await sb().from("dept_documents").insert({ department_id: dept.id, task_id: taskId, kind: "file", title: f.name, storage_path: p, storage: store, size_bytes: f.size, mime: f.type || null, created_by: meId });
+      if (error) { await removeStored("department", [{ key: p, store }]).catch(() => {}); setErr(viError(error)); }
     }
     setBusy("");
     load();
@@ -70,13 +65,13 @@ export function Attachments({ taskId }: { taskId: string }) {
     if (!confirm(`Xoá đính kèm “${d.title}”?`)) return;
     const { error } = await sb().from("dept_documents").delete().eq("id", d.id);
     if (error) return setErr(viError(error));
-    if (d.storage_path) await sb().storage.from("department").remove([d.storage_path]);
+    if (d.storage_path) await removeStored("department", [{ key: d.storage_path, store: d.storage }]).catch(() => {});
     load();
   }
   async function open(d: Doc) {
     try {
       if (d.url) window.open(d.url, "_blank", "noopener");
-      else if (d.storage_path) await openDeptFile(d.storage_path);
+      else if (d.storage_path) await openDeptFile(d);
     } catch (e) {
       setErr(viError(e));
     }
