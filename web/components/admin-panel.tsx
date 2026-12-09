@@ -1,6 +1,7 @@
 "use client";
 // Trang Quản trị: mời / khoá giảng viên, thống kê số đếm, dung lượng Storage.
 // Admin chỉ thấy SỐ ĐẾM của giảng viên khác, không đọc được dữ liệu sinh viên của họ.
+import { publicOrigin } from "@/lib/brand";
 import { HardDrive, Lock, MailPlus, Unlock, UserX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
@@ -81,7 +82,7 @@ export function AdminPanel() {
   const limitMb = r2 ? R2_LIMIT_MB : STORAGE_LIMIT_MB;
   const pct = Math.min(100, (totalMb / limitMb) * 100);
   const tone = pct >= 85 ? "rose" : pct >= 60 ? "amber" : "emerald";
-  const appUrl = typeof window !== "undefined" ? window.location.origin : "";
+  const appUrl = publicOrigin();
 
   return (
     <div className="space-y-5">

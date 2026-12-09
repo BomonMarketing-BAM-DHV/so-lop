@@ -12,7 +12,7 @@ Người dùng:
 - Thầy dạy đại học (ĐH Văn Hiến, ĐH Hùng Vương TP.HCM), nhiều lớp học phần mỗi học kỳ, khoảng 60–150 sinh viên/lớp. Sau này có thể mời thêm giảng viên trong khoa.
 - Thầy làm việc trên Mac và điện thoại. **Thầy không rành kỹ thuật**: việc gì thầy phải tự bấm thì hướng dẫn từng bước, kèm link thẳng tới đúng trang.
 - Giao tiếp **bằng tiếng Việt**, xưng "em", gọi "thầy". Giao diện app cũng bằng tiếng Việt.
-- Ghi tên giảng viên trên app: "Nghiên cứu sinh. Thạc sĩ. Lê Nguyễn Trung Kiên".
+- App là dự án **chung của bộ môn**: không ghi tên thầy trên thanh tiêu đề hay phiếu điểm (phiếu điểm ghi tên giảng viên đang đăng nhập). Thầy là **quản trị app**; trong Bộ môn Marketing chức danh của thầy là **Giảng viên**. ThS. Trần Xuân Hoàng Hải là **Phó trưởng bộ môn** (vai trò quản lý). Bộ môn hiện chưa có trưởng bộ môn.
 
 ## 2. Stack (đã chốt)
 
@@ -97,6 +97,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
   - Sau này: CTĐT → bảng môn theo **mã môn**, nối vào `dept_offerings.course_code`.
 - `0013`: **File trên Cloudflare R2** (§2b): `r2_check(action, key, size)` kiểm quyền ghi / đọc / xoá theo đúng luật Storage cũ, kèm đuôi file + dung lượng; `dept_documents.storage` (`supabase` | `r2`); bài nộp ghi `"store":"r2"` trong từng phần tử `submissions.files`.
 - `0014`: **Xuất lịch .ics sang app khác** (Google Calendar, Lịch iPhone/Mac, Outlook): `calendar_exports` (1 token 64 ký tự / GV, chỉ chủ thấy), `calendar_export_enable()` (tạo / tạo lại → link cũ hết hiệu lực), `calendar_export_disable()`, `calendar_export_items(token)` (gọi được không cần đăng nhập; buổi dạy, hạn nộp bài, hạn việc bộ môn mình phụ trách, lịch họp bộ môn, −60 → +240 ngày; không có tên / MSSV sinh viên; GV bị khoá → rỗng). Route `GET /api/calendar/export/<token>.ics` (`web/lib/ics-export.ts`, giờ UTC, nhắc trước 30 phút / 1 ngày). Nhập lịch Google (Gmail) dùng chung `calendar_feeds` với Outlook: "Địa chỉ bí mật ở định dạng iCal".
+- `0015`: **Vai trò bộ môn linh hoạt + CTĐT**: bỏ luật "luôn còn ≥ 1 trưởng bộ môn"; admin tạo bộ môn thành *thành viên* chức danh "Giảng viên" nhưng vẫn quản lý (`can_manage_dept`, `is_dept_head` tính cả admin là thành viên). `dept_member_invites` + `dept_invite_member(dept, email, role, title)` / `dept_cancel_invite`: mời trước email đã được mời làm GV, đăng ký xong tự vào bộ môn (trigger trên `profiles`). **CTĐT:** `programs` (mã ngành, tên, khoá, hệ) → `program_courses` (mã môn duy nhất trong CTĐT, tên, tín chỉ, học kỳ, bắt buộc/tự chọn, LT/TH, khối kiến thức); thành viên đọc, người quản lý sửa; `import_program_courses(program, rows, replace)` (trùng mã → cập nhật); `my_program_courses()` cho ô "Chọn từ chương trình đào tạo" khi tạo lớp / thêm môn vào học kỳ bộ môn.
 
 ## 5. Ràng buộc bắt buộc
 
@@ -159,7 +160,7 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Bước 9 — Lịch Google + xuất lịch** ✅ chờ thầy duyệt (10/12/2026, `0014_calendar_export.sql`): `/cai-dat` có 2 nguồn nhập lịch (Outlook / Google-Gmail, kèm hướng dẫn từng bước) và mục "Xuất lịch sang app khác" (link .ics riêng + nút mở thẳng Google Calendar, Lịch iPhone/Mac, Outlook).
 
-**Tiếp theo (chờ thầy gửi file):** Chương trình đào tạo (CTĐT) + mã môn → bảng CTĐT / môn theo mã; khi tạo lớp hoặc thêm môn vào học kỳ bộ môn: chọn CTĐT → chọn môn → tự điền mã, tên, tín chỉ…
+**Bước 10 — CTĐT + vai trò bộ môn** ✅ chờ thầy duyệt (10/12/2026, `0015_dept_roles_programs.sql`): tab "Chương trình đào tạo" ở `/bo-mon` (tạo CTĐT, nhập Excel tự nhận cột tiếng Việt + dòng nhóm "Học kỳ n" / "Khối kiến thức", file mẫu, xuất Excel, sửa tay); ô chọn môn từ CTĐT ở "Tạo lớp mới" và "Thêm môn" của học kỳ bộ môn; mời trước thành viên bộ môn bằng email; bỏ tên thầy khỏi thanh tiêu đề; link mời / link xuất lịch luôn dùng địa chỉ chính `https://so-lop-two.vercel.app` khi mở từ bản xem trước (`publicOrigin()` trong `web/lib/brand.ts`).
 
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 

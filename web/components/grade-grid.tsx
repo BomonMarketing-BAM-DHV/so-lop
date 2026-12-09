@@ -9,6 +9,7 @@ import { withDefaults } from "@/lib/grading/config";
 import { fmt } from "@/lib/grading/words";
 import { exportDetailCsv, exportDetailXlsx, exportGradeSheet } from "@/lib/export";
 import { sb, viError } from "@/lib/supabase/client";
+import { useAuth } from "./auth";
 import { n, type ClassRow, type Enrollment, type GradeRow, type Group, type GroupKind } from "@/lib/types";
 import { byGroupName, CellInput, groupNo, GroupSelect, parseNum } from "./grade-cells";
 import { GroupManager } from "./group-manager";
@@ -35,6 +36,7 @@ const lastName = (s: string) => s.trim().split(/\s+/).at(-1) ?? "";
 const SEP = "border-r border-white/10";
 
 export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, reloadGrades, reloadGroups, reloadEnrollments }: Props) {
+  const { profile } = useAuth();
   const [q, setQ] = useState("");
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(0);
@@ -188,6 +190,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
 
   function doExport() {
     exportGradeSheet({
+      lecturer: profile?.full_name ?? "",
       courseName: cls.courses?.name ?? "",
       sectionCode: cls.section_code,
       semester: cls.semesters?.code ?? "",

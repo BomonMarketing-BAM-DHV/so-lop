@@ -1,4 +1,5 @@
 "use client";
+import { CoursePicker } from "./course-picker";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SCHOOLS } from "@/lib/brand";
@@ -226,6 +227,7 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
             </Level>
           </div>
           <Level n={4} title="Môn học">
+            <CoursePicker onPick={(c) => { setCourseCode(c.course_code ?? ""); setCourseName(c.course_name); }} />
             <div className="grid grid-cols-3 gap-3">
               <Input list="course-list" value={courseCode} onChange={(e) => pickCourse(e.target.value)} placeholder="MKT101" aria-label="Mã học phần" />
               <datalist id="course-list">

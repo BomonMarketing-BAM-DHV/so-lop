@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-10 · Claude B — Bước 10: Chương trình đào tạo + vai trò bộ môn
+Thầy chốt: app là dự án chung của bộ môn; bỏ "NCS. ThS. Lê Nguyễn Trung Kiên" và không ghi tên thầy ở góc trên; thầy chỉ là quản trị, chức danh trong bộ môn là Giảng viên; ThS. Trần Xuân Hoàng Hải là Phó trưởng bộ môn (bộ môn chưa có trưởng).
+- `0015_dept_roles_programs.sql` (+ kiểm thử PGlite): bỏ luật ≥ 1 trưởng bộ môn (admin luôn quản lý); mời trước thành viên bộ môn bằng email (đăng ký xong tự vào đúng vai trò, chức danh); bảng `programs` / `program_courses`, `import_program_courses`, `my_program_courses`. File chạy một lần: `supabase/nang-cap/2026-12-10-ctdt-vai-tro-bo-mon.sql`.
+- `/bo-mon` → tab "Chương trình đào tạo" (nhập Excel, file mẫu, xuất Excel, sửa tay); ô "Chọn từ chương trình đào tạo" ở Tạo lớp mới và Thêm môn (học kỳ bộ môn). Phiếu điểm Excel ghi tên GV đang đăng nhập.
+- Link mời / link xuất lịch dùng `https://so-lop-two.vercel.app` khi mở từ bản xem trước của Vercel.
+- Playwright trên Supabase local: mời trước Phó trưởng BM → đăng ký → tự vào; tạo CTĐT, nhập file 4 môn (dòng nhóm khối kiến thức, dòng tổng bị bỏ); chọn môn tự điền ở 2 hộp thoại.
+
+Cần A: khi nhập dữ liệu thật, môn của lớp nên dùng đúng mã môn như trong CTĐT.
+
 ## 2026-12-10 · Claude B — Bước 9: nhập lịch Google (Gmail) + xuất lịch .ics
 - `0014_calendar_export.sql` (+ kiểm thử PGlite): link xuất lịch riêng của mỗi GV (token), `calendar_export_items` trả buổi dạy / hạn nộp / việc bộ môn / họp bộ môn, không có dữ liệu sinh viên. File chạy một lần: `supabase/nang-cap/2026-12-10-xuat-lich.sql`.
 - Route `/api/calendar/export/<token>.ics` (không khoá bí mật). `/cai-dat`: tab Outlook / Google (Gmail) để nhập lịch, mục "Xuất lịch sang app khác" (Google Calendar, iPhone/Mac, Outlook công việc / cá nhân, tạo link mới, tắt).

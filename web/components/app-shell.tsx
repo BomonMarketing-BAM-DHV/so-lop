@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
-import { APP_NAME, TEACHER_DISPLAY } from "@/lib/brand";
+import { APP_NAME } from "@/lib/brand";
 import { useAuth } from "./auth";
 import { LoginForm } from "./login-form";
 import { NotificationBell } from "./notification-bell";
@@ -71,7 +71,6 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-slate-300 lg:inline">{isAdmin ? TEACHER_DISPLAY : profile.full_name}</span>
             <NotificationBell />
             <Link href="/cai-dat" aria-label="Cài đặt cá nhân" title="Cài đặt cá nhân" className="grid h-9 w-9 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.07] hover:text-white">
               <Settings size={17} aria-hidden />

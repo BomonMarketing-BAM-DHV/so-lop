@@ -1,17 +1,16 @@
 // Xuất "Phiếu điểm GK–CK" ra Excel (LEGACY_LOGIC §8, bản rút gọn).
 import * as XLSX from "xlsx";
-import { TEACHER_DISPLAY } from "./brand";
 import { scoreInWords } from "./grading/words";
 
 export type ExportRow = { mssv: string; name: string; ckGroup: string; gk: number | null; ck: number | null; note: string };
 
-export function exportGradeSheet(opts: { courseName: string; sectionCode: string; semester: string; school: string; rows: ExportRow[] }) {
+export function exportGradeSheet(opts: { courseName: string; sectionCode: string; semester: string; school: string; lecturer?: string; rows: ExportRow[] }) {
   const aoa: (string | number | null)[][] = [
     [opts.school.toUpperCase()],
     ["PHIẾU ĐIỂM GIỮA KỲ – CUỐI KỲ"],
     [`Học phần: ${opts.courseName}`],
     [`Mã lớp: ${opts.sectionCode}`, "", "", `Học kỳ: ${opts.semester}`],
-    [`Giảng viên: ${TEACHER_DISPLAY}`],
+    [`Giảng viên: ${opts.lecturer ?? ""}`],
     [],
     ["STT", "MSSV", "Họ tên", "Nhóm tiểu luận", "GK (số)", "GK (chữ)", "CK (số)", "CK (chữ)", "Ghi chú"],
     ...opts.rows.map((r, i) => [
@@ -30,7 +29,7 @@ export function exportGradeSheet(opts: { courseName: string; sectionCode: string
     ["", "", "", "", "", "", "GIẢNG VIÊN"],
     [],
     [],
-    ["", "", "", "", "", "", TEACHER_DISPLAY],
+    ["", "", "", "", "", "", opts.lecturer ?? ""],
   ];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"] = [{ wch: 5 }, { wch: 13 }, { wch: 28 }, { wch: 14 }, { wch: 8 }, { wch: 14 }, { wch: 8 }, { wch: 14 }, { wch: 22 }];
