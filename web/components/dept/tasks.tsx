@@ -13,6 +13,8 @@ import { sb, viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "../ui";
 import { CategoryBadge, CategoryManager } from "./categories";
 import { Attachments, removeTaskFiles } from "./attachments";
+import { CopyZaloButton } from "../copy-zalo";
+import { taskZaloText } from "@/lib/zalo";
 import { Avatar, AvatarStack, MemberPicker, useDept } from "./shared";
 
 type Row = Omit<Task, "assignees" | "checklist"> & { checklist: CheckItem[] | null; dept_task_assignees: { user_id: string }[] };
@@ -33,7 +35,7 @@ type Filter = "all" | "mine" | "created";
 type View = "kanban" | "list";
 const VIEW_KEY = "solop.taskView";
 
-export function TasksBoard() {
+export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null; onFocused?: () => void } = {}) {
   const { dept, meId, canManage } = useDept();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [cats, setCats] = useState<Category[]>([]);
@@ -60,6 +62,16 @@ export function TasksBoard() {
   useEffect(() => {
     Promise.resolve().then(load);
   }, [load]);
+
+  // Mở sẵn công việc được nhắc trong thông báo
+  useEffect(() => {
+    if (!focusTask || !tasks) return;
+    const t = tasks.find((x) => x.id === focusTask);
+    Promise.resolve().then(() => {
+      if (t) setOpen(t);
+      onFocused?.();
+    });
+  }, [focusTask, tasks, onFocused]);
 
   const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats]);
   const shown = useMemo(() => {
@@ -414,6 +426,12 @@ function TaskDialog({ task, initialStatus, categories, onClose, onSaved }: {
           <ErrorText>{err}</ErrorText>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {canDelete && <Button type="button" variant="danger" onClick={remove} disabled={busy}><Trash2 size={16} /> Xoá</Button>}
+            {task && (
+              <CopyZaloButton
+                text={() => taskZaloText({ ...task, title, description, status, priority, due_at: fromVNInput(due), assignees, checklist }, dept.name,
+                  (id) => displayName(byId.get(id)), `${location.origin}/bo-mon?task=${task.id}`)}
+              />
+            )}
             <Button type="button" variant="ghost" className="ml-auto" onClick={onClose}>Huỷ</Button>
             <Button type="submit" disabled={busy}>{busy ? "Đang lưu…" : task ? "Lưu" : "Thêm việc"}</Button>
           </div>

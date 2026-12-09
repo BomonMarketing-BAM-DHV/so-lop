@@ -2,7 +2,8 @@
 // Trang Bộ môn: chọn bộ môn, các tab Tổng quan · Công việc · Lịch làm việc · Tài liệu · Thành viên.
 import { AnimatePresence, motion } from "framer-motion";
 import { Building2, Pencil, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Department, Member } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
@@ -32,6 +33,42 @@ export function DepartmentHub() {
   const [tab, setTab] = useState<DeptTab>("tong-quan");
   const [err, setErr] = useState("");
   const [dialog, setDialog] = useState<"create" | "edit" | null>(null);
+  const [focusTask, setFocusTask] = useState<string | null>(null);
+  const selRef = useRef("");
+  useEffect(() => {
+    selRef.current = sel;
+  }, [sel]);
+
+  // Mở từ thông báo: /bo-mon?task=<id> (mở đúng công việc) hoặc /bo-mon?tab=lich
+  const params = useSearchParams();
+  const router = useRouter();
+  const deepTask = params.get("task");
+  const deepTab = params.get("tab");
+  useEffect(() => {
+    if (!deepTask && !deepTab) return;
+    let alive = true;
+    (async () => {
+      if (deepTask) {
+        const { data } = await sb().from("dept_tasks").select("department_id").eq("id", deepTask).maybeSingle();
+        if (!alive) return;
+        if (data) {
+          localStorage.setItem(LAST, data.department_id);
+          if (data.department_id !== selRef.current) {
+            setMembers(null);
+            setSel(data.department_id);
+          }
+          setTab("cong-viec");
+          setFocusTask(deepTask);
+        }
+      } else if (TABS.some((t) => t.k === deepTab)) {
+        setTab(deepTab as DeptTab);
+      }
+      router.replace("/bo-mon", { scroll: false });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [deepTask, deepTab, router]);
 
   const loadDepts = useCallback(async (prefer?: string) => {
     const { data, error } = await sb().rpc("my_departments");
@@ -133,7 +170,7 @@ export function DepartmentHub() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={`${sel}-${activeTab}`} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
               {activeTab === "tong-quan" && <DeptOverview go={setTab} />}
-              {activeTab === "cong-viec" && <TasksBoard />}
+              {activeTab === "cong-viec" && <TasksBoard focusTask={focusTask} onFocused={() => setFocusTask(null)} />}
               {activeTab === "lich" && <DeptCalendar />}
               {activeTab === "tai-lieu" && <DocsLibrary />}
               {activeTab === "thanh-vien" && <MembersPanel onLeft={() => { setMembers(null); loadDepts(); }} />}

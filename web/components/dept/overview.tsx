@@ -10,6 +10,8 @@ import { Badge, Card, cx, ErrorText, Spinner } from "../ui";
 import { fetchEvents } from "./calendar";
 import { AvatarStack, useDept } from "./shared";
 import { fetchTasks } from "./tasks";
+import { CopyZaloButton } from "../copy-zalo";
+import { weekDigestText } from "@/lib/zalo";
 
 export type DeptTab = "tong-quan" | "cong-viec" | "lich" | "tai-lieu" | "thanh-vien";
 
@@ -49,6 +51,9 @@ export function DeptOverview({ go }: { go: (t: DeptTab) => void }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <CopyZaloButton label="Copy lịch & việc tuần này cho nhóm Zalo" text={() => weekDigestText(dept.name, data.tasks, data.events, (id) => displayName(byId.get(id)))} />
+      </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <button key={s.label} onClick={() => go(s.tab)} className="mirror sheen rounded-2xl p-4 text-left">

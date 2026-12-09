@@ -10,6 +10,8 @@ import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Textarea } from "../ui";
 import { MemberPicker, useDept } from "./shared";
+import { CopyZaloButton } from "../copy-zalo";
+import { eventZaloText } from "@/lib/zalo";
 
 const DOW = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
 const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -295,6 +297,7 @@ function EventDialog({ event, date, onClose, onSaved }: { event: DeptEvent | nul
         <ErrorText>{err}</ErrorText>
         <div className="flex flex-wrap items-center gap-2">
           {event && canEdit && <Button type="button" variant="danger" onClick={remove} disabled={busy}><Trash2 size={16} /> Xoá</Button>}
+          {event && <CopyZaloButton text={() => eventZaloText(event, dept.name, (id) => displayName(byId.get(id)))} />}
           <Button type="button" variant="ghost" className="ml-auto" onClick={onClose}>{canEdit ? "Huỷ" : "Đóng"}</Button>
           {canEdit && <Button type="submit" disabled={busy}>{busy ? "Đang lưu…" : "Lưu"}</Button>}
         </div>

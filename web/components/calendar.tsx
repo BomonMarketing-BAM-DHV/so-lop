@@ -1,12 +1,14 @@
 "use client";
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarClock, ChevronLeft, ChevronRight, ListTodo, MapPin } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, ListTodo, MapPin, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchAgendaAll, vnTime, type AgendaItem } from "@/lib/agenda";
 import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
+import { fetchFeeds, fetchOutlookEvents, outlookDays, syncFeed, syncStaleFeeds, type CalendarFeed, type OutlookEvent } from "@/lib/outlook";
+import { OutlookChip, OutlookDialog } from "./outlook-event";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
 
 const DOW = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
@@ -78,7 +80,7 @@ function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   const done = it.status === "done";
   return (
     <Link
-      href="/bo-mon"
+      href={`/bo-mon?task=${it.assignment_id}`}
       title={`Hạn công việc bộ môn: ${it.title} · ${vnTime(it.due_at)} · ${it.department}`}
       className={cx("block rounded-lg border border-fuchsia-300/30 bg-fuchsia-400/[0.08] px-2 py-1 text-xs hover:bg-fuchsia-400/[0.16]", done && "opacity-60")}
     >
@@ -97,6 +99,59 @@ function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   return <DeadlineChip it={it} compact={compact} />;
 }
 const chipKey = (it: AgendaItem) => (it.kind === "session" ? `s${it.class_id}${it.session_no}` : `${it.kind[0]}${it.assignment_id}`);
+
+type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent };
+const OUTLOOK_PREF = "solop.showOutlook";
+
+/** Lớp lịch Outlook: danh sách lịch đã kết nối, tự đồng bộ khi mở (nếu cũ hơn 30 phút), nút "Đồng bộ ngay". */
+function useOutlookLayer(from: string, to: string) {
+  const [feeds, setFeeds] = useState<CalendarFeed[]>([]);
+  const [events, setEvents] = useState<{ key: string; items: OutlookEvent[] } | null>(null);
+  const [rev, setRev] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [syncErr, setSyncErr] = useState("");
+  const [show, setShow] = useState(() => typeof window === "undefined" || localStorage.getItem(OUTLOOK_PREF) !== "0");
+  const key = `${from}|${to}|${rev}`;
+
+  useEffect(() => {
+    let alive = true;
+    fetchFeeds().then((f) => {
+      if (!alive) return;
+      setFeeds(f);
+      if (f.length) syncStaleFeeds(30).then((changed) => alive && changed && setRev((r) => r + 1));
+    }, () => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    fetchOutlookEvents(from, to).then((items) => alive && setEvents({ key, items }));
+    return () => {
+      alive = false;
+    };
+  }, [from, to, key]);
+
+  const syncNow = useCallback(async () => {
+    setSyncing(true);
+    setSyncErr("");
+    const fs = await fetchFeeds().catch(() => feeds);
+    const res = await Promise.allSettled(fs.map((f) => syncFeed(f.id)));
+    const bad = res.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (bad) setSyncErr(String(bad.reason?.message ?? bad.reason));
+    setFeeds(await fetchFeeds().catch(() => fs));
+    setRev((r) => r + 1);
+    setSyncing(false);
+  }, [feeds]);
+
+  const toggle = () => {
+    localStorage.setItem(OUTLOOK_PREF, show ? "0" : "1");
+    setShow(!show);
+  };
+  const colorOf = useMemo(() => new Map(feeds.map((f) => [f.id, f])), [feeds]);
+  return { feeds, events: show && events?.key === key ? events.items : [], show, toggle, syncNow, syncing, syncErr, colorOf };
+}
 
 export function TeachingCalendar({ initialView = "week" }: { initialView?: View }) {
   const today = todayVN();
@@ -118,11 +173,24 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     };
   }, [from, to, key]);
 
+  const outlook = useOutlookLayer(from, to);
+  const [openEv, setOpenEv] = useState<OutlookEvent | null>(null);
+
   const byDay = useMemo(() => {
-    const m = new Map<string, AgendaItem[]>();
-    if (data?.key === key) for (const it of data.items) m.set(it.at_date, [...(m.get(it.at_date) ?? []), it]);
+    const m = new Map<string, Entry[]>();
+    const add = (d: string, e: Entry) => m.set(d, [...(m.get(d) ?? []), e]);
+    if (data?.key === key) {
+      for (const it of data.items) {
+        const t = it.kind === "session" ? (it.start_time ?? "") : vnTime(it.due_at);
+        add(it.at_date, { key: chipKey(it), sort: t || "99", it });
+      }
+    }
+    for (const ev of outlook.events) {
+      outlookDays(ev).forEach((d, i) => add(d, { key: `o${ev.id}`, sort: ev.all_day || i > 0 ? "00" : vnTime(ev.starts_at), ev }));
+    }
+    for (const list of m.values()) list.sort((a, b) => a.sort.localeCompare(b.sort));
     return m;
-  }, [data, key]);
+  }, [data, key, outlook.events]);
   const loading = data?.key !== key;
 
   function shift(dir: number) {
@@ -153,7 +221,22 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           {view === "week" ? `Tuần ${dm(from)} – ${dm(to)}/${to.slice(0, 4)}` : MONTHS(anchor)}
         </h2>
         {loading && !err && <span className="text-xs text-slate-400">Đang tải…</span>}
-        <div className="mirror ml-auto flex rounded-xl p-0.5" role="tablist" aria-label="Kiểu xem">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {outlook.feeds.length > 0 ? (
+            <>
+              <label className="flex items-center gap-1.5 text-sm text-slate-300">
+                <input type="checkbox" checked={outlook.show} onChange={outlook.toggle} className="accent-sky-400" /> Lịch Outlook
+              </label>
+              <Button variant="secondary" onClick={outlook.syncNow} disabled={outlook.syncing} aria-label="Đồng bộ lịch Outlook ngay">
+                <RefreshCw size={15} className={cx(outlook.syncing && "motion-safe:animate-spin")} aria-hidden />
+                <span className="hidden sm:inline">{outlook.syncing ? "Đang đồng bộ…" : "Đồng bộ ngay"}</span>
+              </Button>
+            </>
+          ) : (
+            <Link href="/cai-dat" className="text-sm text-sky-300 hover:underline">+ Kết nối lịch Outlook</Link>
+          )}
+        </div>
+        <div className="mirror flex rounded-xl p-0.5" role="tablist" aria-label="Kiểu xem">
           {(["week", "month"] as const).map((v) => (
             <button
               key={v}
@@ -168,6 +251,11 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         </div>
       </div>
       <ErrorText>{err}</ErrorText>
+      {outlook.syncErr && (
+        <ErrorText>
+          Đồng bộ Outlook lỗi: {outlook.syncErr} <Link href="/cai-dat" className="underline">Kiểm tra trong Cài đặt</Link>
+        </ErrorText>
+      )}
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={view} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
@@ -202,9 +290,13 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
                       {isToday && <span className="sr-only">(hôm nay)</span>}
                     </div>
                     <div className="space-y-1">
-                      {(view === "month" ? items.slice(0, 3) : items).map((it) => (
-                        <AgendaChip key={chipKey(it)} it={it} compact={view === "month"} />
-                      ))}
+                      {(view === "month" ? items.slice(0, 3) : items).map((e) =>
+                        e.it ? (
+                          <AgendaChip key={e.key} it={e.it} compact={view === "month"} />
+                        ) : (
+                          <OutlookChip key={e.key} ev={e.ev!} color={outlook.colorOf.get(e.ev!.feed_id)?.color} compact={view === "month"} onOpen={setOpenEv} />
+                        ),
+                      )}
                       {view === "month" && items.length > 3 && (
                         <button className="text-xs text-cyan-300 hover:underline" onClick={() => { setAnchor(d); setView("week"); }}>
                           +{items.length - 3} mục khác
@@ -216,7 +308,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
               })}
             </div>
             {!loading && byDay.size === 0 && (
-              <p className="p-4 text-center text-sm text-slate-400">Không có buổi dạy, hạn chót hay công việc nào trong {view === "week" ? "tuần" : "tháng"} này.</p>
+              <p className="p-4 text-center text-sm text-slate-400">Không có buổi dạy, hạn chót, công việc hay lịch họp nào trong {view === "week" ? "tuần" : "tháng"} này.</p>
             )}
           </Card>
         </motion.div>
@@ -225,7 +317,11 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         <HoloBadge tone="cyan">Buổi dạy</HoloBadge>
         <HoloBadge tone="amber">Hạn chót bài tập</HoloBadge>
         <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-400/10 px-2 py-0.5 text-xs font-medium text-fuchsia-200 ring-1 ring-inset ring-fuchsia-300/30">Hạn công việc bộ môn</span>
+        {outlook.feeds.length > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-sky-300/40 bg-sky-400/10 px-2 py-0.5 text-xs font-medium text-sky-200">Lịch Outlook (viền nét đứt)</span>
+        )}
       </div>
+      <OutlookDialog ev={openEv} feedName={openEv ? outlook.colorOf.get(openEv.feed_id)?.name : undefined} onClose={() => setOpenEv(null)} />
     </div>
   );
 }
