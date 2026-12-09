@@ -68,6 +68,9 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
   - **Công việc:** `task_categories` (tên + màu Holo: cyan/violet/emerald/amber/rose/fuchsia/sky/lime; trưởng BM/admin quản lý), `dept_tasks` (trạng thái `todo`/`doing`/`review`/`done` = Chưa làm / Đang thực hiện / Chờ duyệt / Hoàn thành; ưu tiên `normal`/`high`/`urgent`; `due_at` ngày + giờ; `checklist` JSON), `dept_task_assignees`, `dept_task_comments`; `my_task_deadlines(from, to)` đưa hạn chót việc mình phụ trách lên Thời khoá biểu.
   - **Lịch làm việc:** `dept_events` (họp / sự kiện / hạn nộp / khác, cả ngày, địa điểm, thành phần; null = cả bộ môn).
   - **Kho tài liệu:** `dept_folders`, `dept_documents` (file hoặc link; `task_id` = đính kèm của công việc). Bucket riêng tư `department`, đường dẫn **`<department_id>/<ngẫu nhiên>_<tên file>`**, 50 MB/file. Xoá: người tải lên hoặc trưởng BM. `admin_department_storage()` cho trang Quản trị.
+- `0011`: **Lịch Outlook + thông báo** (chỉ chủ sở hữu đọc):
+  - `calendar_feeds` (link `.ics` đã "Xuất bản" của Outlook/Google, màu, lỗi lần cuối; tối đa 5/GV), `calendar_events` (chỉ đọc; ghi qua `sync_calendar_feed(feed, events, error)`, thay toàn bộ sự kiện của 1 lịch). API `/api/calendar/sync-ics` tải link bằng phiên của GV (không khoá bí mật), `node-ical` mở rộng lịch lặp −30 → +180 ngày.
+  - `notifications` (kind `task`/`task_due`/`event`/`outlook`/`teaching`/`deadline`, `ref_id` chống trùng, GV chỉ được đánh dấu đã đọc / xoá). Trigger: được giao việc, bình luận, Chờ duyệt/Hoàn thành, lịch họp mới. `refresh_my_reminders()`: app gọi khi mở + mỗi 5 phút, tạo nhắc 24 giờ tới.
 
 ## 5. Ràng buộc bắt buộc
 
@@ -82,7 +85,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
 
 ## 6. Không làm (non-goals)
 
-Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua Web Push và Zalo, Bước 6), nhắn tin, thanh toán, chấm bài tự động bằng AI, tích hợp hệ thống đào tạo của trường, app native, Three.js/WebGL. Quay số gọi tên chỉ là tính năng phụ.
+Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua chuông thông báo trong app, sau này Web Push / Zalo), nhắn tin, thanh toán, chấm bài tự động bằng AI, tích hợp hệ thống đào tạo của trường, app native, Three.js/WebGL. Quay số gọi tên chỉ là tính năng phụ.
 
 ## 7. Hệ thống giao diện Galaxy & Mirror (3D Glassmorphism)
 
@@ -122,7 +125,7 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Bước 5 — Không gian Bộ môn** ✅ chờ thầy duyệt (09/12/2026, `0010_department.sql`): trang `/bo-mon` với các tab Tổng quan · Công việc (Kanban kéo thả kính + Danh sách, danh mục màu, đính kèm, trao đổi, checklist) · Lịch làm việc (tháng, bật kèm hạn công việc và lịch dạy) · Tài liệu (thư mục, file, link Drive) · Thành viên. Hạn chót công việc hiện trên `/lich` và Dashboard.
 
-**Bước 6 — Lịch Outlook + thông báo (thầy yêu cầu 09/12/2026, CHỜ CHỐT §9.4–9.7):** đồng bộ lịch Outlook qua link `.ics` (API route `/api/calendar/sync-ics` + `node-ical`, bảng `calendar_events`), khung Microsoft Graph; trung tâm thông báo (chuông + `notifications`); Web Push (`web-push`, VAPID, `user_push_subscriptions`); Zalo OA ZNS (`lib/zalo-service.ts`) + nút "Copy cho nhóm Zalo". **Không** nhắc việc / nhắc lịch qua email.
+**Bước 6 — Lịch Outlook + thông báo** ✅ chờ thầy duyệt (09/12/2026, `0011_calendar_notifications.sql`; thầy chốt: chưa có Zalo OA, Outlook lấy qua `.ics`, gộp Bước 5 + 6 deploy một lần): trang `/cai-dat` (kết nối lịch `.ics`, bật thông báo trên thiết bị); lịch Outlook trên `/lich` (tự đồng bộ khi mở nếu cũ hơn 30 phút + nút "Đồng bộ ngay"); chuông thông báo trên thanh tiêu đề; nút "Copy cho nhóm Zalo" (công việc, lịch họp, tóm tắt tuần). **Không** nhắc qua email. Còn lại, chờ thầy: Web Push khi đã tắt app (§9.5), Zalo OA ZNS (§9.6), Microsoft Graph 2 chiều (§9.7).
 
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
@@ -132,9 +135,9 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 2. ~~Sinh viên đăng nhập~~ — đã chốt: MSSV + mật khẩu, kích hoạt lần đầu bằng MSSV + họ tên (0009). Rủi ro còn lại: người biết MSSV + họ tên của bạn khác có thể kích hoạt trước; bạn thật báo GV bấm "Đặt lại".
 3. **Dung lượng:** giữ gói Free (1 GB) và giới hạn 20 MB/file, hay lên gói Pro khi cần?
 4. **Email phiếu điểm:** yêu cầu 09/12 nói "chỉ giữ lại gửi email thủ công khi giảng viên bấm gửi phiếu điểm cho sinh viên", nhưng 08/12 thầy đã chốt không dùng / không lưu email sinh viên (§5.1) và nút đó đã bị gỡ. Giữ §5.1 cho tới khi thầy xác nhận lại.
-5. **Khoá bí mật cho nhắc việc tự động:** Web Push cần `VAPID_PRIVATE_KEY`; nhắc theo giờ (cron) phải đọc hạn chót của mọi giảng viên ở phía máy chủ → cần khoá `service_role` (hoặc Edge Function + pg_cron). Cả hai chỉ để ở biến môi trường Vercel/Supabase, không vào repo. Cần thầy đồng ý (§2).
-6. **Zalo OA ZNS:** cần Zalo OA doanh nghiệp đã xác thực, mẫu ZNS được Zalo duyệt, tính phí theo tin, và **số điện thoại** của giảng viên. Tin nhắn yêu cầu của thầy bị cắt ở "Tại trang Cài đặt cá nhân,…": chờ phần còn lại.
-7. **Outlook Graph (2 chiều):** cần đăng ký ứng dụng Azure AD và thường cần quản trị IT của trường cấp quyền. Link `.ics` làm được ngay, không cần khoá bí mật.
+5. **Khoá bí mật cho nhắc việc khi đã tắt app:** hiện chuông + thông báo của trình duyệt chỉ chạy khi app đang mở. Web Push cần `VAPID_PRIVATE_KEY`; nhắc theo giờ (cron) phải đọc hạn chót của mọi giảng viên ở phía máy chủ → cần khoá `service_role` (hoặc Edge Function + pg_cron). Cả hai chỉ để ở biến môi trường Vercel/Supabase, không vào repo. Cần thầy đồng ý (§2).
+6. **Zalo OA ZNS:** thầy chưa có Zalo OA (09/12) → tạm dùng nút "Copy cho nhóm Zalo". Khi có: cần Zalo OA doanh nghiệp đã xác thực, mẫu ZNS được Zalo duyệt, tính phí theo tin, và **số điện thoại** của giảng viên.
+7. **Outlook Graph (2 chiều):** cần đăng ký ứng dụng Azure AD và thường cần quản trị IT của trường cấp quyền. Đã làm bản chỉ đọc qua link `.ics` (09/12); nếu trường tắt "Xuất bản lịch" thì phải nhờ IT.
 
 ## 10. Tiêu chí nghiệm thu
 

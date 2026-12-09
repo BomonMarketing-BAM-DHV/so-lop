@@ -186,7 +186,7 @@ function OutlookSection() {
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics" required inputMode="url" autoComplete="off" />
         </Field>
         <Field label="Màu">
-          <Select value={color} onChange={(e) => setColor(e.target.value as CatColor)} className="sm:w-32!">
+          <Select value={color} onChange={(e) => setColor(e.target.value as CatColor)}>
             {Object.entries(CAT_COLORS).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}
           </Select>
         </Field>
