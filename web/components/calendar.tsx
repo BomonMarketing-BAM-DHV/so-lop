@@ -40,10 +40,11 @@ function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
     >
       <div className="flex items-center justify-between gap-1">
         <span className="font-mono font-semibold text-cyan-100">{it.section_code}</span>
-        {it.session_no != null && <span className="text-slate-400 tabular-nums">B{it.session_no}</span>}
+        {it.session_no != null && <span className="shrink-0 text-slate-400 tabular-nums">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
       </div>
       {!compact && (
         <>
+          {it.course_name && <div className="truncate text-slate-300">{it.course_name}</div>}
           {slot && <div className="text-slate-200 tabular-nums">{slot}</div>}
           {it.room && (
             <div className="flex items-center gap-1 text-slate-300">
@@ -204,39 +205,26 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
 
   const days = Array.from({ length: view === "week" ? 7 : 42 }, (_, i) => addDays(from, i));
   const month = anchor.slice(0, 7);
+  const renderEntry = (e: Entry) =>
+    e.it ? (
+      <AgendaChip key={e.key} it={e.it} />
+    ) : (
+      <OutlookChip key={e.key} ev={e.ev!} color={outlook.colorOf.get(e.ev!.feed_id)?.color} onOpen={setOpenEv} />
+    );
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <Button variant="secondary" className="px-2" onClick={() => shift(-1)} aria-label={view === "week" ? "Tuần trước" : "Tháng trước"}>
-            <ChevronLeft size={16} />
-          </Button>
-          <Button variant="secondary" onClick={() => setAnchor(today)}>Hôm nay</Button>
-          <Button variant="secondary" className="px-2" onClick={() => shift(1)} aria-label={view === "week" ? "Tuần sau" : "Tháng sau"}>
-            <ChevronRight size={16} />
-          </Button>
-        </div>
-        <h2 className="text-lg font-semibold tabular-nums">
-          {view === "week" ? `Tuần ${dm(from)} – ${dm(to)}/${to.slice(0, 4)}` : MONTHS(anchor)}
-        </h2>
-        {loading && !err && <span className="text-xs text-slate-400">Đang tải…</span>}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {outlook.feeds.length > 0 ? (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="order-1 text-lg font-semibold tabular-nums md:order-2">
+          {view === "week" ? (
             <>
-              <label className="flex items-center gap-1.5 text-sm text-slate-300">
-                <input type="checkbox" checked={outlook.show} onChange={outlook.toggle} className="accent-sky-400" /> Lịch Outlook
-              </label>
-              <Button variant="secondary" onClick={outlook.syncNow} disabled={outlook.syncing} aria-label="Đồng bộ lịch Outlook ngay">
-                <RefreshCw size={15} className={cx(outlook.syncing && "motion-safe:animate-spin")} aria-hidden />
-                <span className="hidden sm:inline">{outlook.syncing ? "Đang đồng bộ…" : "Đồng bộ ngay"}</span>
-              </Button>
+              Tuần {dm(from)} – {dm(to)}<span className="hidden sm:inline">/{to.slice(0, 4)}</span>
             </>
           ) : (
-            <Link href="/cai-dat" className="text-sm text-sky-300 hover:underline">+ Kết nối lịch Outlook</Link>
+            MONTHS(anchor)
           )}
-        </div>
-        <div className="mirror flex rounded-xl p-0.5" role="tablist" aria-label="Kiểu xem">
+        </h2>
+        <div className="mirror order-2 ml-auto flex rounded-xl p-0.5 md:order-5 md:ml-0" role="tablist" aria-label="Kiểu xem">
           {(["week", "month"] as const).map((v) => (
             <button
               key={v}
@@ -249,6 +237,31 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
             </button>
           ))}
         </div>
+        <div className="order-3 flex items-center gap-1 md:order-1">
+          <Button variant="secondary" className="px-2" onClick={() => shift(-1)} aria-label={view === "week" ? "Tuần trước" : "Tháng trước"}>
+            <ChevronLeft size={16} />
+          </Button>
+          <Button variant="secondary" onClick={() => setAnchor(today)}>Hôm nay</Button>
+          <Button variant="secondary" className="px-2" onClick={() => shift(1)} aria-label={view === "week" ? "Tuần sau" : "Tháng sau"}>
+            <ChevronRight size={16} />
+          </Button>
+        </div>
+        {loading && !err && <span className="order-4 text-xs text-slate-400 md:order-3">Đang tải…</span>}
+        <div className="order-5 ml-auto flex flex-wrap items-center gap-2 md:order-4">
+          {outlook.feeds.length > 0 ? (
+            <>
+              <label className="flex items-center gap-1.5 text-sm text-slate-300">
+                <input type="checkbox" checked={outlook.show} onChange={outlook.toggle} className="accent-sky-400" /> Outlook
+              </label>
+              <Button variant="secondary" onClick={outlook.syncNow} disabled={outlook.syncing} aria-label="Đồng bộ lịch Outlook ngay">
+                <RefreshCw size={15} className={cx(outlook.syncing && "motion-safe:animate-spin")} aria-hidden />
+                <span className="hidden sm:inline">{outlook.syncing ? "Đang đồng bộ…" : "Đồng bộ ngay"}</span>
+              </Button>
+            </>
+          ) : (
+            <Link href="/cai-dat" className="text-sm text-sky-300 hover:underline">+ Lịch Outlook</Link>
+          )}
+        </div>
       </div>
       <ErrorText>{err}</ErrorText>
       {outlook.syncErr && (
@@ -259,7 +272,14 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={view} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-          <Card dense className="overflow-hidden">
+          <div className="md:hidden">
+            {view === "week" ? (
+              <MobileWeek days={days} today={today} byDay={byDay} render={renderEntry} />
+            ) : (
+              <MobileMonth days={days} month={month} today={today} byDay={byDay} render={renderEntry} />
+            )}
+          </div>
+          <Card dense className="hidden overflow-hidden md:block">
             <div className="hidden grid-cols-7 border-b border-white/10 text-center text-xs text-slate-300 md:grid">
               {DOW.map((d) => (
                 <div key={d} className="py-2">{d}</div>
@@ -313,7 +333,8 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           </Card>
         </motion.div>
       </AnimatePresence>
-      <div className="flex flex-wrap gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs" aria-label="Chú thích màu">
+        <span className="text-slate-400">Chú thích:</span>
         <HoloBadge tone="cyan">Buổi dạy</HoloBadge>
         <HoloBadge tone="amber">Hạn chót bài tập</HoloBadge>
         <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-400/10 px-2 py-0.5 text-xs font-medium text-fuchsia-200 ring-1 ring-inset ring-fuchsia-300/30">Hạn công việc bộ môn</span>
@@ -322,6 +343,82 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         )}
       </div>
       <OutlookDialog ev={openEv} feedName={openEv ? outlook.colorOf.get(openEv.feed_id)?.name : undefined} onClose={() => setOpenEv(null)} />
+    </div>
+  );
+}
+
+const DOW_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+const dotTone = (e: Entry) =>
+  e.ev ? "bg-sky-300" : e.it?.kind === "session" ? "bg-cyan-300" : e.it?.kind === "task" ? "bg-fuchsia-300" : "bg-amber-300";
+
+/** Điện thoại · tuần: mỗi ngày một dòng (thứ + ngày bên trái, lịch bên phải); ngày trống gọn một dòng. */
+function MobileWeek({ days, today, byDay, render }: { days: string[]; today: string; byDay: Map<string, Entry[]>; render: (e: Entry) => React.ReactNode }) {
+  return (
+    <Card dense className="divide-y divide-white/[0.07] overflow-hidden">
+      {days.map((d, i) => {
+        const items = byDay.get(d) ?? [];
+        const isToday = d === today;
+        return (
+          <div key={d} className={cx("flex gap-3 px-3", items.length ? "py-2.5" : "py-1.5", isToday && "bg-violet-500/[0.12]")}>
+            <div className={cx("w-11 shrink-0 text-center tabular-nums", isToday ? "text-violet-100" : d < today ? "text-slate-500" : "text-slate-300")}>
+              <div className="text-[11px] leading-4">{DOW_SHORT[i]}</div>
+              <div className={cx("mx-auto grid h-7 w-7 place-items-center rounded-full text-sm font-semibold", isToday && "bg-violet-500/60 text-white")}>{Number(d.slice(8, 10))}</div>
+              {isToday && <span className="sr-only">hôm nay</span>}
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5 self-center">
+              {items.length ? items.map(render) : <p className="text-xs text-slate-500">Không có lịch</p>}
+            </div>
+          </div>
+        );
+      })}
+    </Card>
+  );
+}
+
+/** Điện thoại · tháng: lịch tháng thu nhỏ (chấm màu theo loại), bấm một ngày để xem chi tiết bên dưới. */
+function MobileMonth({ days, month, today, byDay, render }: { days: string[]; month: string; today: string; byDay: Map<string, Entry[]>; render: (e: Entry) => React.ReactNode }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const sel = picked && picked.startsWith(month) ? picked : today.startsWith(month) ? today : `${month}-01`;
+  const weeks = days.slice(35).some((d) => d.startsWith(month)) ? 6 : 5;
+  const items = byDay.get(sel) ?? [];
+  const di = (new Date(sel + "T00:00:00Z").getUTCDay() + 6) % 7;
+  return (
+    <div className="space-y-3">
+      <Card dense className="p-2">
+        <div className="grid grid-cols-7 pb-1 text-center text-[11px] text-slate-400">
+          {DOW_SHORT.map((d) => <div key={d}>{d}</div>)}
+        </div>
+        <div className="grid grid-cols-7 gap-y-0.5">
+          {days.slice(0, weeks * 7).map((d) => {
+            const list = byDay.get(d) ?? [];
+            const out = !d.startsWith(month);
+            const isSel = d === sel;
+            const isToday = d === today;
+            return (
+              <button
+                key={d}
+                onClick={() => setPicked(d)}
+                aria-pressed={isSel}
+                aria-label={`${dm(d)}${list.length ? `, ${list.length} mục` : ""}${isToday ? ", hôm nay" : ""}`}
+                className={cx("flex h-12 flex-col items-center justify-start gap-1 rounded-xl pt-1.5 tabular-nums", isSel ? "bg-violet-500/35 ring-1 ring-inset ring-violet-300/40" : "active:bg-white/10", out && "opacity-40")}
+              >
+                <span className={cx("grid h-6 w-6 place-items-center rounded-full text-sm", isToday ? "bg-cyan-400/80 font-semibold text-slate-950" : isSel ? "font-semibold text-white" : "text-slate-200")}>
+                  {Number(d.slice(8, 10))}
+                </span>
+                <span className="flex h-1.5 gap-0.5" aria-hidden>
+                  {list.slice(0, 3).map((e) => <span key={e.key} className={cx("h-1.5 w-1.5 rounded-full", dotTone(e))} />)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+      <Card dense className="space-y-2 p-3">
+        <h3 className="text-sm font-semibold text-slate-100">
+          {DOW[di]}, {dm(sel)}{sel === today && <span className="ml-1.5 font-normal text-violet-200">· Hôm nay</span>}
+        </h3>
+        {items.length ? <div className="space-y-1.5">{items.map(render)}</div> : <p className="text-sm text-slate-400">Không có buổi dạy, hạn chót hay lịch họp.</p>}
+      </Card>
     </div>
   );
 }
