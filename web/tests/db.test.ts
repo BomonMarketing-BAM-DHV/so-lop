@@ -55,11 +55,12 @@ beforeAll(async () => {
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
     create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
     alter table storage.objects enable row level security;
+    grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated;
     set search_path = public, extensions;
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -452,5 +453,181 @@ describe("0009: sinh viên đăng nhập bằng MSSV, không email", () => {
     expect((await as<{ n: number }>(T1, `select reset_student_login($1) n`, [e]))[0].n).toBe(1);
     expect((await as<{ activated: boolean }>(T1, `select activated from class_portal_accounts($1)`, [C]))[0].activated).toBe(false);
     await as(null, `select activate_student('MS0001', 'Nguyễn Thị Ánh', 'moi1234')`);
+  });
+});
+
+describe("0010: bộ môn — công việc, lịch, kho tài liệu", () => {
+  const T3 = "00000000-0000-0000-0000-000000000031"; // giảng viên ngoài bộ môn
+  let D = "";
+  beforeAll(async () => {
+    await as(T1, `select admin_invite_lecturer('gv3@example.com')`);
+    await signUp(T3, "gv3@example.com");
+  });
+
+  it("chỉ admin tạo bộ môn; admin là trưởng bộ môn; thêm thành viên là giảng viên", async () => {
+    await expect(as(T2, `select create_department('BM X')`)).rejects.toThrow(/quản trị/);
+    D = (await as<{ id: string }>(T1, `select create_department(' Bộ môn Marketing ', 'ĐH Văn Hiến') id`))[0].id;
+    expect(await as(T1, `select name, my_role, members from my_departments()`)).toEqual([{ name: "Bộ môn Marketing", my_role: "head", members: 1 }]);
+    expect(await as(T1, `select count(*)::int n from task_categories where department_id = $1`, [D])).toEqual([{ n: 5 }]);
+    expect(await as(T2, `select * from my_departments()`)).toHaveLength(0);
+    await expect(as(T2, `select * from dept_members($1)`, [D])).rejects.toThrow(/thành viên/);
+    const cand = await as<{ user_id: string }>(T1, `select user_id from dept_candidates($1)`, [D]);
+    expect(cand.map((c) => c.user_id).sort()).toEqual([T2, T3]);
+    await expect(as(T1, `select dept_set_member($1, $2)`, [D, X])).rejects.toThrow(/giảng viên/);
+    await as(T1, `select dept_set_member($1, $2, 'member', 'Thư ký')`, [D, T2]);
+    await expect(as(T2, `select dept_set_member($1, $2)`, [D, T3])).rejects.toThrow(/trưởng bộ môn/);
+    await expect(as(T1, `select dept_set_member($1, $2, 'member')`, [D, T1])).rejects.toThrow(/ít nhất một/);
+    const m = await as<{ user_id: string; role: string; title: string }>(T2, `select user_id, role, title from dept_members($1)`, [D]);
+    expect(m).toEqual([{ user_id: T1, role: "head", title: "Trưởng bộ môn" }, { user_id: T2, role: "member", title: "Thư ký" }]);
+    await expect(as(T2, `update departments set name = 'Đổi' where id = $1 returning id`, [D])).resolves.toEqual([]);
+    await expect(as(T2, `insert into department_members (department_id, user_id) values ($1, $2)`, [D, T3])).rejects.toThrow(/permission/);
+  });
+
+  it("công việc: thành viên tạo / giao / đổi trạng thái; người ngoài không thấy", async () => {
+    const t = (await as<{ id: string }>(T2, `insert into dept_tasks (department_id, title, due_at, priority) values ($1, 'Soạn đề cương IMC', '2026-12-20 17:00+07', 'high') returning id`, [D]))[0].id;
+    await as(T2, `insert into dept_task_assignees values ($1, $2), ($1, $3)`, [t, T1, T2]);
+    await expect(as(T2, `insert into dept_task_assignees values ($1, $2)`, [t, T3])).rejects.toThrow(/row-level security/);
+    await expect(as(T3, `insert into dept_tasks (department_id, title) values ($1, 'Lạ')`, [D])).rejects.toThrow(/row-level security/);
+    expect(await as(T3, `select * from dept_tasks`)).toHaveLength(0);
+    expect(await as(X, `select * from dept_tasks`)).toHaveLength(0);
+    // danh mục mặc định; chỉ trưởng bộ môn sửa; danh mục bộ môn khác bị chặn
+    const cats = await as<{ id: string; name: string }>(T2, `select id, name from task_categories where department_id = $1 order by sort_order`, [D]);
+    expect(cats.map((c) => c.name)).toEqual(["Giảng dạy & Khảo thí", "Hành chính Bộ môn", "Nghiên cứu Khoa học", "Hướng dẫn Sinh viên", "Sự kiện & Đối ngoại"]);
+    await expect(as(T2, `insert into task_categories (department_id, name) values ($1, 'Lạ')`, [D])).rejects.toThrow(/row-level security/);
+    await as(T1, `insert into task_categories (department_id, name, color) values ($1, 'Tuyển sinh', 'rose')`, [D]);
+    await as(T2, `update dept_tasks set category_id = $2 where id = $1`, [t, cats[0].id]);
+    const D2 = (await as<{ id: string }>(T1, `select create_department('BM khác') id`))[0].id;
+    const other = (await as<{ id: string }>(T1, `select id from task_categories where department_id = $1 limit 1`, [D2]))[0].id;
+    await expect(as(T2, `update dept_tasks set category_id = $2 where id = $1`, [t, other])).rejects.toThrow(/Danh mục/);
+    // hạn chót lên Thời khoá biểu của người phụ trách
+    expect(await as(T2, `select title from my_task_deadlines('2026-12-01', '2026-12-31')`)).toEqual([{ title: "Soạn đề cương IMC" }]);
+    expect(await as(T3, `select * from my_task_deadlines('2026-12-01', '2026-12-31')`)).toHaveLength(0);
+    const r = await as<{ status: string; done: boolean }>(T1, `update dept_tasks set status = 'done' where id = $1 returning status, completed_at is not null done`, [t]);
+    expect(r).toEqual([{ status: "done", done: true }]);
+    const back = await as<{ done: boolean }>(T1, `update dept_tasks set status = 'doing', department_id = gen_random_uuid() where id = $1 returning completed_at is not null done, department_id = '${D}' same`, [t]);
+    expect(back).toEqual([{ done: false, same: true }]);
+    await as(T1, `insert into dept_task_comments (task_id, body) values ($1, 'Em gửi bản nháp nhé')`, [t]);
+    expect(await as(T2, `select body from dept_task_comments where task_id = $1`, [t])).toHaveLength(1);
+    // T1 là trưởng bộ môn: xoá được việc của T2; xoá thành viên thì gỡ khỏi người phụ trách
+    await as(T1, `select dept_set_member($1, $2)`, [D, T3]);
+    await as(T3, `insert into dept_task_assignees values ($1, $2)`, [t, T3]);
+    await as(T1, `select dept_remove_member($1, $2)`, [D, T3]);
+    expect(await as(T1, `select user_id from dept_task_assignees where task_id = $1 order by 1`, [t])).toEqual([{ user_id: T1 }, { user_id: T2 }]);
+    expect(await as(T3, `select * from dept_tasks`)).toHaveLength(0);
+    const t2 = (await as<{ id: string }>(T1, `insert into dept_tasks (department_id, title) values ($1, 'Việc của trưởng BM') returning id`, [D]))[0].id;
+    expect(await as(T2, `delete from dept_tasks where id = $1 returning id`, [t2])).toHaveLength(0);
+    expect(await as(T1, `delete from dept_tasks where id = $1 returning id`, [t2])).toHaveLength(1);
+  });
+
+  it("lịch làm việc: chỉ người tạo hoặc trưởng bộ môn sửa / xoá", async () => {
+    const e = (await as<{ id: string }>(T1, `insert into dept_events (department_id, title, starts_at, ends_at, location)
+      values ($1, 'Họp bộ môn', '2026-12-15 08:00+07', '2026-12-15 10:00+07', 'P.301') returning id`, [D]))[0].id;
+    await expect(as(T1, `insert into dept_events (department_id, title, starts_at, ends_at) values ($1, 'Sai', '2026-12-15 10:00+07', '2026-12-15 08:00+07')`, [D])).rejects.toThrow(/check/);
+    expect(await as(T2, `select title from dept_events`)).toEqual([{ title: "Họp bộ môn" }]);
+    expect(await as(T2, `update dept_events set title = 'Đổi' where id = $1 returning id`, [e])).toHaveLength(0);
+    expect(await as(T3, `select * from dept_events`)).toHaveLength(0);
+    const own = (await as<{ id: string }>(T2, `insert into dept_events (department_id, title, starts_at, kind) values ($1, 'Hạn nộp đề thi', '2026-12-18', 'deadline') returning id`, [D]))[0].id;
+    expect(await as(T1, `delete from dept_events where id = $1 returning id`, [own])).toHaveLength(1);
+  });
+
+  it("kho tài liệu: link + file trong Storage của đúng bộ môn; thư mục còn tài liệu không xoá được", async () => {
+    const f = (await as<{ id: string }>(T2, `insert into dept_folders (department_id, name) values ($1, 'Đề cương') returning id`, [D]))[0].id;
+    await as(T2, `insert into dept_documents (department_id, folder_id, kind, title, url) values ($1, $2, 'link', 'Đề cương IMC (Drive)', 'https://drive.google.com/x')`, [D, f]);
+    await expect(as(T2, `insert into dept_documents (department_id, kind, title, url) values ($1, 'link', 'Sai', 'javascript:alert(1)')`, [D])).rejects.toThrow(/check/);
+    const path = `${D}/abc_de-cuong.pdf`;
+    await expect(as(T2, `insert into dept_documents (department_id, kind, title, storage_path) values ($1, 'file', 'Sai', 'khac/x.pdf')`, [D])).rejects.toThrow(/bộ môn/);
+    await as(T2, `insert into dept_documents (department_id, kind, title, storage_path, size_bytes) values ($1, 'file', 'Đề cương PDF', $2, 3145728)`, [D, path]);
+    await as(T2, `insert into storage.objects (bucket_id, name) values ('department', $1)`, [path]);
+    await expect(as(T3, `insert into storage.objects (bucket_id, name) values ('department', $1)`, [`${D}/la.pdf`])).rejects.toThrow(/row-level security/);
+    expect(await as(T3, `select * from storage.objects where bucket_id = 'department'`)).toHaveLength(0);
+    expect(await as(T1, `select name from storage.objects where bucket_id = 'department'`)).toHaveLength(1);
+    expect(await as(T3, `select * from dept_documents`)).toHaveLength(0);
+    await expect(as(T2, `delete from dept_folders where id = $1`, [f])).rejects.toThrow(/foreign key/);
+    expect((await as<{ files: number; storage_mb: string }>(T1, `select files, storage_mb from admin_department_storage() where name = 'Bộ môn Marketing'`))[0]).toEqual({ files: 1, storage_mb: "3.0" });
+    // đính kèm công việc
+    const task = (await as<{ id: string }>(T2, `select id from dept_tasks limit 1`))[0].id;
+    await as(T2, `insert into dept_documents (department_id, task_id, kind, title, url) values ($1, $2, 'link', 'Mẫu đề thi', 'https://x.example/de')`, [D, task]);
+    expect(await as(T1, `select title from dept_documents where task_id = $1`, [task])).toEqual([{ title: "Mẫu đề thi" }]);
+    await expect(as(T2, `select * from admin_department_storage()`)).rejects.toThrow(/quản trị/);
+    // T3 (ngoài bộ môn) không xoá được; T2 người tải lên xoá được
+    expect(await as(T3, `delete from storage.objects where name = $1 returning id`, [path])).toHaveLength(0);
+    expect(await as(T2, `delete from storage.objects where name = $1 returning id`, [path])).toHaveLength(1);
+  });
+
+  it("giảng viên bị khoá mất quyền đọc bộ môn", async () => {
+    await as(T1, `select admin_set_role($1, 'student')`, [T2]);
+    expect(await as(T2, `select * from dept_tasks`)).toHaveLength(0);
+    expect(await as(T2, `select * from my_departments()`)).toHaveLength(0);
+    await as(T1, `select admin_set_role($1, 'lecturer')`, [T2]);
+    expect(await as(T2, `select * from dept_events`)).toHaveLength(1);
+  });
+});
+
+describe("0011: lịch Outlook (.ics) + thông báo", () => {
+  const T4 = "00000000-0000-0000-0000-000000000041";
+  let D = "";
+  let F = "";
+  beforeAll(async () => {
+    await as(T1, `select admin_invite_lecturer('gv4@example.com')`);
+    await signUp(T4, "gv4@example.com");
+    D = (await as<{ id: string }>(T1, `select create_department('BM Thông báo') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2)`, [D, T4]);
+  });
+
+  it("lịch .ics: chỉ chủ sở hữu thấy / đồng bộ; giới hạn 5 lịch", async () => {
+    await expect(as(T4, `insert into calendar_feeds (url) values ('http://x.example/a.ics')`)).rejects.toThrow(/check/);
+    await expect(as(X, `insert into calendar_feeds (url) values ('https://x.example/a.ics')`)).rejects.toThrow(/row-level security/);
+    F = (await as<{ id: string }>(T4, `insert into calendar_feeds (name, url) values ('Outlook trường', 'webcal://outlook.office365.com/owa/calendar/abc/calendar.ics') returning id`))[0].id;
+    const at = Date.now();
+    const ev = JSON.stringify([
+      { uid: "a", title: "Họp khoa", starts_at: new Date(at + 3 * 3600e3).toISOString(), ends_at: new Date(at + 4 * 3600e3).toISOString(), location: "P.201" },
+      { uid: "a", title: "Họp khoa (trùng)", starts_at: new Date(at + 3 * 3600e3).toISOString() },
+      { uid: "b", title: "", starts_at: "2026-12-24T17:00:00Z", ends_at: "2026-12-25T17:00:00Z", all_day: true },
+    ]);
+    await expect(as(T1, `select sync_calendar_feed($1, $2::jsonb)`, [F, ev])).rejects.toThrow(/Không tìm thấy/);
+    expect(await as(T4, `select sync_calendar_feed($1, $2::jsonb) n`, [F, ev])).toEqual([{ n: 2 }]);
+    expect(await as(T4, `select title, all_day from calendar_events order by starts_at`)).toEqual([
+      { title: "Họp khoa", all_day: false }, { title: "(Không tiêu đề)", all_day: true },
+    ]);
+    expect(await as(T1, `select * from calendar_events`)).toHaveLength(0);
+    expect(await as(T1, `select * from calendar_feeds`)).toHaveLength(0);
+    await expect(as(T4, `insert into calendar_events (feed_id, user_id, uid, title, starts_at, ends_at) values ($1, $2, 'x', 'x', now(), now())`, [F, T4])).rejects.toThrow(/permission/);
+    await as(T4, `select sync_calendar_feed($1, '[]', 'Link không mở được')`, [F]);
+    expect(await as(T4, `select event_count, last_error from calendar_feeds`)).toEqual([{ event_count: 2, last_error: "Link không mở được" }]);
+    for (let i = 0; i < 4; i++) await as(T4, `insert into calendar_feeds (url) values ($1)`, [`https://x.example/${i}.ics`]);
+    await expect(as(T4, `insert into calendar_feeds (url) values ('https://x.example/9.ics')`)).rejects.toThrow(/Tối đa 5/);
+    await as(T4, `delete from calendar_feeds where id <> $1`, [F]);
+  });
+
+  it("thông báo: giao việc, bình luận, chờ duyệt, lịch họp; không tự báo cho chính mình", async () => {
+    const t = (await as<{ id: string }>(T1, `insert into dept_tasks (department_id, title, due_at) values ($1, 'Chấm thi', now() + interval '5 hours') returning id`, [D]))[0].id;
+    await as(T1, `insert into dept_task_assignees values ($1, $2), ($1, $3)`, [t, T1, T4]);
+    await as(T4, `insert into dept_task_comments (task_id, body) values ($1, 'Em nhận')`, [t]);
+    await as(T4, `update dept_tasks set status = 'review' where id = $1`, [t]);
+    await as(T4, `insert into dept_events (department_id, title, starts_at, participants) values ($1, 'Họp riêng', now() + interval '2 hours', array[$2]::uuid[])`, [D, T4]);
+    const n4 = await as<{ kind: string; title: string; link: string }>(T4, `select kind, title, link from notifications order by created_at, title`);
+    expect(n4).toEqual([{ kind: "task", title: "Được giao việc: Chấm thi", link: `/bo-mon?task=${t}` }]);
+    const n1 = await as<{ title: string }>(T1, `select title from notifications where title ~ 'Chấm thi|Họp riêng' order by title`);
+    expect(n1.map((x) => x.title)).toEqual(["Chờ duyệt: Chấm thi", "Đồng nghiệp bình luận: Chấm thi"]); // họp riêng của T4: T1 không được mời
+    expect(await as(T1, `select * from notifications where user_id <> $1`, [T1])).toHaveLength(0);
+    await expect(as(T1, `insert into notifications (user_id, kind, title) values ($1, 'task', 'Giả')`, [T4])).rejects.toThrow(/permission/);
+    await expect(as(T1, `select notify_user($1, 'task', 'x', null, null, null)`, [T4])).rejects.toThrow(/permission/);
+  });
+
+  it("nhắc trong 24 giờ tới: hạn việc, họp, Outlook, buổi dạy; không nhắc trùng", async () => {
+    const C = (await as<{ id: string }>(T4, `select create_demo_class() id`))[0].id;
+    await db.query(`insert into class_schedules (id, class_id, weekday, start_time, room)
+      values ('00000000-0000-0000-0000-0000000000c1', $1, 1, ((now() + interval '3 hours') at time zone 'Asia/Ho_Chi_Minh')::time, 'B.105')`, [C]);
+    await db.query(`update sessions set date = ((now() + interval '3 hours') at time zone 'Asia/Ho_Chi_Minh')::date,
+      schedule_id = '00000000-0000-0000-0000-0000000000c1' where class_id = $1 and no = 1`, [C]);
+    const unread = (await as<{ n: number }>(T4, `select refresh_my_reminders() n`))[0].n;
+    const kinds = await as<{ kind: string }>(T4, `select kind from notifications where read_at is null order by kind`);
+    expect(kinds.map((k) => k.kind)).toEqual(["event", "outlook", "task", "task_due", "teaching"]);
+    expect(unread).toBe(5);
+    expect((await as<{ n: number }>(T4, `select refresh_my_reminders() n`))[0].n).toBe(5);
+    await as(T4, `update notifications set read_at = now()`);
+    expect((await as<{ n: number }>(T4, `select refresh_my_reminders() n`))[0].n).toBe(0);
+    await expect(as(T4, `update notifications set title = 'x'`)).rejects.toThrow(/permission/);
+    expect((await as<{ n: number }>(X, `select refresh_my_reminders() n`))[0].n).toBe(0);
   });
 });

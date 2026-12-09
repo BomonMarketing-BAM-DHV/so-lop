@@ -2,6 +2,29 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-09 (tối) · Claude B — Bước 6: lịch Outlook (.ics), chuông thông báo, Copy cho nhóm Zalo
+Thầy chốt: chưa có Zalo OA, chưa làm Microsoft Graph → lấy lịch Outlook qua link .ics; gộp Bước 5 + 6 deploy một lần (PR #7).
+Đã xong:
+- `0011_calendar_notifications.sql` (+ kiểm thử PGlite): `calendar_feeds` / `calendar_events` (chỉ chủ sở hữu thấy; ghi qua `sync_calendar_feed`, tối đa 5 lịch / 3000 sự kiện), `notifications` + trigger (được giao việc, bình luận, Chờ duyệt / Hoàn thành, lịch họp mới) + `refresh_my_reminders()` (nhắc 24 giờ tới: hạn việc, họp bộ môn, họp Outlook, buổi dạy, hạn bài tập). Không gửi email.
+- API `/api/calendar/sync-ics`: dùng phiên đăng nhập của GV (khoá publishable, không khoá bí mật), chỉ nhận https/webcal, chặn IP nội bộ + kiểm tra lại sau mỗi chuyển hướng, 8 MB / 15 giây; `node-ical` mở rộng lịch lặp (−30 → +180 ngày), đổi múi giờ Windows của Outlook.
+- Trang `/cai-dat` (hướng dẫn từng bước lấy link ICS, đồng bộ ngay, đổi màu, ngắt kết nối; bật thông báo trên thiết bị khi app đang mở). `/lich` hiện lịch Outlook (viền nét đứt), tự đồng bộ nếu cũ hơn 30 phút. Chuông 🔔 trên thanh tiêu đề (nhóm Công việc / Lịch họp / Giảng dạy, mở thẳng công việc qua `/bo-mon?task=`). Nút "Copy cho nhóm Zalo" ở công việc, lịch họp, Tổng quan (tóm tắt 7 ngày).
+- Thử bằng Playwright trên Supabase local (máy tính + iPhone), đồng bộ thật một file .ics mẫu qua Internet.
+
+Cần A: không có.
+
+Còn chờ thầy: Web Push khi đã tắt app (cần khoá VAPID + cron, §9.5); Zalo OA (§9.6); email phiếu điểm (§9.4).
+
+## 2026-12-09 · Claude B — Bước 5: Không gian Bộ môn (công việc, lịch làm việc, kho tài liệu)
+Đã xong:
+- `0010_department.sql` (+ kiểm thử PGlite, đã chạy thử trên Supabase local): bộ môn + thành viên, danh mục công việc màu, công việc (người phụ trách, hạn chót ngày giờ, checklist, trao đổi, đính kèm), lịch làm việc, kho tài liệu (bucket `department`). Chỉ thành viên bộ môn đọc/ghi; GV ngoài bộ môn và sinh viên không thấy gì (có kiểm thử). File chạy một lần cho Supabase thật: `supabase/nang-cap/2026-12-09-bo-mon-lich-thong-bao.sql` (gộp cả 0011).
+- Trang `/bo-mon` (5 tab). Hạn công việc mình phụ trách hiện trên `/lich` và khung "Hạn chót sắp tới" ở Dashboard. Trang Quản trị cộng dung lượng kho tài liệu bộ môn.
+- Thử bằng Playwright (3 giảng viên, máy tính + iPhone): tạo bộ môn, thêm thành viên, giao việc, kéo thả, danh sách, danh mục, đính kèm link, lịch họp / sự kiện cả ngày, tải file, giảng viên ngoài bộ môn bị chặn.
+
+Cần A:
+- Không cần nhập dữ liệu bộ môn; thầy tự tạo trên app. Bảng mới không chứa dữ liệu sinh viên.
+
+Đang chờ thầy: Bước 6 (Outlook, Web Push, Zalo), xem CLAUDE.md §9.4–9.7.
+
 ## 2026-12-08 (khuya, cuối) · Claude B — Bước 4: điểm danh + QR, bài tập/form, đơn từ, xác nhận điểm, cài đặt lớp, Cổng sinh viên
 Đã xong:
 - `0008_student_portal.sql`: `link_my_student`, `my_classes`, `my_group_members`, `confirm_my_grades` (+ kiểm thử PGlite). File chạy một lần cho Supabase thật: `supabase/nang-cap/2026-12-08-buoc-4.sql`.

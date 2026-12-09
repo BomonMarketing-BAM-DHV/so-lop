@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, LayoutGrid, LogOut, ShieldCheck, Sparkles } from "lucide-react";
+import { Building2, CalendarDays, LayoutGrid, LogOut, Settings, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
@@ -7,11 +7,13 @@ import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME, TEACHER_DISPLAY } from "@/lib/brand";
 import { useAuth } from "./auth";
 import { LoginForm } from "./login-form";
+import { NotificationBell } from "./notification-bell";
 import { Button, Card, cx, Spinner } from "./ui";
 
 const NAV = [
   { href: "/", label: "Lớp học", icon: LayoutGrid },
   { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
+  { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
 ];
 
 /** Khung trang giảng viên: kiểm tra đăng nhập + vai trò, thanh tiêu đề kính. */
@@ -68,6 +70,10 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden text-sm text-slate-300 lg:inline">{isAdmin ? TEACHER_DISPLAY : profile.full_name}</span>
+            <NotificationBell />
+            <Link href="/cai-dat" aria-label="Cài đặt cá nhân" title="Cài đặt cá nhân" className="grid h-9 w-9 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.07] hover:text-white">
+              <Settings size={17} aria-hidden />
+            </Link>
             <Button variant="ghost" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất">
               <LogOut size={16} />
               <span className="hidden sm:inline">Đăng xuất</span>
