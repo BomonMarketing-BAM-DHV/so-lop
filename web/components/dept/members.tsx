@@ -44,7 +44,7 @@ export function MembersPanel({ onLeft }: { onLeft: () => void }) {
                 <div className="flex flex-wrap items-center gap-2 font-medium">
                   {displayName(m)}
                   {m.user_id === meId && <span className="text-xs text-slate-400">(tôi)</span>}
-                  {m.role === "head" && <Badge tone="violet"><Crown size={11} aria-hidden /> Trưởng bộ môn</Badge>}
+                  {m.role === "head" && <Badge tone="violet"><Crown size={11} aria-hidden /> Quản lý</Badge>}
                   {!m.active && <Badge tone="rose">Tài khoản đã khoá</Badge>}
                 </div>
                 <div className="truncate text-xs text-slate-400">
@@ -149,10 +149,10 @@ function RoleDialog({ m, onClose, onDone }: { m: Member; onClose: () => void; on
 function RoleFields({ role, setRole, title, setTitle }: { role: DeptRole; setRole: (r: DeptRole) => void; title: string; setTitle: (t: string) => void }) {
   return (
     <>
-      <Field label="Quyền trong bộ môn" hint="Trưởng bộ môn: thêm / gỡ thành viên, sửa / xoá mọi công việc, lịch, tài liệu.">
+      <Field label="Quyền trong bộ môn" hint="Quản lý (trưởng / phó bộ môn): thêm / gỡ thành viên, phân công giảng dạy, sửa / xoá mọi công việc, lịch, tài liệu.">
         <Select value={role} onChange={(e) => setRole(e.target.value as DeptRole)}>
           <option value="member">Thành viên</option>
-          <option value="head">Trưởng bộ môn</option>
+          <option value="head">Quản lý bộ môn (trưởng / phó)</option>
         </Select>
       </Field>
       <Field label="Chức danh (hiển thị)">

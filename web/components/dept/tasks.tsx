@@ -282,7 +282,7 @@ function TaskList({ tasks, catById, onOpen, onMove }: { tasks: Task[]; catById: 
   );
 }
 
-function TaskDialog({ task, initialStatus, categories, onClose, onSaved }: {
+export function TaskDialog({ task, initialStatus, categories, onClose, onSaved }: {
   task: Task | null; initialStatus: TaskStatus; categories: Category[]; onClose: () => void; onSaved: () => void;
 }) {
   const { dept, meId, isHead, byId } = useDept();

@@ -33,6 +33,11 @@ export type Task = {
   updated_at: string;
   completed_at: string | null;
   assignees: string[];
+  /** Việc sinh từ kế hoạch học kỳ (0012) */
+  term_id?: string | null;
+  milestone_id?: string | null;
+  offering_id?: string | null;
+  section_id?: string | null;
 };
 export type Comment = { id: string; task_id: string; user_id: string | null; body: string; created_at: string };
 
@@ -168,3 +173,42 @@ export function normalizeUrl(raw: string) {
 
 /** Việc đã quá hạn (chưa xong và hạn đã qua). */
 export const isOverdue = (t: Pick<Task, "status" | "due_at">, now = Date.now()) => t.status !== "done" && !!t.due_at && Date.parse(t.due_at) < now;
+
+// ===== Học kỳ của bộ môn: phân công giảng dạy + đầu việc (0012) =====
+export type Term = { id: string; department_id: string; name: string; start_date: string | null; end_date: string | null; is_current: boolean; created_at: string };
+export type Offering = { id: string; term_id: string; course_code: string | null; course_name: string; credits: number | null; coordinator_id: string | null; note: string | null; created_at: string };
+export type Section = { id: string; offering_id: string; section_code: string; lecturer_id: string | null; lecturer_name: string | null; students: number | null; note: string | null; created_at: string };
+export type MilestoneScope = "term" | "course" | "section";
+export type Milestone = { id: string; term_id: string; title: string; scope: MilestoneScope; checklist: string[]; due_at: string | null; sort_order: number };
+
+export const SCOPE_LABEL: Record<MilestoneScope, string> = {
+  term: "Cả bộ môn (1 việc)",
+  course: "Mỗi môn (1 việc / môn)",
+  section: "Mỗi lớp (1 việc / lớp)",
+};
+
+/** "MAR421 · Truyền thông marketing tích hợp" */
+export const courseLabel = (o: Pick<Offering, "course_code" | "course_name">) => (o.course_code ? `${o.course_code} · ${o.course_name}` : o.course_name);
+
+/** Khoá ô trong bảng tiến độ: đầu việc × (bộ môn | môn | lớp). */
+export const cellKey = (milestoneId: string, offeringId?: string | null, sectionId?: string | null) => `${milestoneId}|${offeringId ?? ""}|${sectionId ?? ""}`;
+
+/** Tiến độ 1 việc: "✓", "2/4" (checklist), hoặc trạng thái. */
+export function taskProgress(t: Pick<Task, "status" | "checklist">): { done: boolean; text: string } {
+  if (t.status === "done") return { done: true, text: "Xong" };
+  if (t.checklist.length) return { done: false, text: `${t.checklist.filter((c) => c.done).length}/${t.checklist.length}` };
+  return { done: false, text: STATUS_LABEL[t.status] };
+}
+
+/** Đếm số lớp / môn mỗi giảng viên dạy trong học kỳ. */
+export function workload(sections: Pick<Section, "offering_id" | "lecturer_id">[]): Map<string, { sections: number; courses: number }> {
+  const m = new Map<string, { sections: number; courses: Set<string> }>();
+  for (const s of sections) {
+    if (!s.lecturer_id) continue;
+    const x = m.get(s.lecturer_id) ?? { sections: 0, courses: new Set<string>() };
+    x.sections++;
+    x.courses.add(s.offering_id);
+    m.set(s.lecturer_id, x);
+  }
+  return new Map([...m].map(([k, v]) => [k, { sections: v.sections, courses: v.courses.size }]));
+}

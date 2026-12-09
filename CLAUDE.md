@@ -71,6 +71,11 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
 - `0011`: **Lịch Outlook + thông báo** (chỉ chủ sở hữu đọc):
   - `calendar_feeds` (link `.ics` đã "Xuất bản" của Outlook/Google, màu, lỗi lần cuối; tối đa 5/GV), `calendar_events` (chỉ đọc; ghi qua `sync_calendar_feed(feed, events, error)`, thay toàn bộ sự kiện của 1 lịch). API `/api/calendar/sync-ics` tải link bằng phiên của GV (không khoá bí mật), `node-ical` mở rộng lịch lặp −30 → +180 ngày.
   - `notifications` (kind `task`/`task_due`/`event`/`outlook`/`teaching`/`deadline`, `ref_id` chống trùng, GV chỉ được đánh dấu đã đọc / xoá). Trigger: được giao việc, bình luận, Chờ duyệt/Hoàn thành, lịch họp mới. `refresh_my_reminders()`: app gọi khi mở + mỗi 5 phút, tạo nhắc 24 giờ tới.
+- `0012`: **Học kỳ & phân công giảng dạy của bộ môn** (đọc: thành viên; sửa: role `head` = trưởng/phó bộ môn, hoặc admin):
+  - `dept_terms` (học kỳ của bộ môn, khác `semesters` riêng từng GV; 1 học kỳ hiện tại), `dept_offerings` (môn: mã môn tuỳ chọn, tên, tín chỉ, GV phụ trách môn), `dept_sections` (lớp học phần + GV dạy; GV chưa có tài khoản ghi `lecturer_name`). 1 môn nhiều lớp / nhiều GV, 1 GV nhiều lớp.
+  - `dept_milestones` (đầu việc, phạm vi `term`/`course`/`section`, mục con, hạn). `dept_create_term` tạo sẵn 6 đầu việc (Phân lớp, Phân công giảng viên, Nộp điểm giữa kỳ, Nộp đề thi: đề/đáp án/biên bản/phiếu thẩm định, Chấm bài thi, Nộp điểm cuối kỳ) hoặc chép từ học kỳ cũ.
+  - `dept_sync_term_tasks(term)` sinh `dept_tasks` (cột mới `term_id`/`milestone_id`/`offering_id`/`section_id`, khoá sau khi tạo) giao đúng người; chạy lại không trùng, giữ việc đã tick, lớp đổi GV thì đổi người phụ trách việc chưa xong.
+  - Sau này: CTĐT → bảng môn theo **mã môn**, nối vào `dept_offerings.course_code`.
 
 ## 5. Ràng buộc bắt buộc
 
@@ -126,6 +131,8 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 **Bước 5 — Không gian Bộ môn** ✅ chờ thầy duyệt (09/12/2026, `0010_department.sql`): trang `/bo-mon` với các tab Tổng quan · Công việc (Kanban kéo thả kính + Danh sách, danh mục màu, đính kèm, trao đổi, checklist) · Lịch làm việc (tháng, bật kèm hạn công việc và lịch dạy) · Tài liệu (thư mục, file, link Drive) · Thành viên. Hạn chót công việc hiện trên `/lich` và Dashboard.
 
 **Bước 6 — Lịch Outlook + thông báo** ✅ chờ thầy duyệt (09/12/2026, `0011_calendar_notifications.sql`; thầy chốt: chưa có Zalo OA, Outlook lấy qua `.ics`, gộp Bước 5 + 6 deploy một lần): trang `/cai-dat` (kết nối lịch `.ics`, bật thông báo trên thiết bị); lịch Outlook trên `/lich` (tự đồng bộ khi mở nếu cũ hơn 30 phút + nút "Đồng bộ ngay"); chuông thông báo trên thanh tiêu đề; nút "Copy cho nhóm Zalo" (công việc, lịch họp, tóm tắt tuần). **Không** nhắc qua email. Còn lại, chờ thầy: Web Push khi đã tắt app (§9.5), Zalo OA ZNS (§9.6), Microsoft Graph 2 chiều (§9.7).
+
+**Bước 7 — Học kỳ & phân công giảng dạy** ✅ chờ thầy duyệt (09/12/2026, `0012_dept_terms.sql`): tab "Học kỳ & phân công" ở `/bo-mon`: phân công (theo môn / theo giảng viên), đầu việc học kỳ, nút "Chia việc theo phân công", bảng tiến độ đầu việc × môn / lớp có tick hoàn thành. Bộ môn hiện có: Bộ môn Marketing (Khoa Quản trị kinh doanh - Marketing), 4 giảng viên. Vai trò `head` hiển thị là "Quản lý bộ môn (trưởng / phó)".
 
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 

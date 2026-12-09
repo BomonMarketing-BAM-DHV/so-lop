@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-09 (khuya) · Claude B — Bước 7: Học kỳ & phân công giảng dạy của bộ môn
+Thầy cho biết: chỉ có 1 bộ môn Marketing (Khoa Quản trị kinh doanh - Marketing), 4 giảng viên (thầy + phó trưởng bộ môn + 2 GV). Mỗi học kỳ: môn – GV phụ trách (nhiều lớp / nhiều GV), các đầu việc phân lớp, phân GV, nộp điểm giữa kỳ, nộp đề thi (đề, đáp án, biên bản, phiếu thẩm định), chấm bài… cần chia việc và tick hoàn thành. Sau này đưa CTĐT lên để quản lý theo mã môn.
+Đã xong:
+- `0012_dept_terms.sql` (+ kiểm thử PGlite): học kỳ bộ môn, môn, lớp + GV, đầu việc, `dept_create_term`, `dept_sync_term_tasks`. File chạy một lần: `supabase/nang-cap/2026-12-09-hoc-ky-phan-cong.sql`.
+- Tab "Học kỳ & phân công": Phân công (theo môn / theo GV, thêm nhiều lớp một lần, sĩ số, GV ghi tên khi chưa có tài khoản), Đầu việc (sửa tên, phạm vi, mục con, hạn), Tiến độ (bảng đầu việc × môn / lớp, tick ô, mở chi tiết, lọc "của tôi").
+- Playwright trên Supabase local (máy tính + iPhone): 2 môn, 5 lớp, 3 GV → 19 việc; GV tick trên iPhone, nhận 4 thông báo giao việc.
+
+Cần A: không có (không có dữ liệu sinh viên).
+
 ## 2026-12-09 (tối) · Claude B — Bước 6: lịch Outlook (.ics), chuông thông báo, Copy cho nhóm Zalo
 Thầy chốt: chưa có Zalo OA, chưa làm Microsoft Graph → lấy lịch Outlook qua link .ics; gộp Bước 5 + 6 deploy một lần (PR #7).
 Đã xong:

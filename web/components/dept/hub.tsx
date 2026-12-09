@@ -14,10 +14,12 @@ import { MembersPanel } from "./members";
 import { DeptOverview, type DeptTab } from "./overview";
 import { DeptProvider, type DeptCtx } from "./shared";
 import { TasksBoard } from "./tasks";
+import { TermsPanel } from "./terms";
 
 const TABS: { k: DeptTab; label: string }[] = [
   { k: "tong-quan", label: "Tổng quan" },
   { k: "cong-viec", label: "Công việc" },
+  { k: "hoc-ky", label: "Học kỳ & phân công" },
   { k: "lich", label: "Lịch làm việc" },
   { k: "tai-lieu", label: "Tài liệu" },
   { k: "thanh-vien", label: "Thành viên" },
@@ -171,6 +173,7 @@ export function DepartmentHub() {
             <motion.div key={`${sel}-${activeTab}`} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
               {activeTab === "tong-quan" && <DeptOverview go={setTab} />}
               {activeTab === "cong-viec" && <TasksBoard focusTask={focusTask} onFocused={() => setFocusTask(null)} />}
+              {activeTab === "hoc-ky" && <TermsPanel />}
               {activeTab === "lich" && <DeptCalendar />}
               {activeTab === "tai-lieu" && <DocsLibrary />}
               {activeTab === "thanh-vien" && <MembersPanel onLeft={() => { setMembers(null); loadDepts(); }} />}

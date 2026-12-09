@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -629,5 +629,86 @@ describe("0011: lịch Outlook (.ics) + thông báo", () => {
     expect((await as<{ n: number }>(T4, `select refresh_my_reminders() n`))[0].n).toBe(0);
     await expect(as(T4, `update notifications set title = 'x'`)).rejects.toThrow(/permission/);
     expect((await as<{ n: number }>(X, `select refresh_my_reminders() n`))[0].n).toBe(0);
+  });
+});
+
+describe("0012: phân công giảng dạy + tiến độ học kỳ", () => {
+  const H = "00000000-0000-0000-0000-000000000051"; // phó trưởng bộ môn
+  const L = "00000000-0000-0000-0000-000000000052"; // giảng viên
+  const O = "00000000-0000-0000-0000-000000000053"; // giảng viên ngoài bộ môn
+  let D = "";
+  let TERM = "";
+  beforeAll(async () => {
+    for (const [id, e] of [[H, "pho@example.com"], [L, "gvl@example.com"], [O, "ngoai@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [e]);
+      await signUp(id, e);
+    }
+    D = (await as<{ id: string }>(T1, `select create_department('BM Marketing HK') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2, 'head', 'Phó trưởng bộ môn')`, [D, H]);
+    await as(T1, `select dept_set_member($1, $2)`, [D, L]);
+  });
+
+  it("chỉ trưởng / phó bộ môn tạo học kỳ; có 6 đầu việc mặc định", async () => {
+    await expect(as(L, `select dept_create_term($1, '2026-2027 HK2')`, [D])).rejects.toThrow(/trưởng/);
+    TERM = (await as<{ id: string }>(H, `select dept_create_term($1, '2026-2027 HK2', '2027-01-05', '2027-05-30') id`, [D]))[0].id;
+    const ms = await as<{ title: string; scope: string; checklist: string[] }>(L, `select title, scope, checklist from dept_milestones where term_id = $1 order by sort_order`, [TERM]);
+    expect(ms.map((m) => `${m.scope}:${m.title}`)).toEqual([
+      "term:Phân lớp", "term:Phân công giảng viên", "section:Nộp điểm giữa kỳ", "course:Nộp đề thi", "section:Chấm bài thi", "section:Nộp điểm cuối kỳ",
+    ]);
+    expect(ms[3].checklist).toEqual(["Đề thi", "Đáp án", "Biên bản", "Phiếu thẩm định"]);
+    expect(await as(O, `select * from dept_terms`)).toHaveLength(0);
+  });
+
+  it("phân công: 1 môn nhiều lớp / nhiều GV; GV phải là thành viên; thành viên chỉ xem", async () => {
+    const imc = (await as<{ id: string }>(H, `insert into dept_offerings (term_id, department_id, course_code, course_name, credits) values ($1, gen_random_uuid(), ' mar421 ', 'Truyền thông marketing tích hợp', 3) returning id`, [TERM]))[0].id;
+    const crm = (await as<{ id: string }>(H, `insert into dept_offerings (term_id, department_id, course_name, coordinator_id) values ($1, $2, 'Quản trị quan hệ khách hàng', $3) returning id`, [TERM, D, T1]))[0].id;
+    expect(await as(H, `select course_code, department_id = $2 ok from dept_offerings where id = $1`, [imc, D])).toEqual([{ course_code: "MAR421", ok: true }]);
+    await as(H, `insert into dept_sections (offering_id, department_id, section_code, lecturer_id, students) values ($1, $4, 'MAR42106', $2, 120), ($1, $4, 'MAR42107', $3, 110), ($1, $4, 'MAR42108', null, 90)`, [imc, T1, L, D]);
+    await as(H, `insert into dept_sections (offering_id, department_id, section_code, lecturer_id) values ($1, $3, 'DH24MK01', $2), ($1, $3, 'DH24MK02', $2)`, [crm, L, D]);
+    await as(H, `update dept_sections set lecturer_name = 'ThS. Thỉnh giảng' where section_code = 'MAR42108'`);
+    await expect(as(H, `insert into dept_sections (offering_id, department_id, section_code, lecturer_id) values ($1, $3, 'X', $2)`, [imc, O, D])).rejects.toThrow(/thành viên/);
+    await expect(as(L, `insert into dept_sections (offering_id, department_id, section_code) values ($1, $2, 'Y')`, [imc, D])).rejects.toThrow(/row-level security/);
+    expect(await as(L, `select section_code from dept_sections order by 1`)).toHaveLength(5);
+    expect(await as(O, `select * from dept_sections`)).toHaveLength(0);
+  });
+
+  it("sinh công việc từ đầu việc × phân công: đúng người, chạy lại không trùng, đổi GV thì đổi người phụ trách", async () => {
+    await as(H, `update dept_milestones set due_at = '2027-03-15 17:00+07' where term_id = $1 and title = 'Nộp đề thi'`, [TERM]);
+    await expect(as(L, `select * from dept_sync_term_tasks($1)`, [TERM])).rejects.toThrow(/trưởng/);
+    expect(await as(H, `select * from dept_sync_term_tasks($1)`, [TERM])).toEqual([{ created: 2 + 3 * 5 + 2, updated: 0 }]);
+    expect(await as(H, `select * from dept_sync_term_tasks($1)`, [TERM])).toEqual([{ created: 0, updated: 0 }]);
+    const mine = await as<{ title: string }>(L, `select t.title from dept_tasks t join dept_task_assignees a on a.task_id = t.id and a.user_id = $1 where t.term_id = $2 order by t.title`, [L, TERM]);
+    expect(mine.map((x) => x.title)).toEqual([
+      "Chấm bài thi · DH24MK01 (Quản trị quan hệ khách hàng)", "Chấm bài thi · DH24MK02 (Quản trị quan hệ khách hàng)", "Chấm bài thi · MAR42107 (Truyền thông marketing tích hợp)",
+      "Nộp điểm cuối kỳ · DH24MK01 (Quản trị quan hệ khách hàng)", "Nộp điểm cuối kỳ · DH24MK02 (Quản trị quan hệ khách hàng)", "Nộp điểm cuối kỳ · MAR42107 (Truyền thông marketing tích hợp)",
+      "Nộp điểm giữa kỳ · DH24MK01 (Quản trị quan hệ khách hàng)", "Nộp điểm giữa kỳ · DH24MK02 (Quản trị quan hệ khách hàng)", "Nộp điểm giữa kỳ · MAR42107 (Truyền thông marketing tích hợp)",
+      "Nộp đề thi · MAR421 Truyền thông marketing tích hợp",
+    ]);
+    const de = await as<{ checklist: { text: string }[]; due: string }>(T1, `select checklist, to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI') due from dept_tasks where title = 'Nộp đề thi · Quản trị quan hệ khách hàng'`);
+    expect(de[0].checklist.map((c) => c.text)).toEqual(["Đề thi", "Đáp án", "Biên bản", "Phiếu thẩm định"]);
+    expect(de[0].due).toBe("15/03 17:00");
+    // Phân lớp giao cho trưởng/phó bộ môn
+    expect(await as(L, `select a.user_id from dept_tasks t join dept_task_assignees a on a.task_id = t.id where t.title = 'Phân lớp · 2026-2027 HK2' order by 1`)).toEqual([{ user_id: T1 }, { user_id: H }]);
+    // GV tick hoàn thành; đổi GV lớp MAR42107 sang T1
+    await as(L, `update dept_tasks set status = 'done' where title like 'Nộp điểm giữa kỳ · MAR42107%'`);
+    await as(H, `update dept_sections set lecturer_id = $1 where section_code = 'MAR42107'`, [T1]);
+    await as(H, `select * from dept_sync_term_tasks($1)`, [TERM]);
+    const who = await as<{ title: string; users: string[] }>(H, `select split_part(t.title, ' · ', 1) title, array_agg(a.user_id order by a.user_id) users from dept_tasks t join dept_task_assignees a on a.task_id = t.id join dept_sections s on s.id = t.section_id where s.section_code = 'MAR42107' group by 1 order by 1`);
+    expect(who).toEqual([
+      { title: "Chấm bài thi", users: [T1] }, { title: "Nộp điểm cuối kỳ", users: [T1] }, { title: "Nộp điểm giữa kỳ", users: [L] }, // việc đã xong giữ người cũ
+    ]);
+    // không sửa được liên kết kế hoạch; xoá lớp thì xoá việc của lớp
+    await as(L, `update dept_tasks set section_id = null where title like 'Chấm bài thi · DH24MK01%'`);
+    expect(await as(L, `select count(*)::int n from dept_tasks where section_id is not null and title like 'Chấm bài thi · DH24MK01%'`)).toEqual([{ n: 1 }]);
+    await as(H, `delete from dept_sections where section_code = 'DH24MK02'`);
+    expect(await as(H, `select count(*)::int n from dept_tasks where title like '%DH24MK02%'`)).toEqual([{ n: 0 }]);
+  });
+
+  it("học kỳ mới chép đầu việc + phân công từ học kỳ cũ; chỉ 1 học kỳ hiện tại", async () => {
+    const t2 = (await as<{ id: string }>(H, `select dept_create_term($1, '2027-2028 HK1', null, null, $2, true) id`, [D, TERM]))[0].id;
+    expect(await as(L, `select name from dept_terms where is_current`)).toEqual([{ name: "2027-2028 HK1" }]);
+    expect(await as(L, `select count(*)::int n from dept_milestones where term_id = $1`, [t2])).toEqual([{ n: 6 }]);
+    expect(await as(L, `select count(*)::int n from dept_sections s join dept_offerings o on o.id = s.offering_id where o.term_id = $1`, [t2])).toEqual([{ n: 4 }]);
+    expect(await as(L, `select count(*)::int n from dept_tasks where term_id = $1`, [t2])).toEqual([{ n: 0 }]);
   });
 });
