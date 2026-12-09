@@ -251,7 +251,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           {outlook.feeds.length > 0 ? (
             <>
               <label className="flex items-center gap-1.5 text-sm text-slate-300">
-                <input type="checkbox" checked={outlook.show} onChange={outlook.toggle} className="accent-sky-400" /> Outlook
+                <input type="checkbox" checked={outlook.show} onChange={outlook.toggle} className="accent-sky-400" /> Lịch ngoài
               </label>
               <Button variant="secondary" onClick={outlook.syncNow} disabled={outlook.syncing} aria-label="Đồng bộ lịch Outlook ngay">
                 <RefreshCw size={15} className={cx(outlook.syncing && "motion-safe:animate-spin")} aria-hidden />
@@ -259,7 +259,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
               </Button>
             </>
           ) : (
-            <Link href="/cai-dat" className="text-sm text-sky-300 hover:underline">+ Lịch Outlook</Link>
+            <Link href="/cai-dat" className="text-sm text-sky-300 hover:underline">+ Thêm lịch Outlook / Google</Link>
           )}
         </div>
       </div>
@@ -339,7 +339,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         <HoloBadge tone="amber">Hạn chót bài tập</HoloBadge>
         <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-400/10 px-2 py-0.5 text-xs font-medium text-fuchsia-200 ring-1 ring-inset ring-fuchsia-300/30">Hạn công việc bộ môn</span>
         {outlook.feeds.length > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-sky-300/40 bg-sky-400/10 px-2 py-0.5 text-xs font-medium text-sky-200">Lịch Outlook (viền nét đứt)</span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-sky-300/40 bg-sky-400/10 px-2 py-0.5 text-xs font-medium text-sky-200">Lịch Outlook / Google (viền nét đứt)</span>
         )}
       </div>
       <OutlookDialog ev={openEv} feedName={openEv ? outlook.colorOf.get(openEv.feed_id)?.name : undefined} onClose={() => setOpenEv(null)} />

@@ -1,6 +1,6 @@
 "use client";
 // Cài đặt cá nhân: kết nối lịch Outlook (.ics), bật thông báo trên trình duyệt, ghi chú Zalo.
-import { Bell, BellOff, CalendarRange, ExternalLink, MessageCircle, RefreshCw, Trash2 } from "lucide-react";
+import { Bell, BellOff, CalendarRange, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CAT_COLORS, type CatColor } from "@/lib/dept";
 import { FeedError, normalizeFeedUrl } from "@/lib/feed-url";
@@ -8,6 +8,7 @@ import {
   browserNotifyOn, browserNotifySupported, disableBrowserNotify, enableBrowserNotify,
 } from "@/lib/notifications";
 import { fetchFeeds, syncFeed, type CalendarFeed } from "@/lib/outlook";
+import { subscribeLinks } from "@/lib/ics-export";
 import { vnDateTime } from "@/lib/datetime";
 import { sb, viError } from "@/lib/supabase/client";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Spinner, cx } from "./ui";
@@ -17,6 +18,7 @@ export function PersonalSettings() {
     <div className="mx-auto max-w-3xl space-y-5">
       <h1 className="text-xl font-semibold">Cài đặt cá nhân</h1>
       <OutlookSection />
+      <ExportSection />
       <NotifySection />
       <Card dense className="space-y-2 p-5 text-sm">
         <h2 className="flex items-center gap-2 font-semibold"><MessageCircle size={18} className="text-cyan-300" aria-hidden /> Gửi nhắc việc qua Zalo</h2>
@@ -33,6 +35,7 @@ function OutlookSection() {
   const [feeds, setFeeds] = useState<CalendarFeed[] | null>(null);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
+  const [src, setSrc] = useState<"outlook" | "google">("outlook");
   const [name, setName] = useState("Lịch Outlook");
   const [url, setUrl] = useState("");
   const [color, setColor] = useState<CatColor>("sky");
@@ -77,8 +80,11 @@ function OutlookSection() {
     if (/\/calendar\.html(\?|$)/i.test(clean)) {
       return setErr("Đây là link HTML (xem trên trình duyệt). Hãy copy link ICS — link kết thúc bằng .ics.");
     }
+    if (/calendar\.google\.com/i.test(clean) && !/\/ical\//i.test(clean)) {
+      return setErr("Đây là link xem / nhúng của Google Calendar. Hãy copy “Địa chỉ bí mật ở định dạng iCal” (link có chữ /ical/ và kết thúc bằng .ics).");
+    }
     setBusy("new");
-    const { data, error } = await sb().from("calendar_feeds").insert({ name: name.trim() || "Lịch Outlook", url: clean, color }).select("id").single();
+    const { data, error } = await sb().from("calendar_feeds").insert({ name: name.trim() || (src === "google" ? "Lịch Google" : "Lịch Outlook"), url: clean, color }).select("id").single();
     if (error) {
       setBusy(null);
       return setErr(/calendar_feeds_user_id_url_key/.test(error.message) ? "Link này đã được kết nối rồi." : viError(error));
@@ -97,7 +103,7 @@ function OutlookSection() {
   }
 
   async function remove(f: CalendarFeed) {
-    if (!confirm(`Ngắt kết nối "${f.name}"? Các sự kiện của lịch này sẽ biến khỏi Thời khoá biểu (lịch gốc trong Outlook không bị ảnh hưởng).`)) return;
+    if (!confirm(`Ngắt kết nối "${f.name}"? Các sự kiện của lịch này sẽ biến khỏi Thời khoá biểu (lịch gốc trong Outlook / Google không bị ảnh hưởng).`)) return;
     const { error } = await sb().from("calendar_feeds").delete().eq("id", f.id);
     if (error) setErr(viError(error));
     load();
@@ -106,10 +112,29 @@ function OutlookSection() {
   return (
     <Card dense className="space-y-4 p-5">
       <div>
-        <h2 className="flex items-center gap-2 font-semibold"><CalendarRange size={18} className="text-sky-300" aria-hidden /> Kết nối Lịch Outlook</h2>
-        <p className="mt-1 text-sm text-slate-300">Lịch họp trong Outlook (email trường) sẽ hiện trên Thời khoá biểu cùng lịch dạy và hạn công việc, kèm nhắc trước 24 giờ ở chuông thông báo.</p>
+        <h2 className="flex items-center gap-2 font-semibold"><CalendarRange size={18} className="text-sky-300" aria-hidden /> Thêm lịch từ Outlook / Google (Gmail)</h2>
+        <p className="mt-1 text-sm text-slate-300">Lịch họp trong Outlook hoặc Google Calendar sẽ hiện trên Thời khoá biểu cùng lịch dạy và hạn công việc, kèm nhắc trước 24 giờ ở chuông thông báo.</p>
       </div>
 
+      <div className="mirror flex w-fit rounded-xl p-0.5" role="tablist" aria-label="Lấy lịch từ">
+        {([["outlook", "Outlook (email trường)"], ["google", "Google (Gmail)"]] as const).map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={src === k}
+            onClick={() => {
+              setSrc(k);
+              setName((n) => (n === "Lịch Outlook" || n === "Lịch Google" ? (k === "google" ? "Lịch Google" : "Lịch Outlook") : n));
+              setColor((c) => (c === "sky" || c === "emerald" ? (k === "google" ? "emerald" : "sky") : c));
+            }}
+            className={cx("rounded-lg px-3 py-1 text-sm", src === k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {src === "outlook" ? (
       <details className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm" open={feeds?.length === 0}>
         <summary className="cursor-pointer font-medium text-sky-200">Cách lấy link lịch .ics từ Outlook (làm 1 lần, khoảng 2 phút)</summary>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-slate-300">
@@ -133,9 +158,33 @@ function OutlookSection() {
           <li>Chọn “Chỉ xem rảnh/bận” thì lịch chỉ hiện chữ “Busy”, không có tên cuộc họp.</li>
           <li>Link ICS giống chìa khoá: ai có link đều xem được lịch. App chỉ cho chính thầy/cô thấy link này. Muốn thu hồi: vào lại chỗ trên bấm <b>Huỷ xuất bản (Unpublish)</b>.</li>
           <li>Outlook cập nhật bản xuất bản sau vài phút (đôi khi lâu hơn). App tự đồng bộ khi mở Thời khoá biểu (nếu đã quá 30 phút) và khi bấm “Đồng bộ ngay”.</li>
-          <li>Lịch Google cũng dùng được: Cài đặt lịch → “Địa chỉ bí mật ở định dạng iCal”.</li>
         </ul>
       </details>
+      ) : (
+        <details className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm" open>
+          <summary className="cursor-pointer font-medium text-sky-200">Cách lấy link lịch .ics từ Google Calendar (Gmail), khoảng 1 phút</summary>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-slate-300">
+            <li>
+              Mở{" "}
+              <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-cyan-300 underline">
+                Cài đặt Google Calendar <ExternalLink size={12} aria-hidden />
+              </a>{" "}
+              trên <b>máy tính</b> (app Google Calendar trên điện thoại không có mục này), đăng nhập Gmail.
+            </li>
+            <li>Cột bên trái, mục <b>Cài đặt cho lịch của tôi</b>: bấm vào tên lịch cần lấy (thường là tên của thầy/cô).</li>
+            <li>Kéo xuống gần cuối, mục <b>Tích hợp lịch</b> (Integrate calendar).</li>
+            <li>Ở ô <b>Địa chỉ bí mật ở định dạng iCal</b> (Secret address in iCal format): bấm biểu tượng <b>sao chép</b>. Link có dạng <code className="text-xs">https://calendar.google.com/calendar/ical/…/private-…/basic.ics</code>.</li>
+            <li>Dán vào ô <b>Link lịch .ics</b> bên dưới rồi bấm <b>Kết nối & đồng bộ</b>.</li>
+          </ol>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-400">
+            <li>Không dùng “Địa chỉ công khai” hay link “Nhúng” (embed): hai link đó không có chi tiết cuộc họp nếu lịch không công khai.</li>
+            <li>Gmail của trường (Google Workspace) không có ô “Địa chỉ bí mật”: quản trị của trường đã tắt; thầy/cô dùng Gmail cá nhân hoặc nhờ IT bật.</li>
+            <li>Link bí mật giống chìa khoá: ai có link đều xem được lịch. Muốn thu hồi: cũng ở chỗ đó bấm <b>Đặt lại</b> (Reset), rồi dán link mới vào app.</li>
+            <li>Muốn lấy nhiều lịch Google (lịch cá nhân, lịch lớp…): lặp lại cho từng lịch, tối đa 5 lịch.</li>
+          </ul>
+        </details>
+      )}
+
 
       <ErrorText>{err}</ErrorText>
       <Notice>{info}</Notice>
@@ -183,7 +232,7 @@ function OutlookSection() {
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
         </Field>
         <Field label="Link lịch .ics">
-          <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics" required inputMode="url" autoComplete="off" />
+          <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={src === "google" ? "https://calendar.google.com/calendar/ical/…/basic.ics" : "https://outlook.office365.com/owa/calendar/…/calendar.ics"} required inputMode="url" autoComplete="off" />
         </Field>
         <Field label="Màu">
           <Select value={color} onChange={(e) => setColor(e.target.value as CatColor)}>
@@ -194,6 +243,108 @@ function OutlookSection() {
           <Button type="submit" disabled={busy != null || !url.trim()}>{busy === "new" ? "Đang kết nối…" : "Kết nối & đồng bộ"}</Button>
         </div>
       </form>
+    </Card>
+  );
+}
+
+type ExportRow = { token: string; created_at: string; last_fetched_at: string | null };
+
+/** Xuất lịch dạy + công việc ra link .ics để Google Calendar / Lịch iPhone / Outlook đăng ký theo dõi. */
+function ExportSection() {
+  const [row, setRow] = useState<ExportRow | null | undefined>(undefined);
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data, error } = await sb().from("calendar_exports").select("token, created_at, last_fetched_at").maybeSingle();
+    if (error) {
+      setErr(viError(error));
+      setRow(null);
+    } else setRow(data as ExportRow | null);
+  }, []);
+  useEffect(() => {
+    Promise.resolve().then(load);
+  }, [load]);
+
+  async function enable(again: boolean) {
+    if (again && !confirm("Tạo link mới? Link cũ ngừng hoạt động ngay: các app lịch đang dùng link cũ sẽ không cập nhật nữa, thầy/cô cần thêm lại link mới.")) return;
+    setBusy(true);
+    setErr("");
+    const { error } = await sb().rpc("calendar_export_enable");
+    if (error) setErr(viError(error));
+    await load();
+    setBusy(false);
+  }
+  async function disable() {
+    if (!confirm("Tắt xuất lịch? Link hiện tại ngừng hoạt động; lịch đã thêm vào Google / iPhone / Outlook sẽ không cập nhật nữa (thầy/cô xoá lịch đó bên app kia).")) return;
+    setBusy(true);
+    const { error } = await sb().rpc("calendar_export_disable");
+    if (error) setErr(viError(error));
+    await load();
+    setBusy(false);
+  }
+
+  const url = row && typeof window !== "undefined" ? `${window.location.origin}/api/calendar/export/${row.token}.ics` : "";
+  const links = url ? subscribeLinks(url, "Sổ lớp") : null;
+  async function copy() {
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <Card dense className="space-y-3 p-5 text-sm">
+      <div>
+        <h2 className="flex items-center gap-2 font-semibold"><Share2 size={18} className="text-emerald-300" aria-hidden /> Xuất lịch sang app khác</h2>
+        <p className="mt-1 text-slate-300">
+          Đưa <b>lịch dạy</b>, <b>hạn nộp bài</b>, <b>hạn công việc bộ môn</b> và <b>lịch họp bộ môn</b> sang Google Calendar, Lịch trên iPhone / Mac hoặc Outlook. App kia tự cập nhật (khoảng 1–12 giờ một lần, tuỳ app), có nhắc trước 30 phút với buổi dạy và trước 1 ngày với hạn chót.
+        </p>
+      </div>
+      <ErrorText>{err}</ErrorText>
+      {row === undefined ? (
+        <Spinner />
+      ) : !row ? (
+        <Button onClick={() => enable(false)} disabled={busy}><Share2 size={15} aria-hidden /> Tạo link lịch của tôi</Button>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input readOnly value={url} aria-label="Link lịch .ics" className="min-w-0 flex-1 font-mono text-xs" onFocus={(e) => e.target.select()} />
+            <Button variant="secondary" onClick={copy}><Copy size={15} aria-hidden /> {copied ? "Đã copy" : "Copy link"}</Button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <a href={links!.google} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 hover:bg-white/[0.08]">
+              <span><b>Google Calendar</b><br /><span className="text-xs text-slate-400">Mở trên máy tính → bấm “Thêm”</span></span><ExternalLink size={14} aria-hidden />
+            </a>
+            <a href={links!.webcal} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 hover:bg-white/[0.08]">
+              <span><b>Lịch iPhone / Mac</b><br /><span className="text-xs text-slate-400">Bấm trên iPhone/Mac → “Đăng ký”</span></span><ExternalLink size={14} aria-hidden />
+            </a>
+            <a href={links!.outlookWork} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 hover:bg-white/[0.08]">
+              <span><b>Outlook (email trường)</b><br /><span className="text-xs text-slate-400">Microsoft 365 → “Nhập”</span></span><ExternalLink size={14} aria-hidden />
+            </a>
+            <a href={links!.outlookPersonal} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 hover:bg-white/[0.08]">
+              <span><b>Outlook.com cá nhân</b><br /><span className="text-xs text-slate-400">Hotmail / Outlook.com</span></span><ExternalLink size={14} aria-hidden />
+            </a>
+          </div>
+          <details className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <summary className="cursor-pointer font-medium text-emerald-200">Thêm bằng tay (nếu nút trên không mở được)</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-300">
+              <li><b>Google Calendar</b> (trên máy tính): bên trái, cạnh “Lịch khác” bấm <b>+</b> → <b>Từ URL</b> → dán link → <b>Thêm lịch</b>.</li>
+              <li><b>iPhone</b>: Cài đặt → Lịch → Tài khoản → Thêm tài khoản → Khác → <b>Thêm lịch đã đăng ký</b> → dán link.</li>
+              <li><b>Mac</b>: app Lịch → Tệp → <b>Đăng ký lịch mới</b> → dán link.</li>
+              <li><b>Outlook trên web</b>: Lịch → <b>Thêm lịch</b> → <b>Đăng ký từ web</b> → dán link.</li>
+            </ul>
+          </details>
+          <p className="text-xs text-slate-400">
+            {row.last_fetched_at ? `App lịch tải lần gần nhất: ${vnDateTime(row.last_fetched_at)}.` : "Chưa app nào tải link này."} Lịch chỉ đọc (sửa trên app kia không đổi dữ liệu ở đây) và không có tên / MSSV sinh viên.
+            Link giống chìa khoá: ai có link đều xem được lịch, đừng gửi lên nhóm chung.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => enable(true)} disabled={busy}><RefreshCw size={15} aria-hidden /> Tạo link mới</Button>
+            <Button variant="ghost" onClick={disable} disabled={busy}><Trash2 size={15} aria-hidden /> Tắt xuất lịch</Button>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }

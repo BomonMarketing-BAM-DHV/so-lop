@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -768,5 +768,49 @@ describe("0013: kiểm quyền file trên Cloudflare R2 (r2_check)", () => {
     expect(await as(T1, `select r2_check('delete', $1) n`, [key])).toEqual([{ n: 0 }]);
     expect(await as(M6, `select r2_check('read', $1) n`, [key])).toEqual([{ n: 0 }]);
     await expect(as(M6, `select r2_check('rename', $1)`, [key])).rejects.toThrow(/không hợp lệ/);
+  });
+});
+
+describe("0014: xuất lịch .ics", () => {
+  const T7 = "00000000-0000-0000-0000-000000000071";
+  let TOKEN = "";
+  let C = "";
+  beforeAll(async () => {
+    await as(T1, `select admin_invite_lecturer('gv7@example.com')`);
+    await signUp(T7, "gv7@example.com");
+    C = (await as<{ id: string }>(T7, `select create_demo_class() id`))[0].id;
+    const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    await as(T7, `update classes set start_date = $2::date - 3, end_date = null where id = $1`, [C, today]);
+    await as(T7, `insert into class_schedules (class_id, weekday, start_time, end_time, room, period_from, period_to) values ($1, 1, '07:00', '09:30', 'A.301', 1, 3)`, [C]);
+    await as(T7, `select apply_class_schedule($1)`, [C]);
+    await as(T7, `insert into assignments (class_id, no, title, due_at, published) values ($1, 30, 'Tiểu luận', now() + interval '3 days', true)`, [C]);
+  });
+
+  it("chỉ GV tạo link; token 64 ký tự; tạo lại thì link cũ hết hiệu lực; tắt được", async () => {
+    await expect(as(null, `select calendar_export_enable()`)).rejects.toThrow(/permission denied/);
+    TOKEN = (await as<{ t: string }>(T7, `select calendar_export_enable() t`))[0].t;
+    expect(TOKEN).toMatch(/^[0-9a-f]{64}$/);
+    expect(await as(T7, `select token from calendar_exports`)).toEqual([{ token: TOKEN }]);
+    expect(await as(T2, `select * from calendar_exports`)).toHaveLength(0); // GV khác không thấy token
+    const items = await as<{ kind: string; title: string; location: string | null; all_day: boolean }>(null, `select * from calendar_export_items($1)`, [TOKEN]);
+    expect(items.filter((i) => i.kind === "session").length).toBeGreaterThan(5);
+    const s = items.find((i) => i.kind === "session")!;
+    expect(s.title).toMatch(/^Dạy DEMO01 · .*\(buổi \d+\)$/);
+    expect(s.location).toBe("A.301");
+    expect(s.all_day).toBe(false);
+    expect(items.some((i) => i.kind === "deadline" && i.title === "Hạn nộp: Tiểu luận · DEMO01")).toBe(true);
+    expect(JSON.stringify(items)).not.toMatch(/DEMO000\d/); // không có MSSV sinh viên
+    expect(await as(null, `select * from calendar_export_items($1)`, ["0".repeat(64)])).toHaveLength(0);
+    expect(await as(null, `select * from calendar_export_items('khong-hop-le')`)).toHaveLength(0);
+    const again = (await as<{ t: string }>(T7, `select calendar_export_enable() t`))[0].t;
+    expect(again).not.toBe(TOKEN);
+    expect(await as(null, `select * from calendar_export_items($1)`, [TOKEN])).toHaveLength(0);
+    expect((await as(null, `select * from calendar_export_items($1)`, [again])).length).toBeGreaterThan(0);
+    // GV bị khoá → rỗng
+    await as(T1, `select admin_set_role($1, 'student')`, [T7]);
+    expect(await as(null, `select * from calendar_export_items($1)`, [again])).toHaveLength(0);
+    await as(T1, `select admin_set_role($1, 'lecturer')`, [T7]);
+    await as(T7, `select calendar_export_disable()`);
+    expect(await as(null, `select * from calendar_export_items($1)`, [again])).toHaveLength(0);
   });
 });
