@@ -1,5 +1,5 @@
 "use client";
-import { CoursePicker } from "./course-picker";
+import { CatalogWarning, CoursePicker } from "./course-picker";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SCHOOLS } from "@/lib/brand";
@@ -30,7 +30,14 @@ function Level({ n, title, children }: { n: number; title: string; children: Rea
 }
 
 /** Chỉ render khi đang mở, nên mỗi lần mở là một form mới. */
-export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId, onCreated }: {
+/** Điền sẵn từ phân công của bộ môn ("Tạo lớp này trong Sổ lớp của tôi"). */
+export type ClassPrefill = {
+  deptSectionId: string; school: string; yearName: string; term: string; courseCode: string; courseName: string;
+  section: string; start: string; end: string; examDate: string | null; examForm: string | null;
+};
+
+export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId, onCreated, prefill }: {
+  prefill?: ClassPrefill;
   onClose: () => void;
   years: AcademicYear[];
   semesters: Semester[];
@@ -43,17 +50,17 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
   const [sources, setSources] = useState<SourceClass[]>([]);
   const [schools, setSchools] = useState<Opt[]>([]);
   const [courses, setCourses] = useState<{ code: string; name: string }[]>([]);
-  const [school, setSchool] = useState("");
-  const [yearName, setYearName] = useState(() => years.find((y) => y.id === def?.academic_year_id)?.name ?? years[0]?.name ?? guessYearName());
-  const [term, setTerm] = useState(def?.term ?? "HK1");
+  const [school, setSchool] = useState(prefill?.school ?? "");
+  const [yearName, setYearName] = useState(() => prefill?.yearName || (years.find((y) => y.id === def?.academic_year_id)?.name ?? years[0]?.name ?? guessYearName()));
+  const [term, setTerm] = useState(prefill?.term || def?.term || "HK1");
   const [sourceId, setSourceId] = useState("");
-  const [courseCode, setCourseCode] = useState("");
-  const [courseName, setCourseName] = useState("");
-  const [section, setSection] = useState("");
+  const [courseCode, setCourseCode] = useState(prefill?.courseCode ?? "");
+  const [courseName, setCourseName] = useState(prefill?.courseName ?? "");
+  const [section, setSection] = useState(prefill?.section ?? "");
   const [label, setLabel] = useState("");
   const [total, setTotal] = useState(15);
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
+  const [start, setStart] = useState(prefill?.start ?? "");
+  const [end, setEnd] = useState(prefill?.end ?? "");
   const [slots, setSlots] = useState<ScheduleSlot[]>([{ weekday: 1, period_from: 1, period_to: 4, start_time: "", end_time: "", room: "" }]);
   const [classId, setClassId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -157,6 +164,10 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
         if (error) throw error;
         id = data as string;
       }
+      if (prefill) {
+        // Nối lớp với phân công bộ môn + mang ngày thi sang (0016). Lỗi (chưa chạy nâng cấp) thì bỏ qua.
+        await c.from("classes").update({ dept_section_id: prefill.deptSectionId, exam_date: prefill.examDate, exam_form: prefill.examForm }).eq("id", id);
+      }
       if (start && slots.length) {
         const { error: e2 } = await c.from("classes").update({ start_date: start, end_date: end || null }).eq("id", id);
         if (e2) throw e2;
@@ -237,6 +248,7 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
               </datalist>
               <Input className="col-span-2" value={courseName} onChange={(e) => setCourseName(e.target.value)} placeholder="Quản trị quan hệ khách hàng" aria-label="Tên học phần" />
             </div>
+            <CatalogWarning code={courseCode} name={courseName} />
           </Level>
           <Level n={5} title="Lớp học phần">
             <div className="grid grid-cols-2 gap-3">

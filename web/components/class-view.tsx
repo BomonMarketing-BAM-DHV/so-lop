@@ -33,7 +33,12 @@ const TABS = [
 const byCode = (a: Enrollment, b: Enrollment) => a.students.student_code.localeCompare(b.students.student_code, "vi", { numeric: true });
 
 export function ClassView({ classId }: { classId: string }) {
-  const [tab, setTab] = useState<string>("diem");
+  // ?tab=diem-danh / cai-dat … (link từ Dashboard "Hôm nay", lịch hạn nộp điểm)
+  const [tab, setTab] = useState<string>(() => {
+    if (typeof window === "undefined") return "diem";
+    const t = new URLSearchParams(window.location.search).get("tab");
+    return TABS.some((x) => x.key === t) ? t! : "diem";
+  });
   const [cls, setCls] = useState<Cls | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -69,7 +74,7 @@ export function ClassView({ classId }: { classId: string }) {
       setLoading(true);
       const { data, error } = await sb()
         .from("classes")
-        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
+        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, exam_date, exam_form, grade_due_override, dept_section_id, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
         .eq("id", classId)
         .maybeSingle();
       if (error) setErr(viError(error));

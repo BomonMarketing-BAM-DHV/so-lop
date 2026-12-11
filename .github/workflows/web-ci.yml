@@ -1,0 +1,34 @@
+# Kiểm tra app Next.js (thư mục web/) cho mỗi PR và mỗi lần đẩy lên main.
+# Không cần khoá bí mật: kiểm thử database chạy trên PGlite trong máy ảo của GitHub.
+name: web-ci
+on:
+  pull_request:
+    paths: ["web/**", "supabase/**", ".github/workflows/web-ci.yml"]
+  push:
+    branches: [main]
+    paths: ["web/**", "supabase/**", ".github/workflows/web-ci.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run build

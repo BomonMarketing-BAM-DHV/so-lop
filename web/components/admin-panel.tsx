@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { r2Enabled } from "@/lib/files";
 import { useAuth } from "./auth";
+import { GradeRulesPanel } from "./grade-due";
 import { Badge, Button, Card, cx, ErrorText, Field, Input, Notice, Spinner } from "./ui";
 
 type Lecturer = {
@@ -205,6 +206,7 @@ export function AdminPanel() {
           </table>
         </div>
       </Card>
+      <GradeRulesPanel />
     </div>
   );
 }

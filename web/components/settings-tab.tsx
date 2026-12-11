@@ -7,6 +7,7 @@ import { DEFAULT_GRADING, withDefaults, type GradingConfig } from "@/lib/grading
 import { planSessions, shortDate, type ScheduleSlot } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, ScheduleRow } from "@/lib/types";
+import { ExamCard } from "./grade-due";
 import { SlotRows } from "./slot-rows";
 import { Button, Card, ErrorText, Field, Input, Notice, Select } from "./ui";
 
@@ -50,6 +51,7 @@ export function SettingsTab({ cls, onSaved, sessionsNeedReload }: { cls: Cls; on
       <PortalCard cls={cls} onSaved={onSaved} />
       <InfoCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
       <ScheduleCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
+      <ExamCard cls={cls} onSaved={onSaved} />
       <GradingCard cls={cls} onSaved={onSaved} />
     </div>
   );

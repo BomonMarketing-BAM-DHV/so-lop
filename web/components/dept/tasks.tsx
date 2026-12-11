@@ -16,6 +16,7 @@ import { Attachments, removeTaskFiles } from "./attachments";
 import { CopyZaloButton } from "../copy-zalo";
 import { taskZaloText } from "@/lib/zalo";
 import { Avatar, AvatarStack, MemberPicker, useDept } from "./shared";
+import { TaskAiButton } from "./task-ai";
 
 type Row = Omit<Task, "assignees" | "checklist"> & { checklist: CheckItem[] | null; dept_task_assignees: { user_id: string }[] };
 const toTask = (r: Row): Task => ({ ...r, checklist: r.checklist ?? [], assignees: r.dept_task_assignees.map((a) => a.user_id) });
@@ -45,6 +46,7 @@ export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [open, setOpen] = useState<Task | "new" | null>(null);
+  const [draft, setDraft] = useState<TaskDraft | undefined>();
   const [manageCats, setManageCats] = useState(false);
   const [newStatus, setNewStatus] = useState<TaskStatus>("todo");
   const [dragId, setDragId] = useState<string | null>(null);
@@ -129,7 +131,8 @@ export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null
         {overdue > 0 && <Badge tone="rose">{overdue} việc quá hạn</Badge>}
         <div className="ml-auto flex gap-2">
           {canManage && <Button variant="ghost" onClick={() => setManageCats(true)}><Settings2 size={16} /><span className="hidden lg:inline">Danh mục</span></Button>}
-          <Button onClick={() => { setNewStatus("todo"); setOpen("new"); }}><Plus size={16} /> Thêm việc</Button>
+          <TaskAiButton onDraft={(d) => { setNewStatus("todo"); setDraft(d); setOpen("new"); }} />
+          <Button onClick={() => { setNewStatus("todo"); setDraft(undefined); setOpen("new"); }}><Plus size={16} /> Thêm việc</Button>
         </div>
       </div>
       <ErrorText>{err}</ErrorText>
@@ -181,6 +184,7 @@ export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null
           task={open === "new" ? null : open}
           initialStatus={newStatus}
           categories={cats}
+          draft={open === "new" ? draft : undefined}
           onClose={() => setOpen(null)}
           onSaved={() => { setOpen(null); load(); }}
         />
@@ -282,18 +286,21 @@ function TaskList({ tasks, catById, onOpen, onMove }: { tasks: Task[]; catById: 
   );
 }
 
-export function TaskDialog({ task, initialStatus, categories, onClose, onSaved }: {
-  task: Task | null; initialStatus: TaskStatus; categories: Category[]; onClose: () => void; onSaved: () => void;
+/** Bản nháp việc mới (vd AI đọc từ ảnh chụp tin nhắn giao việc). */
+export type TaskDraft = { title: string; description: string | null; due: string; priority: Priority; checklist: string[] };
+
+export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, draft }: {
+  task: Task | null; initialStatus: TaskStatus; categories: Category[]; onClose: () => void; onSaved: () => void; draft?: TaskDraft;
 }) {
   const { dept, meId, isHead, byId } = useDept();
-  const [title, setTitle] = useState(task?.title ?? "");
-  const [description, setDescription] = useState(task?.description ?? "");
+  const [title, setTitle] = useState(task?.title ?? draft?.title ?? "");
+  const [description, setDescription] = useState(task?.description ?? draft?.description ?? "");
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? initialStatus);
-  const [priority, setPriority] = useState<Priority>(task?.priority ?? "normal");
+  const [priority, setPriority] = useState<Priority>(task?.priority ?? draft?.priority ?? "normal");
   const [categoryId, setCategoryId] = useState(task?.category_id ?? "");
-  const [due, setDue] = useState(toVNInput(task?.due_at));
-  const [assignees, setAssignees] = useState<string[]>(task?.assignees ?? []);
-  const [checklist, setChecklist] = useState<CheckItem[]>(task?.checklist ?? []);
+  const [due, setDue] = useState(task ? toVNInput(task.due_at) : (draft?.due ?? ""));
+  const [assignees, setAssignees] = useState<string[]>(task?.assignees ?? (draft ? [meId] : []));
+  const [checklist, setChecklist] = useState<CheckItem[]>(task?.checklist ?? (draft?.checklist ?? []).map((text, i) => ({ id: `ai${i}`, text, done: false })));
   const [newItem, setNewItem] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");

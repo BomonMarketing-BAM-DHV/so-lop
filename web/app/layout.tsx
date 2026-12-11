@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/components/auth";
+import { SwRegister } from "@/components/sw-register";
 import { GalaxyBackground } from "@/components/ui";
 import "./globals.css";
 
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full text-slate-50">
         <GalaxyBackground />
         <AuthProvider>{children}</AuthProvider>
+        <SwRegister />
       </body>
     </html>
   );

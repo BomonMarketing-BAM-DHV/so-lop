@@ -13,12 +13,49 @@ export type CatalogCourse = {
 
 const LAST = "solop.ctdt.pick";
 
+let cache: Promise<CatalogCourse[]> | null = null;
+/** Danh sách môn trong mọi CTĐT mình thấy được (nhớ trong phiên). */
+export function loadCatalog(): Promise<CatalogCourse[]> {
+  cache ??= Promise.resolve(sb().rpc("my_program_courses")).then(({ data }) => (data ?? []) as CatalogCourse[]);
+  return cache;
+}
+const norm = (s: string | null | undefined) => (s ?? "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
+
+/** So mã + tên môn với CTĐT: trả câu cảnh báo, hoặc "" nếu khớp / chưa có CTĐT. */
+export function catalogMismatch(all: CatalogCourse[], code: string, name: string): string {
+  const c = code.trim().toUpperCase();
+  if (!all.length || (!c && !name.trim())) return "";
+  const byCode = all.filter((x) => (x.course_code ?? "").toUpperCase() === c && c);
+  if (byCode.length) {
+    if (name.trim() && !byCode.some((x) => norm(x.course_name) === norm(name))) return `Mã ${c} trong CTĐT là môn “${byCode[0].course_name}”, khác tên đang nhập.`;
+    return "";
+  }
+  const byName = all.find((x) => norm(x.course_name) === norm(name));
+  if (byName?.course_code) return `Môn “${byName.course_name}” trong CTĐT có mã ${byName.course_code}${c ? `, không phải ${c}` : ""}.`;
+  if (c) return `Mã ${c} không có trong chương trình đào tạo nào của bộ môn. Kiểm tra lại nếu gõ nhầm.`;
+  return "";
+}
+
+/** Dòng cảnh báo vàng khi mã / tên môn lệch CTĐT. */
+export function CatalogWarning({ code, name }: { code: string; name: string }) {
+  const [all, setAll] = useState<CatalogCourse[]>([]);
+  useEffect(() => {
+    let alive = true;
+    loadCatalog().then((l) => alive && setAll(l));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const msg = catalogMismatch(all, code, name);
+  return msg ? <p role="status" className="text-xs text-amber-200">⚠ {msg}</p> : null;
+}
+
 export function CoursePicker({ departmentId, onPick }: { departmentId?: string; onPick: (c: CatalogCourse) => void }) {
   const [all, setAll] = useState<CatalogCourse[] | null>(null);
   const [prog, setProg] = useState("");
   useEffect(() => {
-    sb().rpc("my_program_courses").then(({ data }) => {
-      const list = ((data ?? []) as CatalogCourse[]).filter((c) => !departmentId || c.department_id === departmentId);
+    loadCatalog().then((data) => {
+      const list = data.filter((c) => !departmentId || c.department_id === departmentId);
       setAll(list);
       const last = localStorage.getItem(LAST) ?? "";
       setProg(list.some((c) => c.program_id === last) ? last : (list[0]?.program_id ?? ""));

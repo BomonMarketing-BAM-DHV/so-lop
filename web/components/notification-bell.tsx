@@ -1,6 +1,6 @@
 "use client";
 // Chuông thông báo ở thanh tiêu đề: huy hiệu số chưa đọc phát sáng, danh sách theo nhóm
-// (Công việc · Lịch họp · Giảng dạy). Tự cập nhật mỗi phút và khi quay lại tab; tạo nhắc 24 giờ tới mỗi 5 phút.
+// (Công việc · Lịch họp · Giảng dạy). Nhận thông báo mới ngay qua Realtime (dự phòng: hỏi mỗi phút) và khi quay lại tab; tạo nhắc 24 giờ tới mỗi 5 phút.
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, BookOpen, CalendarRange, CheckCheck, ClipboardList, Clock, ListTodo, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,7 @@ import {
   fetchNotifications, markRead, NOTIF_GROUPS, popNew, refreshReminders, timeAgo,
   type Notif, type NotifGroup, type NotifKind,
 } from "@/lib/notifications";
+import { sb } from "@/lib/supabase/client";
 import { cx } from "./ui";
 
 const ICON: Record<NotifKind, { icon: typeof Bell; cls: string }> = {
@@ -48,11 +49,36 @@ export function NotificationBell() {
 
   useEffect(() => {
     Promise.resolve().then(load);
-    const t = setInterval(load, 60e3);
+    // Thông báo mới được đẩy về ngay (Supabase Realtime, 0016). Đang nhận đẩy thì chỉ hỏi máy chủ mỗi 5 phút
+    // (để tạo nhắc hạn); chưa bật Realtime / mất kết nối thì quay về hỏi mỗi phút như cũ.
+    let live = false;
+    let lastLoad = Date.now();
+    let channel: ReturnType<ReturnType<typeof sb>["channel"]> | null = null;
+    let stopped = false;
+    sb().auth.getSession().then(({ data }) => {
+      const uid = data.session?.user.id;
+      if (!uid || stopped) return;
+      channel = sb()
+        .channel(`notif-${uid}`)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` }, () => {
+          lastLoad = Date.now();
+          load();
+        })
+        .subscribe((status) => {
+          live = status === "SUBSCRIBED";
+        });
+    });
+    const t = setInterval(() => {
+      if (live && Date.now() - lastLoad < 5 * 60e3) return;
+      lastLoad = Date.now();
+      load();
+    }, 60e3);
     const onFocus = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onFocus);
     window.addEventListener("focus", onFocus);
     return () => {
+      stopped = true;
+      if (channel) sb().removeChannel(channel);
       clearInterval(t);
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("focus", onFocus);

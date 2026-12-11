@@ -1,0 +1,168 @@
+// Phía MÁY CHỦ: gọi Gemini (Google AI Studio) để đọc file / ảnh / tin nhắn thành dữ liệu có cấu trúc.
+// Khoá GEMINI_API_KEY chỉ nằm ở biến môi trường Vercel (không có tiền tố NEXT_PUBLIC_), không vào repo.
+// Không có khoá thì mọi nút AI tự ẩn (GET /api/ai/config → { enabled: false }).
+// Không bao giờ gửi họ tên / MSSV sinh viên lên AI: các route chỉ gửi file người dùng chọn + mã lớp, tên môn, lịch.
+import "server-only";
+import { z } from "zod";
+
+export const aiConfigured = () => !!process.env.GEMINI_API_KEY;
+export const AI_MAX_BYTES = 4 * 1024 * 1024; // giới hạn thân yêu cầu của Vercel ~4,5 MB
+// GEMINI_API_BASE chỉ dùng khi kiểm thử (máy chủ Gemini giả trong web/e2e/); bỏ trống khi chạy thật.
+const API = process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com/v1beta/models";
+const FALLBACK_MODEL = "gemini-2.5-flash";
+const model = () => process.env.GEMINI_MODEL || "gemini-flash-latest";
+
+export class AiError extends Error {}
+
+export type AiPart = { kind: "file"; mime: string; base64: string } | { kind: "text"; text: string };
+
+type GeminiResponse = {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+  error?: { code?: number; message?: string; status?: string };
+};
+
+function jsonSchema(schema: z.ZodType) {
+  const s = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
+  delete s.$schema;
+  return s;
+}
+
+async function call(m: string, body: unknown): Promise<{ status: number; j: GeminiResponse }> {
+  let res: Response;
+  try {
+    res = await fetch(`${API}/${encodeURIComponent(m)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(240_000),
+    });
+  } catch {
+    throw new AiError("Không kết nối được Gemini (quá thời gian hoặc mất mạng). Thử lại sau ít phút.");
+  }
+  return { status: res.status, j: (await res.json().catch(() => ({}))) as GeminiResponse };
+}
+
+function explain(status: number, j: GeminiResponse): never {
+  const msg = j.error?.message ?? "";
+  if (status === 429) throw new AiError("Đã hết lượt dùng AI miễn phí trong lúc này (giới hạn của Google). Đợi vài phút rồi thử lại.");
+  if (status === 400 && /api key/i.test(msg)) throw new AiError("Khoá Gemini không hợp lệ. Kiểm tra lại biến GEMINI_API_KEY trên Vercel.");
+  if (status === 403) throw new AiError("Khoá Gemini chưa được phép dùng Gemini API. Tạo lại khoá ở aistudio.google.com/apikey.");
+  console.error("gemini", status, msg);
+  throw new AiError("Gemini báo lỗi. Thử lại sau ít phút.");
+}
+
+/** Gửi lời dặn + các phần (file / ảnh / chữ), nhận JSON đúng `schema` (đã kiểm bằng zod). */
+export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiPart[]): Promise<T> {
+  const contents = [{
+    role: "user",
+    parts: [
+      ...parts.map((p) => (p.kind === "file" ? { inlineData: { mimeType: p.mime, data: p.base64 } } : { text: p.text })),
+      { text: prompt },
+    ],
+  }];
+  const withSchema = { contents, generationConfig: { temperature: 0, responseMimeType: "application/json", responseJsonSchema: jsonSchema(schema) } };
+  let m = model();
+  let { status, j } = await call(m, withSchema);
+  if (status === 404) ({ status, j } = await call((m = FALLBACK_MODEL), withSchema)); // tên model cũ / bị đổi
+  if (status === 400 && /responseJsonSchema|response_json_schema|schema/i.test(j.error?.message ?? "")) {
+    // Model không nhận lược đồ JSON: dặn bằng lời, vẫn kiểm kết quả bằng zod
+    ({ status, j } = await call(m, {
+      contents: [{ role: "user", parts: [...contents[0].parts, { text: `Trả về đúng một đối tượng JSON theo JSON Schema sau:\n${JSON.stringify(jsonSchema(schema))}` }] }],
+      generationConfig: { temperature: 0, responseMimeType: "application/json" },
+    }));
+  }
+  if (status !== 200) explain(status, j);
+  if (j.promptFeedback?.blockReason) throw new AiError("Gemini từ chối đọc nội dung này. Hãy nhập tay.");
+  const c = j.candidates?.[0];
+  if (c?.finishReason === "MAX_TOKENS") throw new AiError("Nội dung quá dài, AI chưa đọc hết. Hãy tách nhỏ rồi thử lại.");
+  if (c?.finishReason && !["STOP", "FINISH_REASON_UNSPECIFIED"].includes(c.finishReason)) throw new AiError("Gemini không trả lời được nội dung này. Hãy nhập tay.");
+  const text = (c?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
+  try {
+    return schema.parse(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+  } catch {
+    throw new AiError("AI trả kết quả không đúng dạng. Thử lại, hoặc nhập tay.");
+  }
+}
+
+// ===================== Đọc CTĐT =====================
+const n = z.number().nullish().transform((v) => v ?? null);
+const s = z.string().nullish().transform((v) => (v?.trim() ? v.trim() : null));
+const ProgramResult = z.object({
+  courses: z.array(z.object({
+    course_code: s.describe("Mã học phần, vd MAR421; null nếu không ghi"),
+    course_name: z.string().describe("Tên học phần, giữ nguyên tiếng Việt có dấu"),
+    credits: n.describe("Số tín chỉ"),
+    semester_no: z.number().int().nullish().transform((v) => v ?? null).describe("Học kỳ dự kiến (1, 2, 3…)"),
+    kind: z.enum(["required", "elective"]).nullish().transform((v) => v ?? null).describe("required = bắt buộc, elective = tự chọn"),
+    theory_hours: n.describe("Số tiết lý thuyết"),
+    practice_hours: n.describe("Số tiết thực hành"),
+    block: s.describe("Khối kiến thức chứa môn"),
+    note: s.describe("Ghi chú ngắn nếu có"),
+  })),
+});
+export type ProgramRowAi = z.infer<typeof ProgramResult>["courses"][number];
+
+export async function extractProgram(file: AiPart): Promise<ProgramRowAi[]> {
+  const r = await aiJson(ProgramResult, `Đây là văn bản Chương trình đào tạo (CTĐT) của một trường đại học Việt Nam.
+Liệt kê MỌI học phần trong khung chương trình / kế hoạch đào tạo, mỗi học phần một lần, theo thứ tự trong văn bản.
+- Lấy mã học phần, tên, số tín chỉ, học kỳ, bắt buộc / tự chọn, số tiết lý thuyết / thực hành, khối kiến thức nếu có.
+- Một môn có ở nhiều bảng: gộp thành một dòng, lấy học kỳ từ kế hoạch theo học kỳ.
+- Không bịa: thông tin không có thì để null. Bỏ dòng tổng cộng và tiêu đề nhóm.`, [file]);
+  return r.courses
+    .filter((c) => c.course_name.trim())
+    .map((c) => ({ ...c, course_code: c.course_code?.replace(/\s+/g, "").toUpperCase() || null, course_name: c.course_name.trim() }));
+}
+
+// ===================== Báo nghỉ / dạy bù / đổi phòng =====================
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().catch(null).transform((v) => v ?? null);
+const time = z.string().regex(/^\d{1,2}:\d{2}$/).nullish().catch(null).transform((v) => (v ? v.padStart(5, "0") : null));
+const period = z.number().int().min(1).max(20).nullish().catch(null).transform((v) => v ?? null);
+export const ScheduleResult = z.object({
+  changes: z.array(z.object({
+    section_code: z.string().describe("Mã lớp học phần, lấy đúng như trong danh sách lớp được cung cấp"),
+    action: z.enum(["doi_ngay", "nghi", "bu", "doi_phong", "doi_gio"])
+      .describe("doi_ngay: nghỉ 1 buổi và đã có ngày bù; nghi: nghỉ, chưa có ngày bù; bu: dạy bù cho buổi đã nghỉ trước đó; doi_phong: chỉ đổi phòng; doi_gio: đổi giờ / tiết trong cùng ngày"),
+    date: date.describe("Ngày của buổi bị ảnh hưởng (ngày nghỉ, ngày đổi phòng / đổi giờ), YYYY-MM-DD"),
+    new_date: date.describe("Ngày dạy bù, YYYY-MM-DD (với doi_ngay, bu)"),
+    session_no: period.describe("Số thứ tự buổi nếu thông báo có ghi"),
+    start_time: time.describe("Giờ bắt đầu mới HH:MM nếu có"),
+    end_time: time.describe("Giờ kết thúc mới HH:MM nếu có"),
+    period_from: period.describe("Tiết bắt đầu mới nếu có"),
+    period_to: period.describe("Tiết kết thúc mới nếu có"),
+    room: s.describe("Phòng mới nếu có"),
+    note: s.describe("Ghi chú ngắn: lý do, trích dẫn thông báo"),
+  })),
+});
+export type ScheduleChange = z.infer<typeof ScheduleResult>["changes"][number];
+
+export async function extractSchedule(input: AiPart[], context: string, today: string): Promise<ScheduleChange[]> {
+  const r = await aiJson(ScheduleResult, `Bạn giúp giảng viên đại học cập nhật lịch dạy. Hôm nay là ${today} (giờ Việt Nam).
+Đọc thông báo ở trên (tin nhắn, email hoặc ảnh chụp) và liệt kê mọi thay đổi lịch dạy: nghỉ, dạy bù, đổi phòng, đổi giờ.
+Chỉ dùng mã lớp có trong danh sách lớp dưới đây; thông báo ghi tên môn thì đối chiếu tên môn để chọn mã lớp.
+Ngày tương đối ("thứ 5 tuần sau") tính từ hôm nay. Năm không ghi thì lấy ngày gần nhất sắp tới.
+"Nghỉ ngày A, bù ngày B" là MỘT thay đổi doi_ngay (date = A, new_date = B).
+Không đoán: không chắc thì để null. Không có thay đổi nào thì trả danh sách rỗng.
+
+Danh sách lớp của giảng viên (mã lớp · môn · lịch cố định · các buổi):
+${context}`, input);
+  return r.changes;
+}
+
+// ===================== Việc được giao (ảnh chụp tin nhắn / email) =====================
+export const TaskResult = z.object({
+  title: z.string().describe("Tên công việc ngắn gọn, bắt đầu bằng động từ, vd 'Nộp đề thi cuối kỳ MAR421'"),
+  giver: s.describe("Người / đơn vị giao việc nếu thấy (vd 'Phòng Đào tạo', 'Thầy Hải')"),
+  due_date: date.describe("Hạn chót YYYY-MM-DD nếu có"),
+  due_time: time.describe("Giờ hạn chót HH:MM nếu có"),
+  priority: z.enum(["normal", "high", "urgent"]).nullish().catch(null).transform((v) => v ?? "normal").describe("urgent nếu ghi gấp / hỏa tốc"),
+  description: s.describe("Tóm tắt yêu cầu, giữ các chi tiết quan trọng (số lượng, mẫu biểu, nơi nộp)"),
+  checklist: z.array(z.string()).nullish().catch(null).transform((v) => (v ?? []).map((x) => x.trim()).filter(Boolean).slice(0, 20)).describe("Các bước / hồ sơ cần nộp nếu thông báo liệt kê"),
+});
+export type TaskDraft = z.infer<typeof TaskResult>;
+
+export async function extractTask(input: AiPart[], today: string): Promise<TaskDraft> {
+  return aiJson(TaskResult, `Bạn giúp giảng viên đại học ghi lại việc được giao. Hôm nay là ${today} (giờ Việt Nam).
+Đọc nội dung ở trên (ảnh chụp tin nhắn Zalo / email / thông báo) và ghi thành MỘT công việc: tên việc, người giao, hạn chót, mức ưu tiên, mô tả, các bước.
+Ngày tương đối tính từ hôm nay; năm không ghi thì lấy ngày gần nhất sắp tới. Không bịa: không thấy thì để null.`, input);
+}

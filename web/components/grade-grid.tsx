@@ -36,6 +36,7 @@ const lastName = (s: string) => s.trim().split(/\s+/).at(-1) ?? "";
 const SEP = "border-r border-white/10";
 
 export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, reloadGrades, reloadGroups, reloadEnrollments }: Props) {
+  const [fullBusy, setFullBusy] = useState(false);
   const { profile } = useAuth();
   const [q, setQ] = useState("");
   const [err, setErr] = useState("");
@@ -261,6 +262,20 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
           </Button>
           <Button variant="secondary" onClick={doExport} disabled={rows.length === 0}>
             <FileSpreadsheet size={16} /> Xuất phiếu điểm (Excel)
+          </Button>
+          <Button variant="ghost" disabled={fullBusy || enrollments.length === 0} title="Danh sách, điểm danh, bài nộp, điểm, nhóm, đơn từ: mỗi mục 1 trang"
+            onClick={async () => {
+              setFullBusy(true);
+              try {
+                const { exportWholeClass } = await import("@/lib/class-export");
+                await exportWholeClass(cls, enrollments);
+              } catch (e) {
+                alert(viError(e));
+              } finally {
+                setFullBusy(false);
+              }
+            }}>
+            <Download size={16} /> {fullBusy ? "Đang xuất…" : "Xuất cả lớp"}
           </Button>
         </div>
       </div>

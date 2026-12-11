@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -873,5 +873,110 @@ describe("0015: vai trò bộ môn linh hoạt, mời trước, chương trình 
     expect(fake).toBe(D);
     expect(await as(H8, `select import_program_courses($1, '[{"course_name":"Mới"}]'::jsonb, true) n`, [P])).toEqual([{ n: 1 }]);
     expect(await as(M8, `select course_name from program_courses where program_id = $1`, [P])).toEqual([{ course_name: "Mới" }]);
+  });
+});
+
+describe("0016: hạn nộp điểm, lịch dạy chung bộ môn, Hôm nay", () => {
+  const A9 = "00000000-0000-0000-0000-000000000091"; // GV dạy, thành viên bộ môn
+  const B9 = "00000000-0000-0000-0000-000000000092"; // GV ngoài bộ môn
+  let C = "";
+  let D = "";
+  const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  beforeAll(async () => {
+    for (const [id, e] of [[A9, "gv91@example.com"], [B9, "gv92@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [e]);
+      await signUp(id, e);
+    }
+    C = (await as<{ id: string }>(A9, `select create_demo_class() id`))[0].id;
+    D = (await as<{ id: string }>(T1, `select create_department('BM Hạn điểm') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2)`, [D, A9]);
+  });
+
+  it("quy định hạn nộp điểm: ngày làm việc, quy định riêng trường ưu tiên hơn quy định chung", async () => {
+    expect(await as(A9, `select add_business_days('2026-12-11', 10)::text d`)).toEqual([{ d: "2026-12-25" }]);
+    await expect(as(A9, `insert into grade_rules (school, exam_form, days) values ('X', 'tap_trung', 5)`)).rejects.toThrow(/row-level security/);
+    await as(T1, `insert into grade_rules (school, exam_form, days) values ('', 'tap_trung', 15), ('Trường mẫu', 'tieu_luan', 10), ('Trường mẫu', 'van_dap', 0)`);
+    await as(T1, `insert into grade_rules (school, exam_form, days, business_days) values ('', 'tieu_luan', 30, false)`);
+    expect(await as(A9, `select grade_due_date('Trường mẫu', 'tieu_luan', '2026-12-11')::text d`)).toEqual([{ d: "2026-12-25" }]);
+    expect(await as(A9, `select grade_due_date('Trường khác', 'tieu_luan', '2026-12-11')::text d`)).toEqual([{ d: "2027-01-10" }]);
+    expect(await as(A9, `select grade_due_date('Trường mẫu', 'van_dap', '2026-12-11')::text d`)).toEqual([{ d: "2026-12-11" }]);
+    expect(await as(A9, `select grade_due_date('Trường mẫu', 'thuc_hanh', '2026-12-11')::text d`)).toEqual([{ d: null }]);
+    await expect(as(A9, `select class_grade_due($1)`, [C])).rejects.toThrow(/permission denied/);
+  });
+
+  it("lớp của GV: hạn hiện ở lịch, ghi tay được, có nhắc, có trong link lịch xuất; GV khác không thấy", async () => {
+    await as(A9, `update classes set exam_date = '2026-12-11', exam_form = 'tieu_luan' where id = $1`, [C]);
+    expect(await as(A9, `select section_code, due_date::text, overridden from my_grade_deadlines('2026-12-01', '2027-01-31')`)).toEqual([{ section_code: "DEMO01", due_date: "2026-12-25", overridden: false }]);
+    expect(await as(B9, `select * from my_grade_deadlines('2026-12-01', '2027-01-31')`)).toHaveLength(0);
+    const t = today();
+    await as(A9, `update classes set grade_due_override = $2::date + 1 where id = $1`, [C, t]);
+    expect(await as(A9, `select refresh_grade_reminders() n`)).toEqual([{ n: 1 }]);
+    expect(await as(A9, `select refresh_grade_reminders() n`)).toEqual([{ n: 0 }]);
+    expect(await as(A9, `select title from notifications where ref_id like 'gdue:%'`)).toEqual([{ title: "Sắp đến hạn nộp điểm: DEMO01" }]);
+    const token = (await as<{ t: string }>(A9, `select calendar_export_enable() t`))[0].t;
+    const items = await as<{ title: string; on_date: string; all_day: boolean }>(null, `select title, on_date::text, all_day from calendar_export_grade_items($1)`, [token]);
+    expect(items).toHaveLength(1);
+    expect(items[0].title).toMatch(/^Hạn nộp điểm: DEMO01/);
+    expect(items[0].all_day).toBe(true);
+    expect(await as(null, `select * from calendar_export_grade_items($1)`, ["0".repeat(64)])).toHaveLength(0);
+  });
+
+  it("phân công bộ môn: việc Nộp điểm cuối kỳ lấy hạn theo ngày thi; đổi ngày thi thì đổi hạn", async () => {
+    const term = (await as<{ id: string }>(T1, `select dept_create_term($1, '2026-2027 HK1') id`, [D]))[0].id;
+    await as(T1, `update dept_terms set school = 'Trường mẫu' where id = $1`, [term]);
+    const off = (await as<{ id: string }>(T1, `insert into dept_offerings (term_id, department_id, course_name) values ($1, $2, 'Marketing căn bản') returning id`, [term, D]))[0].id;
+    const sec = (await as<{ id: string }>(T1, `insert into dept_sections (offering_id, department_id, section_code, lecturer_id, exam_date, exam_form) values ($1, $2, 'MK01', $3, '2026-12-11', 'tieu_luan') returning id`, [off, D, A9]))[0].id;
+    await as(T1, `select * from dept_sync_term_tasks($1)`, [term]);
+    const due = () => as<{ d: string }>(A9, `select to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') d from dept_tasks where section_id = $1 and title like 'Nộp điểm cuối kỳ%'`, [sec]);
+    expect(await due()).toEqual([{ d: "2026-12-25 17:00" }]);
+    await as(T1, `update dept_sections set exam_date = '2026-12-18' where id = $1`, [sec]);
+    expect(await due()).toEqual([{ d: "2027-01-01 17:00" }]);
+    await as(T1, `update grade_rules set days = 5 where school = 'Trường mẫu' and exam_form = 'tieu_luan'`);
+    expect(await due()).toEqual([{ d: "2026-12-25 17:00" }]);
+    // lớp tạo từ phân công không hiện trùng hạn nộp điểm
+    await as(A9, `update classes set dept_section_id = $2, grade_due_override = null, exam_date = '2026-12-18' where id = $1`, [C, sec]);
+    expect(await as(A9, `select * from my_grade_deadlines('2026-12-01', '2027-01-31')`)).toHaveLength(0);
+  });
+
+  it("lịch dạy chung: chỉ người bật chia sẻ, chỉ thành viên xem, không có dữ liệu SV", async () => {
+    await as(A9, `insert into class_schedules (class_id, weekday, start_time, end_time, room) values ($1, 1, '07:00', '09:30', 'B.201')`, [C]);
+    await as(A9, `update classes set start_date = '2026-11-30' where id = $1`, [C]);
+    await as(A9, `select apply_class_schedule($1)`, [C]);
+    const q = `select section_code, room from dept_teaching_schedule($1, '2026-11-30', '2026-12-31')`;
+    expect(await as(T1, q, [D])).toHaveLength(0);
+    await as(A9, `select dept_set_share_schedule($1, true)`, [D]);
+    const rows = await as<{ section_code: string; room: string }>(T1, q, [D]);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows[0]).toEqual({ section_code: "DEMO01", room: "B.201" });
+    await expect(as(B9, q, [D])).rejects.toThrow(/thành viên/);
+    await expect(as(B9, `select dept_set_share_schedule($1, true)`, [D])).rejects.toThrow(/thành viên/);
+    await expect(as(T1, `select * from dept_teaching_schedule($1, '2026-01-01', '2026-12-31')`, [D])).rejects.toThrow(/quá dài/);
+    expect(await as(T1, `select share_schedule from dept_members($1) where user_id = $2`, [D, A9])).toEqual([{ share_schedule: true }]);
+  });
+
+  it("Hôm nay: buổi chưa điểm danh, bài chưa chấm; chỉ lớp của mình", async () => {
+    const t = today();
+    await as(A9, `update sessions set date = $2::date - 2, counted = true where class_id = $1 and no = 15`, [C, t]);
+    await as(A9, `delete from attendance where session_id in (select id from sessions where class_id = $1 and no = 15)`, [C]);
+    const rows = await as<{ kind: string; section_code: string; n: number }>(A9, `select kind, section_code, n from my_today()`);
+    expect(rows.find((r) => r.kind === "unmarked")).toMatchObject({ section_code: "DEMO01" });
+    expect(await as(B9, `select * from my_today()`)).toHaveLength(0);
+  });
+
+  it("buổi dạy bù có giờ riêng: lịch dạy + link lịch xuất dùng giờ riêng; đổi ngày theo lịch cố định thì bỏ giờ riêng", async () => {
+    await as(A9, `update sessions set date = '2027-01-09', start_time = '18:00', end_time = '20:30', room = 'P.501', note = 'Dạy bù' where class_id = $1 and no = 14`, [C]);
+    expect(await as(A9, `select start_time::text, end_time::text, room from lecturer_agenda('2027-01-09', '2027-01-09') where kind = 'session'`))
+      .toEqual([{ start_time: "18:00:00", end_time: "20:30:00", room: "P.501" }]);
+    const token = (await as<{ t: string }>(A9, `select calendar_export_enable() t`))[0].t;
+    const ev = await as<{ starts_at: Date; all_day: boolean }>(null, `select starts_at, all_day from calendar_export_items($1) where on_date = '2027-01-09'`, [token]);
+    expect(ev[0].all_day).toBe(false);
+    expect(new Date(ev[0].starts_at).toISOString()).toBe("2027-01-09T11:00:00.000Z");
+    await as(A9, `update sessions set date = '2027-01-16' where class_id = $1 and no = 14`, [C]);
+    expect(await as(A9, `select start_time, note from sessions where class_id = $1 and no = 14`, [C])).toEqual([{ start_time: null, note: null }]);
+  });
+
+  it("chạy lại file 0016 lần nữa vẫn được (thầy có thể đã chạy bản trước)", async () => {
+    await db.exec(sql("0016_grade_due_shared_schedule.sql"));
+    expect(await as(A9, `select count(*)::int n from grade_rules`)).toEqual([{ n: 4 }]);
   });
 });

@@ -11,9 +11,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ file: string }>
   const token = (await ctx.params).file.replace(/\.ics$/i, "").toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(token)) return new Response("Không tìm thấy lịch", { status: 404 });
   const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await sb.rpc("calendar_export_items", { p_token: token });
+  const [{ data, error }, grades] = await Promise.all([
+    sb.rpc("calendar_export_items", { p_token: token }),
+    sb.rpc("calendar_export_grade_items", { p_token: token }), // hạn nộp điểm (0016); chưa nâng cấp thì bỏ qua
+  ]);
   if (error) return new Response("Lỗi máy chủ, thử lại sau", { status: 503 });
-  const items = (data ?? []) as ExportItem[];
+  const items = [...(data ?? []), ...(grades.error ? [] : (grades.data ?? []))] as ExportItem[];
   const body = buildIcs(items, { name: "Sổ lớp · Lịch dạy & công việc", host: new URL(req.url).host });
   return new Response(body, {
     headers: {
