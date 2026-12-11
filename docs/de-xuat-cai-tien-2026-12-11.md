@@ -73,7 +73,7 @@ Thầy đánh dấu mục duyệt (vd "duyệt 1–9, 12, bỏ AI"), em làm h�
     - Khi trường gửi CTĐT không phải Excel, AI đọc bảng môn để nhập vào tab CTĐT. Thầy xem trước rồi mới lưu.
 
 - Cần cho cả nhóm D:
-  - thầy đồng ý dùng một khoá API AI (Claude của Anthropic), chỉ đặt trong biến môi trường Vercel;
+  - thầy đồng ý dùng một khoá API AI (Claude của Anthropic; sau đó thầy chọn Gemini, xem CLAUDE.md §2), chỉ đặt trong biến môi trường Vercel;
   - chi phí ước vài chục nghìn đồng / tháng với mức dùng của bộ môn;
   - vẫn giữ nguyên tắc **không chấm bài tự động bằng AI**.
 - Đề xuất: làm A, B, C trước. Nhóm D làm ở đợt sau, khi thầy chốt chuyện khoá API.

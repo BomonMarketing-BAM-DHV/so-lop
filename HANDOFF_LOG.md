@@ -5,8 +5,9 @@ Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một
 ## 2026-12-11 · Claude B — Bước 11: đợt cải tiến (1 PR, 1 file SQL)
 Thầy duyệt danh sách `docs/de-xuat-cai-tien-2026-12-11.md`: làm 1, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16; bỏ 2, 8, 14, 15.
 - `0016_grade_due_shared_schedule.sql` (+ kiểm thử PGlite): quy định hạn nộp điểm + ngày thi / hình thức thi của lớp và lớp phân công, việc "Nộp điểm cuối kỳ" tự lấy hạn, nhắc trước 3 / 1 ngày; chia sẻ lịch dạy trong bộ môn; `my_today()`; Realtime cho `notifications`. File chạy một lần: `supabase/nang-cap/2026-12-11-dot-cai-tien.sql`.
-- Giao diện: xem §8 Bước 11 trong CLAUDE.md. AI đọc CTĐT chỉ hiện khi có `ANTHROPIC_API_KEY` trên Vercel.
-- Playwright trên Supabase local (`web/e2e/smoke-dot-cai-tien.cjs`): 14 bước đều đạt, không lỗi JavaScript.
+- Giao diện: xem §8 Bước 11 trong CLAUDE.md.
+- AI bằng Gemini (thầy thêm `GEMINI_API_KEY` trên Vercel): đọc CTĐT; "Báo nghỉ / bù (AI)" ở Thời khoá biểu (buổi bù khác giờ / phòng ghi vào `sessions`, lịch xuất .ics theo luôn); "Từ ảnh chụp (AI)" ở Công việc. Luôn xem trước rồi mới lưu, không gửi tên / MSSV sinh viên cho AI.
+- Playwright trên Supabase local: `smoke-dot-cai-tien.cjs` 14 bước, `smoke-ai.cjs` 7 bước (Gemini giả `e2e/gemini-mock.cjs`), đều đạt, không lỗi JavaScript.
 
 Cần A: khi nhập lớp thật, nếu biết ngày thi + hình thức thi thì điền vào `classes.exam_date / exam_form` để app tự tính hạn nộp điểm.
 

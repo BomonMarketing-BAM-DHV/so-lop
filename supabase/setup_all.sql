@@ -3208,9 +3208,12 @@ grant execute on function dept_invite_member(uuid, text, text, text), dept_cance
 -- 3. my_today(): việc cần làm hôm nay (buổi chưa điểm danh, đơn chờ duyệt, bài chưa chấm, khiếu nại).
 -- 4. classes.dept_section_id: lớp tạo từ phân công bộ môn.
 -- 5. Chuông thông báo nhận đẩy (Supabase Realtime) thay vì hỏi máy chủ mỗi phút.
+-- 6. sessions.start_time/end_time/period_from/period_to/note: giờ riêng của buổi dạy bù / đổi giờ
+--    (báo nghỉ, báo bù nhập tay hoặc do AI đọc thông báo); các hàm lịch dạy ưu tiên giờ riêng này.
+-- Chạy lại file này lần nữa vẫn an toàn (if not exists / create or replace).
 
 -- ===== 1. HẠN NỘP ĐIỂM =====
-create table grade_rules (
+create table if not exists grade_rules (
   id uuid primary key default gen_random_uuid(),
   school text not null default '',                     -- '' = mọi trường (dùng khi trường không có quy định riêng)
   exam_form text not null check (exam_form in ('tap_trung', 'tieu_luan', 'van_dap', 'thuc_hanh', 'khac')),
@@ -3220,7 +3223,7 @@ create table grade_rules (
   updated_by uuid references profiles(id) on delete set null default auth.uid(),
   updated_at timestamptz not null default now()
 );
-create unique index grade_rules_unique on grade_rules (lower(trim(school)), exam_form);
+create unique index if not exists grade_rules_unique on grade_rules (lower(trim(school)), exam_form);
 
 -- Người sửa quy định: quản trị hoặc trưởng / phó của một bộ môn
 create or replace function can_edit_grade_rules() returns boolean
@@ -3229,7 +3232,9 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 alter table grade_rules enable row level security;
+drop policy if exists grade_rules_read on grade_rules;
 create policy grade_rules_read on grade_rules for select using (is_teacher());
+drop policy if exists grade_rules_manage on grade_rules;
 create policy grade_rules_manage on grade_rules for all using (can_edit_grade_rules()) with check (can_edit_grade_rules());
 grant select, insert, update, delete on grade_rules to authenticated;
 
@@ -3288,6 +3293,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists dept_tasks_grade_due on dept_tasks;
 create trigger dept_tasks_grade_due before insert or update on dept_tasks
   for each row execute function dept_task_grade_due();
 
@@ -3304,6 +3310,7 @@ begin
   perform touch_grade_tasks(new.id);
   return null;
 end $$;
+drop trigger if exists dept_sections_exam on dept_sections;
 create trigger dept_sections_exam after update of exam_date, exam_form, grade_due_override on dept_sections
   for each row execute function dept_sections_exam_changed();
 create or replace function grade_rules_changed() returns trigger
@@ -3312,6 +3319,7 @@ begin
   perform touch_grade_tasks(null);
   return null;
 end $$;
+drop trigger if exists grade_rules_touch on grade_rules;
 create trigger grade_rules_touch after insert or update or delete on grade_rules
   for each statement execute function grade_rules_changed();
 create or replace function dept_terms_school_changed() returns trigger
@@ -3322,6 +3330,7 @@ begin
     and milestone_id in (select id from dept_milestones where title ilike 'Nộp điểm cuối kỳ%');
   return null;
 end $$;
+drop trigger if exists dept_terms_school on dept_terms;
 create trigger dept_terms_school after update of school on dept_terms
   for each row execute function dept_terms_school_changed();
 
@@ -3398,14 +3407,15 @@ begin
   if not is_dept_member(p_dept) then raise exception 'Không phải thành viên bộ môn này'; end if;
   if p_to - p_from > 62 then raise exception 'Khoảng ngày quá dài'; end if;
   return query
-  select m.user_id, s.date, cs.start_time, cs.end_time, cs.period_from, cs.period_to, coalesce(s.room, cs.room),
+  select m.user_id, s.date, coalesce(s.start_time, cs.start_time), coalesce(s.end_time, cs.end_time),
+         coalesce(s.period_from, cs.period_from), coalesce(s.period_to, cs.period_to), coalesce(s.room, cs.room),
          c.section_code, co.name, s.no
   from department_members m join profiles p on p.id = m.user_id and p.role in ('admin', 'lecturer')
   join semesters se on se.teacher_id = m.user_id join classes c on c.semester_id = se.id
   join courses co on co.id = c.course_id join sessions s on s.class_id = c.id
   left join class_schedules cs on cs.id = s.schedule_id
   where m.department_id = p_dept and m.share_schedule and s.date between p_from and p_to
-  order by s.date, cs.start_time nulls last;
+  order by s.date, coalesce(s.start_time, cs.start_time) nulls last;
 end $$;
 
 -- dept_members trả thêm share_schedule (đổi kiểu trả về nên phải drop)
@@ -3463,11 +3473,176 @@ begin
   end if;
 end $$;
 
+-- ===== 6. GIỜ RIÊNG CHO TỪNG BUỔI (báo nghỉ / dạy bù / đổi phòng, kể cả do AI đọc thông báo) =====
+-- Buổi dạy bù có thể khác giờ, khác tiết so với lịch cố định: cột trên sessions (null = theo lịch cố định).
+alter table sessions add column if not exists start_time time;
+alter table sessions add column if not exists end_time time;
+alter table sessions add column if not exists period_from smallint check (period_from between 1 and 20);
+alter table sessions add column if not exists period_to smallint check (period_to between 1 and 20);
+alter table sessions add column if not exists note text;  -- vd "Dạy bù cho 12/12", "Nghỉ 12/12 (chưa có lịch bù)"
+
+-- Xếp lại ngày theo lịch cố định (apply_class_schedule, hoặc sửa tay chỉ ngày) thì bỏ giờ riêng + ghi chú cũ;
+-- cập nhật có kèm ghi chú / giờ riêng (dạy bù, đổi phòng) thì giữ.
+create or replace function sessions_clear_override() returns trigger
+language plpgsql as $$
+begin
+  if new.date is distinct from old.date and new.note is not distinct from old.note
+     and new.start_time is not distinct from old.start_time and new.period_from is not distinct from old.period_from then
+    new.start_time := null; new.end_time := null; new.period_from := null; new.period_to := null; new.note := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists sessions_clear_override on sessions;
+create trigger sessions_clear_override before update of date on sessions
+  for each row execute function sessions_clear_override();
+
+-- Các hàm đọc giờ buổi học: ưu tiên giờ riêng của buổi (chép nguyên từ 0006 / 0011 / 0014, chỉ đổi cột giờ)
+create or replace function lecturer_agenda(p_from date, p_to date)
+returns table (kind text, at_date date, start_time time, end_time time, period_from smallint, period_to smallint,
+               room text, class_id uuid, section_code text, course_name text, session_no smallint,
+               assignment_id uuid, title text, due_at timestamptz, submitted int, total int)
+language sql stable security definer set search_path = public as $$
+  select 'session', s.date, coalesce(s.start_time, cs.start_time), coalesce(s.end_time, cs.end_time), coalesce(s.period_from, cs.period_from), coalesce(s.period_to, cs.period_to),
+         coalesce(s.room, cs.room), c.id, c.section_code, co.name, s.no,
+         null::uuid, null::text, null::timestamptz, null::int, null::int
+  from sessions s join classes c on c.id = s.class_id join semesters se on se.id = c.semester_id
+  join courses co on co.id = c.course_id left join class_schedules cs on cs.id = s.schedule_id
+  where is_teacher() and se.teacher_id = auth.uid() and s.date between p_from and p_to
+  union all
+  select 'deadline', (a.due_at at time zone 'Asia/Ho_Chi_Minh')::date, null, null, null, null, null,
+         c.id, c.section_code, co.name, null, a.id, a.title, a.due_at,
+         (select count(*)::int from submissions sb where sb.assignment_id = a.id and sb.submitted_at is not null),
+         (select count(*)::int from enrollments e where e.class_id = c.id)
+  from assignments a join classes c on c.id = a.class_id join semesters se on se.id = c.semester_id
+  join courses co on co.id = c.course_id
+  where is_teacher() and se.teacher_id = auth.uid() and a.due_at is not null
+    and (a.due_at at time zone 'Asia/Ho_Chi_Minh')::date between p_from and p_to
+  order by 2, 3 nulls last
+$$;
+
+create or replace function refresh_my_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); lim timestamptz := now() + interval '24 hours'; n int;
+begin
+  if me is null or not is_teacher() then return 0; end if;
+
+  -- Hạn công việc tôi phụ trách
+  insert into notifications (user_id, kind, title, body, link, ref_id)
+  select me, 'task_due', 'Sắp đến hạn: ' || t.title, d.name || ' · hạn ' || vn_when(t.due_at),
+         '/bo-mon?task=' || t.id, 'due:' || t.id || ':' || extract(epoch from t.due_at)::bigint
+  from dept_tasks t join dept_task_assignees a on a.task_id = t.id and a.user_id = me
+  join departments d on d.id = t.department_id
+  where t.status <> 'done' and t.due_at > now() and t.due_at <= lim and is_dept_member(t.department_id)
+  on conflict (user_id, kind, ref_id) where ref_id is not null do nothing;
+
+  -- Họp / sự kiện bộ môn
+  insert into notifications (user_id, kind, title, body, link, ref_id)
+  select me, 'event', 'Sắp diễn ra: ' || e.title,
+         d.name || ' · ' || case when e.all_day then 'cả ngày ' || to_char(e.starts_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM')
+                                 else vn_when(e.starts_at) end || coalesce(' · ' || e.location, ''),
+         '/bo-mon?tab=lich', 'remind:' || e.id || ':' || extract(epoch from e.starts_at)::bigint
+  from dept_events e join departments d on d.id = e.department_id
+  where e.starts_at > now() and e.starts_at <= lim and is_dept_member(e.department_id)
+    and (e.participants is null or me = any (e.participants))
+  on conflict (user_id, kind, ref_id) where ref_id is not null do nothing;
+
+  -- Lịch Outlook
+  insert into notifications (user_id, kind, title, body, link, ref_id)
+  select me, 'outlook', 'Lịch Outlook: ' || c.title,
+         case when c.all_day then 'Cả ngày ' || to_char(c.starts_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM')
+              else vn_when(c.starts_at) end || coalesce(' · ' || c.location, ''),
+         '/lich', 'cal:' || c.feed_id || ':' || md5(c.uid) || ':' || extract(epoch from c.starts_at)::bigint
+  from calendar_events c
+  where c.user_id = me and c.starts_at > now() and c.starts_at <= lim
+  on conflict (user_id, kind, ref_id) where ref_id is not null do nothing;
+
+  -- Buổi dạy (giờ bắt đầu theo lịch học cố định; không có giờ thì tính 07:00)
+  insert into notifications (user_id, kind, title, body, link, ref_id)
+  select me, 'teaching', 'Sắp dạy: ' || c.section_code || ' · Buổi ' || s.no,
+         co.name || ' · ' || vn_when(x.at) || coalesce(' · phòng ' || coalesce(s.room, cs.room), ''),
+         '/lop/' || c.id, 'teach:' || s.id || ':' || s.date
+  from sessions s join classes c on c.id = s.class_id join semesters se on se.id = c.semester_id
+  join courses co on co.id = c.course_id left join class_schedules cs on cs.id = s.schedule_id
+  cross join lateral (select ((s.date + coalesce(coalesce(s.start_time, cs.start_time), time '07:00')) at time zone 'Asia/Ho_Chi_Minh') at) x
+  where se.teacher_id = me and s.date between current_date - 1 and current_date + 2
+    and x.at > now() and x.at <= lim
+  on conflict (user_id, kind, ref_id) where ref_id is not null do nothing;
+
+  -- Hạn bài tập của lớp tôi dạy
+  insert into notifications (user_id, kind, title, body, link, ref_id)
+  select me, 'deadline', 'Hạn nộp bài: ' || a.title, c.section_code || ' · hạn ' || vn_when(a.due_at),
+         '/lop/' || c.id, 'adue:' || a.id || ':' || extract(epoch from a.due_at)::bigint
+  from assignments a join classes c on c.id = a.class_id join semesters se on se.id = c.semester_id
+  where se.teacher_id = me and a.published and a.due_at > now() and a.due_at <= lim
+  on conflict (user_id, kind, ref_id) where ref_id is not null do nothing;
+
+  -- Dọn thông báo cũ hơn 60 ngày
+  delete from notifications where user_id = me and created_at < now() - interval '60 days';
+
+  select count(*)::int into n from notifications where user_id = me and read_at is null;
+  return n;
+end $$;
+
+create or replace function calendar_export_items(p_token text)
+returns table (uid text, kind text, title text, starts_at timestamptz, ends_at timestamptz, all_day boolean,
+               on_date date, location text, description text)
+language plpgsql security definer set search_path = public as $$
+declare
+  v_user uuid;
+  v_from date := (now() at time zone 'Asia/Ho_Chi_Minh')::date - 60;
+  v_to date := (now() at time zone 'Asia/Ho_Chi_Minh')::date + 240;
+begin
+  if p_token is null or p_token !~ '^[0-9a-f]{64}$' then return; end if;
+  select x.user_id into v_user from calendar_exports x join profiles p on p.id = x.user_id
+  where x.token = p_token and p.role in ('admin', 'lecturer');
+  if v_user is null then return; end if;
+  update calendar_exports set last_fetched_at = now() where user_id = v_user;
+
+  return query
+  -- buổi dạy
+  select 'session-' || s.id::text, 'session',
+         'Dạy ' || c.section_code || ' · ' || co.name || coalesce(' (buổi ' || s.no || ')', ''),
+         case when coalesce(s.start_time, cs.start_time) is not null then (s.date + coalesce(s.start_time, cs.start_time)) at time zone 'Asia/Ho_Chi_Minh' end,
+         case when coalesce(s.start_time, cs.start_time) is not null then (s.date + coalesce(coalesce(s.end_time, cs.end_time), coalesce(s.start_time, cs.start_time) + interval '150 minutes')) at time zone 'Asia/Ho_Chi_Minh' end,
+         coalesce(s.start_time, cs.start_time) is null, s.date, coalesce(s.room, cs.room),
+         concat_ws(' · ', case when coalesce(s.period_from, cs.period_from) is not null then 'Tiết ' || coalesce(s.period_from, cs.period_from) || coalesce('–' || nullif(coalesce(s.period_to, cs.period_to), coalesce(s.period_from, cs.period_from)), '') end,
+                   'Lớp ' || c.section_code)
+  from sessions s join classes c on c.id = s.class_id join semesters se on se.id = c.semester_id
+  join courses co on co.id = c.course_id left join class_schedules cs on cs.id = s.schedule_id
+  where se.teacher_id = v_user and s.date between v_from and v_to
+  union all
+  -- hạn nộp bài tập của lớp mình
+  select 'deadline-' || a.id::text, 'deadline', 'Hạn nộp: ' || a.title || ' · ' || c.section_code,
+         a.due_at, a.due_at, false, (a.due_at at time zone 'Asia/Ho_Chi_Minh')::date, null::text,
+         co.name || ' · lớp ' || c.section_code
+  from assignments a join classes c on c.id = a.class_id join semesters se on se.id = c.semester_id
+  join courses co on co.id = c.course_id
+  where se.teacher_id = v_user and a.due_at is not null
+    and (a.due_at at time zone 'Asia/Ho_Chi_Minh')::date between v_from and v_to
+  union all
+  -- hạn công việc bộ môn mình phụ trách
+  select 'task-' || t.id::text, 'task', case when t.status = 'done' then '✓ ' else '' end || 'Việc: ' || t.title,
+         t.due_at, t.due_at, false, (t.due_at at time zone 'Asia/Ho_Chi_Minh')::date, null::text, d.name
+  from dept_tasks t join dept_task_assignees ta on ta.task_id = t.id and ta.user_id = v_user
+  join departments d on d.id = t.department_id
+  join department_members m on m.department_id = t.department_id and m.user_id = v_user
+  where t.due_at is not null and (t.due_at at time zone 'Asia/Ho_Chi_Minh')::date between v_from and v_to
+  union all
+  -- lịch họp / sự kiện bộ môn (cả bộ môn, hoặc có tên mình trong thành phần)
+  select 'event-' || e.id::text, 'event', e.title, e.starts_at, coalesce(e.ends_at, e.starts_at + interval '1 hour'),
+         e.all_day, (e.starts_at at time zone 'Asia/Ho_Chi_Minh')::date, e.location,
+         concat_ws(' · ', d.name, e.description)
+  from dept_events e join departments d on d.id = e.department_id
+  join department_members m on m.department_id = e.department_id and m.user_id = v_user
+  where (e.participants is null or v_user = any (e.participants))
+    and (e.starts_at at time zone 'Asia/Ho_Chi_Minh')::date between v_from and v_to;
+end $$;
+
 revoke execute on function can_edit_grade_rules(), add_business_days(date, int), grade_due_date(text, text, date),
   class_grade_due(uuid), section_grade_due(uuid), dept_task_grade_due(), touch_grade_tasks(uuid), dept_sections_exam_changed(),
   grade_rules_changed(), dept_terms_school_changed(), my_grade_deadlines(date, date), calendar_export_grade_items(text),
   refresh_grade_reminders(), dept_set_share_schedule(uuid, boolean), dept_teaching_schedule(uuid, date, date),
-  dept_members(uuid), my_today() from public, anon;
+  dept_members(uuid), my_today(), sessions_clear_override() from public, anon;
 grant execute on function can_edit_grade_rules(), add_business_days(date, int), grade_due_date(text, text, date),
   my_grade_deadlines(date, date), refresh_grade_reminders(),
   dept_set_share_schedule(uuid, boolean), dept_teaching_schedule(uuid, date, date), dept_members(uuid), my_today() to authenticated;

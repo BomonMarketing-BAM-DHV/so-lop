@@ -8,6 +8,7 @@ import { normKey } from "@/lib/import/normalize";
 import { readSheetRows } from "@/lib/import/parse-xlsx";
 import { KIND_LABEL, parseProgramSheet, TEMPLATE_HEADER, TEMPLATE_ROWS, type CourseKind, type ProgramRow } from "@/lib/import/program";
 import { sb, viError } from "@/lib/supabase/client";
+import { aiEnabled, postAi, prepareFile } from "@/lib/ai-client";
 import { Badge, Button, Card, Dialog, ErrorText, Field, Input, Notice, Select, Spinner, Textarea } from "../ui";
 import { useDept } from "./shared";
 
@@ -253,7 +254,7 @@ function ImportDialog({ program, hasCourses, onClose, onDone }: { program: Progr
   const [ai, setAi] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   useEffect(() => {
-    fetch("/api/ai/config", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => setAi(j?.enabled === true)).catch(() => {});
+    aiEnabled().then(setAi);
   }, []);
 
   // PDF gửi nguyên (base64); Word (.docx) đổi sang chữ ngay trên trình duyệt rồi mới gửi. Kết quả chỉ để xem trước.
@@ -264,29 +265,19 @@ function ImportDialog({ program, hasCourses, onClose, onDone }: { program: Progr
     const isPdf = /\.pdf$/i.test(f.name) || f.type === "application/pdf";
     const isDocx = /\.docx$/i.test(f.name);
     if (!isPdf && !isDocx) return setErr("Chọn file .pdf hoặc .docx (Word đời cũ .doc: mở bằng Word rồi lưu lại dạng .docx).");
-    if (f.size > 3 * 1024 * 1024) return setErr("File lớn hơn 3 MB. Hãy tách riêng các trang khung chương trình rồi thử lại.");
     setAiBusy(true);
     try {
-      let body: { kind: "pdf" | "text"; data: string };
+      let body: { text?: string; file?: { mime: string; base64: string } };
       if (isPdf) {
-        const bytes = new Uint8Array(await f.arrayBuffer());
-        let bin = "";
-        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        body = { kind: "pdf", data: btoa(bin) };
+        const p = await prepareFile(f);
+        body = { file: { mime: p.mime, base64: p.base64 } };
       } else {
         const mammoth = await import("mammoth");
         const { value } = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
         if (!value.trim()) throw new Error("File Word không có chữ (có thể là ảnh scan).");
-        body = { kind: "text", data: value };
+        body = { text: value };
       }
-      const token = (await sb().auth.getSession()).data.session?.access_token;
-      const res = await fetch("/api/ctdt/extract", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
-        body: JSON.stringify({ program: program.id, ...body }),
-      });
-      const j = (await res.json().catch(() => ({}))) as { rows?: ProgramRow[]; error?: string };
-      if (!res.ok || !j.rows) throw new Error(j.error || `Máy chủ báo lỗi ${res.status}.`);
+      const j = await postAi<{ rows: ProgramRow[] }>("/api/ctdt/extract", { program: program.id, ...body });
       setSheets([{ sheet: `AI đọc: ${f.name}`, rows: j.rows, skipped: 0 }]);
       setPick(0);
     } catch (e) {
@@ -339,7 +330,7 @@ function ImportDialog({ program, hasCourses, onClose, onDone }: { program: Progr
           <div className="space-y-1.5 rounded-xl border border-violet-400/25 bg-violet-500/[0.06] p-3">
             <p className="flex items-center gap-1.5 text-sm font-medium text-violet-100"><Sparkles size={14} aria-hidden /> Chỉ có PDF / Word? Để AI đọc giúp</p>
             <p className="text-xs text-slate-400">
-              File được gửi tới Claude (Anthropic) để đọc bảng môn, tối đa 3 MB, mất khoảng 30 giây – 2 phút. Không gửi file có thông tin sinh viên.
+              File được gửi tới Gemini (Google) để đọc bảng môn, tối đa 3 MB, mất khoảng 30 giây – 2 phút. Không gửi file có thông tin sinh viên.
               Kết quả hiện ở bảng xem trước bên dưới để thầy cô kiểm tra trước khi bấm Nhập; AI có thể đọc sai.
             </p>
             <input type="file" accept=".pdf,.docx,application/pdf" disabled={aiBusy} onChange={(e) => onAiFile(e.target.files?.[0])} aria-label="Chọn file PDF hoặc Word để AI đọc"

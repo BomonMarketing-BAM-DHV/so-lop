@@ -1,4 +1,4 @@
-// GET /api/ai/config → { enabled }: có khoá Claude API trên máy chủ hay không (để hiện / ẩn nút "Đọc bằng AI").
+// GET /api/ai/config → { enabled }: có khoá Gemini trên máy chủ hay không (để hiện / ẩn nút "Đọc bằng AI").
 import { connection } from "next/server";
 import { aiConfigured } from "@/lib/ai";
 import { json } from "@/lib/r2";

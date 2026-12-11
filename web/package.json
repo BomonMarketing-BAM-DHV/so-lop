@@ -12,7 +12,6 @@
     "setup-sql": "node scripts/build-setup-sql.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
     "@aws-sdk/client-s3": "^3.1187.0",
     "@aws-sdk/s3-request-presigner": "^3.1187.0",
     "@supabase/supabase-js": "^2.120.0",

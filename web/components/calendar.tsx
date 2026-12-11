@@ -5,6 +5,7 @@ import { CalendarClock, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin,
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchAgendaAll, vnTime, type AgendaItem } from "@/lib/agenda";
+import { ScheduleAiButton } from "./schedule-ai";
 import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
 import { fetchFeeds, fetchOutlookEvents, outlookDays, syncFeed, syncStaleFeeds, type CalendarFeed, type OutlookEvent } from "@/lib/outlook";
@@ -178,7 +179,8 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
   const [from, to] = rangeOf(view, anchor);
   const [data, setData] = useState<{ key: string; items: AgendaItem[] } | null>(null);
   const [err, setErr] = useState("");
-  const key = `${from}|${to}`;
+  const [rev, setRev] = useState(0); // tăng sau khi AI cập nhật lịch → tải lại
+  const key = `${from}|${to}|${rev}`;
 
   useEffect(() => {
     let alive = true;
@@ -265,6 +267,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         </div>
         {loading && !err && <span className="order-4 text-xs text-slate-400 md:order-3">Đang tải…</span>}
         <div className="order-5 ml-auto flex flex-wrap items-center gap-2 md:order-4">
+          <ScheduleAiButton onDone={() => setRev((r) => r + 1)} />
           {outlook.feeds.length > 0 ? (
             <>
               <label className="flex items-center gap-1.5 text-sm text-slate-300">

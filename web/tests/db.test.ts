@@ -962,4 +962,21 @@ describe("0016: hạn nộp điểm, lịch dạy chung bộ môn, Hôm nay", ()
     expect(rows.find((r) => r.kind === "unmarked")).toMatchObject({ section_code: "DEMO01" });
     expect(await as(B9, `select * from my_today()`)).toHaveLength(0);
   });
+
+  it("buổi dạy bù có giờ riêng: lịch dạy + link lịch xuất dùng giờ riêng; đổi ngày theo lịch cố định thì bỏ giờ riêng", async () => {
+    await as(A9, `update sessions set date = '2027-01-09', start_time = '18:00', end_time = '20:30', room = 'P.501', note = 'Dạy bù' where class_id = $1 and no = 14`, [C]);
+    expect(await as(A9, `select start_time::text, end_time::text, room from lecturer_agenda('2027-01-09', '2027-01-09') where kind = 'session'`))
+      .toEqual([{ start_time: "18:00:00", end_time: "20:30:00", room: "P.501" }]);
+    const token = (await as<{ t: string }>(A9, `select calendar_export_enable() t`))[0].t;
+    const ev = await as<{ starts_at: Date; all_day: boolean }>(null, `select starts_at, all_day from calendar_export_items($1) where on_date = '2027-01-09'`, [token]);
+    expect(ev[0].all_day).toBe(false);
+    expect(new Date(ev[0].starts_at).toISOString()).toBe("2027-01-09T11:00:00.000Z");
+    await as(A9, `update sessions set date = '2027-01-16' where class_id = $1 and no = 14`, [C]);
+    expect(await as(A9, `select start_time, note from sessions where class_id = $1 and no = 14`, [C])).toEqual([{ start_time: null, note: null }]);
+  });
+
+  it("chạy lại file 0016 lần nữa vẫn được (thầy có thể đã chạy bản trước)", async () => {
+    await db.exec(sql("0016_grade_due_shared_schedule.sql"));
+    expect(await as(A9, `select count(*)::int n from grade_rules`)).toEqual([{ n: 4 }]);
+  });
 });
