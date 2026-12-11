@@ -21,7 +21,25 @@ const vnHM = (ts: string) => toVNInput(ts).slice(11, 16);
 type Item =
   | { type: "event"; date: string; e: DeptEvent }
   | { type: "task"; date: string; t: Task }
-  | { type: "teach"; date: string; a: AgendaItem };
+  | { type: "teach"; date: string; a: AgendaItem }
+  | { type: "dteach"; date: string; d: TeachRow };
+
+/** Ca dạy của thành viên đã bật chia sẻ (0016): chỉ giờ, phòng, mã lớp, môn. */
+export type TeachRow = {
+  user_id: string; at_date: string; start_time: string | null; end_time: string | null; period_from: number | null; period_to: number | null;
+  room: string | null; section_code: string; course_name: string; session_no: number | null;
+};
+export async function fetchDeptTeaching(deptId: string, from: string, to: string): Promise<TeachRow[]> {
+  const { data, error } = await sb().rpc("dept_teaching_schedule", { p_dept: deptId, p_from: from, p_to: to });
+  if (error) return []; // chưa chạy nâng cấp 0016
+  return (data ?? []) as TeachRow[];
+}
+const TEACH_TONES = [
+  "border-cyan-300/30 bg-cyan-400/[0.08] text-cyan-100", "border-violet-300/30 bg-violet-400/[0.10] text-violet-100",
+  "border-emerald-300/30 bg-emerald-400/[0.08] text-emerald-100", "border-fuchsia-300/30 bg-fuchsia-400/[0.08] text-fuchsia-100",
+  "border-sky-300/30 bg-sky-400/[0.08] text-sky-100", "border-lime-300/30 bg-lime-400/[0.08] text-lime-100",
+];
+const shortName = (full: string | null | undefined) => (full ?? "").trim().split(/\s+/).pop() || "GV";
 
 export async function fetchEvents(deptId: string, from: string, to: string): Promise<DeptEvent[]> {
   // Lấy cả sự kiện bắt đầu trước khoảng nhưng còn kéo dài vào khoảng
@@ -47,7 +65,15 @@ function eventDays(e: DeptEvent, from: string, to: string) {
 }
 
 export function DeptCalendar() {
-  const { dept } = useDept();
+  const { dept, members, meId, byId, reloadMembers } = useDept();
+  const me = byId.get(meId);
+  const [deptTeach, setDeptTeach] = useState<TeachRow[]>([]);
+  const [showDeptTeach, setShowDeptTeach] = useState(false);
+  const [teachWho, setTeachWho] = useState("");
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareMine, setShareMine] = useState<boolean | null>(null); // bấm xong hiện ngay, không chờ tải lại thành viên
+  const iShare = shareMine ?? !!me?.share_schedule;
+  const toneOf = useMemo(() => new Map(members.map((m, i) => [m.user_id, TEACH_TONES[i % TEACH_TONES.length]])), [members]);
   const today = todayVN();
   const [anchor, setAnchor] = useState(today);
   const first = anchor.slice(0, 8) + "01";
@@ -61,7 +87,7 @@ export function DeptCalendar() {
   const [loadedKey, setLoadedKey] = useState("");
   const [err, setErr] = useState("");
   const [edit, setEdit] = useState<DeptEvent | { date: string } | null>(null);
-  const key = `${dept.id}|${from}|${showTeach}`;
+  const key = `${dept.id}|${from}|${showTeach}|${showDeptTeach}`;
 
   const load = useCallback(async () => {
     try {
@@ -74,7 +100,11 @@ export function DeptCalendar() {
             return (data ?? []).map((r) => ({ ...r, assignees: (r.dept_task_assignees as { user_id: string }[]).map((a) => a.user_id) })) as Task[];
           }),
         showTeach ? fetchAgenda(from, to) : Promise.resolve([] as AgendaItem[]),
-      ]);
+        showDeptTeach ? fetchDeptTeaching(dept.id, from, to) : Promise.resolve([] as TeachRow[]),
+      ]).then(([ev, ts, ag, dt]) => {
+        setDeptTeach(dt);
+        return [ev, ts, ag] as const;
+      });
       setEvents(ev);
       setTasks(ts);
       setTeach(ag.filter((a) => a.kind === "session"));
@@ -82,7 +112,7 @@ export function DeptCalendar() {
     } catch (e) {
       setErr(viError(e));
     }
-  }, [dept.id, from, to, showTeach, key]);
+  }, [dept.id, from, to, showTeach, showDeptTeach, key]);
   useEffect(() => {
     Promise.resolve().then(load);
   }, [load]);
@@ -93,8 +123,24 @@ export function DeptCalendar() {
     for (const e of events) for (const d of eventDays(e, from, to)) push(d, { type: "event", date: d, e });
     if (showTasks) for (const t of tasks) if (t.due_at) push(vnDate(t.due_at), { type: "task", date: vnDate(t.due_at), t });
     for (const a of teach) push(a.at_date, { type: "teach", date: a.at_date, a });
+    // Lịch chung: bỏ ca của chính mình nếu đã bật "Lịch dạy của tôi" (tránh trùng)
+    for (const d of deptTeach) if ((!teachWho || d.user_id === teachWho) && !(showTeach && d.user_id === meId)) push(d.at_date, { type: "dteach", date: d.at_date, d });
     return m;
-  }, [events, tasks, teach, showTasks, from, to]);
+  }, [events, tasks, teach, deptTeach, teachWho, showTeach, meId, showTasks, from, to]);
+
+  async function toggleShare(on: boolean) {
+    setShareBusy(true);
+    setShareMine(on);
+    const { error } = await sb().rpc("dept_set_share_schedule", { p_dept: dept.id, p_on: on });
+    setShareBusy(false);
+    if (error) {
+      setShareMine(null);
+      return setErr(viError(error));
+    }
+    reloadMembers();
+    if (showDeptTeach) load();
+  }
+  const sharing = members.filter((m) => m.share_schedule);
 
   const upcoming = useMemo(
     () => events.filter((e) => vnDate(e.ends_at ?? e.starts_at) >= today).slice(0, 8),
@@ -124,9 +170,25 @@ export function DeptCalendar() {
         <label className="flex items-center gap-1.5 text-sm text-slate-300">
           <input type="checkbox" checked={showTeach} onChange={(e) => setShowTeach(e.target.checked)} className="h-4 w-4 accent-cyan-400" /> Lịch dạy của tôi
         </label>
+        <label className="flex items-center gap-1.5 text-sm text-slate-300">
+          <input type="checkbox" checked={showDeptTeach} onChange={(e) => setShowDeptTeach(e.target.checked)} className="h-4 w-4 accent-violet-400" /> Lịch dạy bộ môn
+        </label>
+        {showDeptTeach && (
+          <Select value={teachWho} onChange={(e) => setTeachWho(e.target.value)} className="w-auto! py-1 text-sm" aria-label="Lọc lịch dạy theo giảng viên">
+            <option value="">Mọi người ({sharing.length} đang chia sẻ)</option>
+            {sharing.map((m) => <option key={m.user_id} value={m.user_id}>{displayName(m)}</option>)}
+          </Select>
+        )}
         <Button className="ml-auto" onClick={() => setEdit({ date: today })}><Plus size={16} /> Thêm lịch</Button>
       </div>
       <ErrorText>{err}</ErrorText>
+      {(showDeptTeach || me?.share_schedule === false) && me && (
+        <label className="flex flex-wrap items-center gap-2 rounded-xl border border-violet-300/20 bg-violet-500/[0.06] px-3 py-2 text-sm text-slate-200">
+          <input type="checkbox" checked={iShare} disabled={shareBusy} onChange={(e) => toggleShare(e.target.checked)} className="h-4 w-4 accent-violet-400" />
+          Chia sẻ lịch dạy của tôi với bộ môn
+          <span className="text-xs text-slate-400">(chỉ giờ, phòng, mã lớp, tên môn; không có sinh viên. Giúp xếp lịch họp tránh giờ dạy. Tắt lúc nào cũng được.)</span>
+        </label>
+      )}
 
       <div className="grid gap-3 xl:grid-cols-[1fr_18rem]">
         <Card dense className="overflow-hidden">
@@ -148,7 +210,10 @@ export function DeptCalendar() {
                     </button>
                   </div>
                   <div className="space-y-1">
-                    {items.slice(0, 4).map((it) => <Chip key={`${it.type}-${it.type === "event" ? it.e.id : it.type === "task" ? it.t.id : `${it.a.class_id}${it.a.session_no}`}-${d}`} it={it} onOpen={(e) => setEdit(e)} />)}
+                    {items.slice(0, 4).map((it) => (
+                      <Chip key={`${it.type}-${it.type === "event" ? it.e.id : it.type === "task" ? it.t.id : it.type === "teach" ? `${it.a.class_id}${it.a.session_no}` : `${it.d.user_id}${it.d.section_code}${it.d.session_no}`}-${d}`}
+                        it={it} onOpen={(e) => setEdit(e)} who={it.type === "dteach" ? displayName(byId.get(it.d.user_id)) : undefined} tone={it.type === "dteach" ? toneOf.get(it.d.user_id) : undefined} />
+                    ))}
                     {items.length > 4 && <p className="text-xs text-slate-400">+{items.length - 4} mục khác</p>}
                   </div>
                 </div>
@@ -183,7 +248,17 @@ export function DeptCalendar() {
   );
 }
 
-function Chip({ it, onOpen }: { it: Item; onOpen: (e: DeptEvent) => void }) {
+function Chip({ it, onOpen, who, tone }: { it: Item; onOpen: (e: DeptEvent) => void; who?: string; tone?: string }) {
+  if (it.type === "dteach") {
+    const d = it.d;
+    const slot = slotText({ ...d, room: null });
+    return (
+      <div title={`${who} dạy ${d.section_code} · ${d.course_name}${slot ? ` · ${slot}` : ""}${d.room ? ` · ${d.room}` : ""}`}
+        className={cx("truncate rounded-lg border px-2 py-1 text-xs", tone ?? TEACH_TONES[0])}>
+        <b>{shortName(who)}</b> <span className="font-mono">{d.section_code}</span> {slot}
+      </div>
+    );
+  }
   if (it.type === "event") {
     const e = it.e;
     const first = vnDate(e.starts_at) === it.date;
@@ -225,6 +300,25 @@ function EventDialog({ event, date, onClose, onSaved }: { event: DeptEvent | nul
   const [description, setDescription] = useState(event?.description ?? "");
   const [participants, setParticipants] = useState<string[]>(event?.participants ?? []);
   const [busy, setBusy] = useState(false);
+  const [dayTeach, setDayTeach] = useState<{ day: string; rows: TeachRow[] } | null>(null);
+  const day = start.slice(0, 10);
+  useEffect(() => {
+    if (!canEdit || !day) return;
+    let alive = true;
+    fetchDeptTeaching(dept.id, day, day).then((rows) => alive && setDayTeach({ day, rows }));
+    return () => {
+      alive = false;
+    };
+  }, [dept.id, day, canEdit]);
+  // Ai đang dạy trùng giờ họp (ca chỉ có tiết, không có giờ → coi là bận trong ngày)
+  const clashes = useMemo(() => {
+    if (!dayTeach || dayTeach.day !== day) return [];
+    const s = allDay ? "00:00" : start.slice(11, 16);
+    const e = allDay ? "23:59" : (end && end.slice(0, 10) === day ? end.slice(11, 16) : "23:59");
+    const want = participants.length ? new Set(participants) : null;
+    return dayTeach.rows.filter((r) => (!want || want.has(r.user_id)) &&
+      (!r.start_time || (r.start_time.slice(0, 5) < e && (r.end_time ?? "23:59").slice(0, 5) > s)));
+  }, [dayTeach, day, allDay, start, end, participants]);
   const [err, setErr] = useState("");
 
   async function save(e: React.FormEvent) {
@@ -287,6 +381,19 @@ function EventDialog({ event, date, onClose, onSaved }: { event: DeptEvent | nul
           </div>
           <Field label="Địa điểm / link họp"><Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="VD: P.301 hoặc link Google Meet" /></Field>
           <MemberPicker label="Thành phần (để trống = cả bộ môn)" value={participants} onChange={setParticipants} />
+          {canEdit && clashes.length > 0 && (
+            <div role="status" className="rounded-xl border border-amber-300/30 bg-amber-400/[0.08] px-3 py-2 text-xs text-amber-100">
+              <p className="font-medium">Trùng giờ dạy (theo lịch các thầy cô đã chia sẻ):</p>
+              <ul className="mt-1 space-y-0.5">
+                {clashes.map((r, i) => (
+                  <li key={i}>{displayName(byId.get(r.user_id))}: {r.section_code} · {slotText({ ...r, room: null }) || "trong ngày"}{r.room ? ` · ${r.room}` : ""}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {canEdit && dayTeach?.day === day && clashes.length === 0 && dayTeach.rows.length > 0 && (
+            <p className="text-xs text-emerald-300">Không trùng giờ dạy của ai (trong số {new Set(dayTeach.rows.map((r) => r.user_id)).size} người có lịch dạy ngày này đã chia sẻ).</p>
+          )}
           <Field label="Nội dung"><Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} placeholder="Chương trình họp, chuẩn bị gì…" /></Field>
         </fieldset>
         {event && (

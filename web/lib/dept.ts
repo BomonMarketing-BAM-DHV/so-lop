@@ -11,7 +11,7 @@ export type Department = {
   my_title: string | null;
   members: number;
 };
-export type Member = { user_id: string; full_name: string | null; email: string | null; role: DeptRole; title: string | null; joined_at: string; active: boolean };
+export type Member = { user_id: string; full_name: string | null; email: string | null; role: DeptRole; title: string | null; joined_at: string; active: boolean; share_schedule?: boolean };
 
 export type TaskStatus = "todo" | "doing" | "review" | "done";
 export type Priority = "normal" | "high" | "urgent";
@@ -177,9 +177,10 @@ export function normalizeUrl(raw: string) {
 export const isOverdue = (t: Pick<Task, "status" | "due_at">, now = Date.now()) => t.status !== "done" && !!t.due_at && Date.parse(t.due_at) < now;
 
 // ===== Học kỳ của bộ môn: phân công giảng dạy + đầu việc (0012) =====
-export type Term = { id: string; department_id: string; name: string; start_date: string | null; end_date: string | null; is_current: boolean; created_at: string };
+export type Term = { id: string; department_id: string; name: string; start_date: string | null; end_date: string | null; is_current: boolean; created_at: string; school?: string | null };
 export type Offering = { id: string; term_id: string; course_code: string | null; course_name: string; credits: number | null; coordinator_id: string | null; note: string | null; created_at: string };
-export type Section = { id: string; offering_id: string; section_code: string; lecturer_id: string | null; lecturer_name: string | null; students: number | null; note: string | null; created_at: string };
+export type Section = { id: string; offering_id: string; section_code: string; lecturer_id: string | null; lecturer_name: string | null; students: number | null; note: string | null; created_at: string;
+  exam_date?: string | null; exam_form?: string | null; grade_due_override?: string | null };
 export type MilestoneScope = "term" | "course" | "section";
 export type Milestone = { id: string; term_id: string; title: string; scope: MilestoneScope; checklist: string[]; due_at: string | null; sort_order: number };
 

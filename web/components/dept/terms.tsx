@@ -1,8 +1,9 @@
 "use client";
 // Tab "Học kỳ & phân công" của bộ môn (0012): phân công giảng dạy (môn → lớp → giảng viên),
 // đầu việc của học kỳ, bảng tiến độ (đầu việc × môn / lớp) có tick hoàn thành.
-import { CalendarRange, Check, ClipboardList, Pencil, Plus, RefreshCw, Trash2, Users, Wand2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { BookPlus, CalendarRange, Check, ClipboardList, FileCheck2, Pencil, Plus, RefreshCw, Trash2, Users, Wand2 } from "lucide-react";
+import Link from "next/link";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
 import {
   cellKey, displayName, isOverdue, SCOPE_LABEL, taskProgress, workload,
@@ -10,11 +11,15 @@ import {
 } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Notice, Select, Spinner, Textarea } from "../ui";
-import { CoursePicker } from "../course-picker";
+import { CatalogWarning, CoursePicker } from "../course-picker";
+import { GradeRulesPanel } from "../grade-due";
+import { computeGradeDue, EXAM_FORMS } from "@/lib/grade-due";
+import { SCHOOLS } from "@/lib/brand";
+import { dmy } from "@/lib/schedule";
 import { Avatar, AvatarStack, useDept } from "./shared";
 import { fetchCategories, TaskDialog } from "./tasks";
 
-type Sub = "phan-cong" | "tien-do" | "dau-viec";
+type Sub = "phan-cong" | "tien-do" | "dau-viec" | "han-diem";
 type Plan = { offerings: Offering[]; sections: Section[]; milestones: Milestone[]; tasks: Task[]; cats: Category[] };
 type TaskRow = Omit<Task, "assignees" | "checklist"> & { checklist: CheckItem[] | null; dept_task_assignees: { user_id: string }[] };
 
@@ -127,7 +132,7 @@ export function TermsPanel() {
       <Notice>{info}</Notice>
 
       <div className="mirror flex w-full overflow-x-auto rounded-xl p-0.5 sm:w-fit" role="tablist" aria-label="Mục học kỳ">
-        {([["phan-cong", "Phân công giảng dạy", Users], ["tien-do", "Tiến độ công việc", ClipboardList], ["dau-viec", "Đầu việc học kỳ", Check]] as const).map(([k, label, Icon]) => (
+        {([["phan-cong", "Phân công giảng dạy", Users], ["tien-do", "Tiến độ công việc", ClipboardList], ["dau-viec", "Đầu việc học kỳ", Check], ["han-diem", "Hạn nộp điểm", FileCheck2]] as const).map(([k, label, Icon]) => (
           <button key={k} role="tab" aria-selected={sub === k} onClick={() => setSub(k)}
             className={cx("flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm", sub === k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}>
             <Icon size={14} aria-hidden /> {label}
@@ -135,10 +140,18 @@ export function TermsPanel() {
         ))}
       </div>
 
-      {!p ? (
+      {sub === "han-diem" ? (
+        <div className="space-y-2">
+          <p className="text-sm text-slate-300">
+            Nhập <b>ngày thi</b> và <b>hình thức thi</b> cho từng lớp ở mục “Phân công giảng dạy”; app tự tính hạn nộp điểm theo bảng dưới
+            {term?.school ? <> (trường của học kỳ: <b>{term.school}</b>)</> : " (học kỳ chưa chọn trường: bấm Sửa để chọn)"}, đặt hạn cho việc “Nộp điểm cuối kỳ” và nhắc giảng viên trước 3 ngày, 1 ngày.
+          </p>
+          <GradeRulesPanel />
+        </div>
+      ) : !p ? (
         <Spinner />
       ) : sub === "phan-cong" ? (
-        <AssignView termId={sel} p={p} reload={reload} setErr={setErr} />
+        <AssignView termId={sel} school={term?.school ?? ""} p={p} reload={reload} setErr={setErr} />
       ) : sub === "tien-do" ? (
         <ProgressView p={p} reload={reload} setPlan={(np) => setPlan({ term: sel, p: np })} onSync={canManage ? sync : undefined} />
       ) : (
@@ -167,6 +180,7 @@ function TermDialog({ terms, term, onClose, onSaved }: { terms: Term[]; term?: T
   const [start, setStart] = useState(term?.start_date ?? "");
   const [end, setEnd] = useState(term?.end_date ?? "");
   const [current, setCurrent] = useState(term?.is_current ?? true);
+  const [school, setSchool] = useState(term?.school ?? SCHOOLS[0] ?? "");
   const [copyFrom, setCopyFrom] = useState(term ? "" : (terms[0]?.id ?? ""));
   const [copyPlan, setCopyPlan] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -177,13 +191,14 @@ function TermDialog({ terms, term, onClose, onSaved }: { terms: Term[]; term?: T
     if (!name.trim()) return setErr("Nhập tên học kỳ.");
     setBusy(true);
     if (term) {
-      const { error } = await sb().from("dept_terms").update({ name: name.trim(), start_date: start || null, end_date: end || null, is_current: current }).eq("id", term.id);
+      const { error } = await sb().from("dept_terms").update({ name: name.trim(), start_date: start || null, end_date: end || null, is_current: current, school }).eq("id", term.id);
       setBusy(false);
       return error ? setErr(/dept_terms_department_id_name_key/.test(error.message) ? "Đã có học kỳ trùng tên." : viError(error)) : onSaved(term.id);
     }
     const { data, error } = await sb().rpc("dept_create_term", {
       p_dept: dept.id, p_name: name.trim(), p_start: start || null, p_end: end || null, p_copy_from: copyFrom || null, p_copy_plan: copyPlan,
     });
+    if (!error && school) await sb().from("dept_terms").update({ school }).eq("id", data as string);
     setBusy(false);
     if (error) return setErr(/dept_terms_department_id_name_key/.test(error.message) ? "Đã có học kỳ trùng tên." : viError(error));
     onSaved(data as string);
@@ -205,6 +220,12 @@ function TermDialog({ terms, term, onClose, onSaved }: { terms: Term[]; term?: T
           <Field label="Bắt đầu"><Input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
           <Field label="Kết thúc"><Input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
         </div>
+        <Field label="Trường" hint="Dùng để tính hạn nộp điểm cuối kỳ theo quy định của trường.">
+          <Select value={school} onChange={(e) => setSchool(e.target.value)}>
+            <option value="">(Không chọn)</option>
+            {SCHOOLS.map((x) => <option key={x} value={x}>{x}</option>)}
+          </Select>
+        </Field>
         {term ? (
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={current} onChange={(e) => setCurrent(e.target.checked)} className="accent-violet-400" /> Đây là học kỳ hiện tại</label>
         ) : (
@@ -265,7 +286,7 @@ function LecturerCell({ s, canEdit, onChange }: { s: Section; canEdit: boolean; 
   );
 }
 
-function AssignView({ termId, p, reload, setErr }: { termId: string; p: Plan; reload: () => void; setErr: (s: string) => void }) {
+function AssignView({ termId, school, p, reload, setErr }: { termId: string; school: string; p: Plan; reload: () => void; setErr: (s: string) => void }) {
   const { canManage, meId, byId, members } = useDept();
   const [mode, setMode] = useState<"course" | "lecturer">("course");
   const [mineOnly, setMineOnly] = useState(false);
@@ -343,7 +364,8 @@ function AssignView({ termId, p, reload, setErr }: { termId: string; p: Plan; re
                   </thead>
                   <tbody>
                     {ss.map((s) => (
-                      <tr key={s.id} className={cx("border-t border-white/[0.06]", s.lecturer_id === meId && "bg-violet-500/[0.07]")}>
+                      <Fragment key={s.id}>
+                      <tr className={cx("border-t border-white/[0.06]", s.lecturer_id === meId && "bg-violet-500/[0.07]")}>
                         <td className="py-1 pr-2 font-mono text-cyan-100">{s.section_code}</td>
                         <td className="py-1 pr-2"><LecturerCell s={s} canEdit={canManage} onChange={(c) => patch(s, c)} /></td>
                         <td className="py-1 pr-2 tabular-nums">
@@ -356,6 +378,18 @@ function AssignView({ termId, p, reload, setErr }: { termId: string; p: Plan; re
                           <td><button onClick={() => removeSection(s)} className="rounded p-1 text-slate-500 hover:text-rose-300" aria-label={`Xoá lớp ${s.section_code}`}><Trash2 size={14} /></button></td>
                         )}
                       </tr>
+                      {(canManage || s.exam_date || s.lecturer_id === meId) && (
+                        <tr className={cx(s.lecturer_id === meId && "bg-violet-500/[0.07]")}>
+                          <td colSpan={canManage ? 4 : 3} className="pb-1.5 pl-2">
+                            <SectionExam s={s} school={school} canEdit={canManage} onChange={(c) => patch(s, c)} extra={s.lecturer_id === meId ? (
+                              <Link href={`/?tao-lop=${s.id}`} className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-cyan-200 hover:bg-white/10">
+                                <BookPlus size={13} aria-hidden /> Tạo lớp này trong Sổ lớp của tôi
+                              </Link>
+                            ) : undefined} />
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -475,6 +509,7 @@ function OfferingDialog({ termId, offering, onClose, onSaved }: { termId: string
             <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus placeholder="Truyền thông marketing tích hợp" />
           </Field>
         </div>
+        <CatalogWarning code={code} name={name} />
         <div className="grid grid-cols-[8rem_1fr] gap-3">
           <Field label="Số tín chỉ">
             <Input type="number" min={0.5} step={0.5} value={credits} onChange={(e) => setCredits(e.target.value)} />
@@ -689,6 +724,42 @@ function MilestonesView({ termId, p, reload, setErr }: { termId: string; p: Plan
       </Card>
       {canManage && <Button variant="secondary" onClick={add}><Plus size={15} /> Thêm đầu việc</Button>}
       {canManage && <p className="text-xs text-slate-400">Gợi ý thêm: Nộp đề cương chi tiết; Coi thi; Nhập điểm lên hệ thống của trường; Lưu hồ sơ môn học.</p>}
+    </div>
+  );
+}
+
+// ===================== Ngày thi + hình thức thi của 1 lớp (0016) =====================
+function SectionExam({ s, school, canEdit, onChange, extra }: {
+  s: Section; school: string; canEdit: boolean; onChange: (c: Partial<Section>) => void; extra?: React.ReactNode;
+}) {
+  const [due, setDue] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    computeGradeDue(school, s.exam_form ?? null, s.exam_date ?? null).then((d) => alive && setDue(d));
+    return () => {
+      alive = false;
+    };
+  }, [school, s.exam_form, s.exam_date]);
+  const shown = s.grade_due_override ?? due;
+  const formLabel = EXAM_FORMS.find((f) => f.k === s.exam_form)?.label;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+      {canEdit ? (
+        <>
+          <label className="flex items-center gap-1">Thi
+            <Input type="date" value={s.exam_date ?? ""} onChange={(e) => onChange({ exam_date: e.target.value || null })} className="w-auto! py-0.5 text-xs" aria-label={`Ngày thi lớp ${s.section_code}`} />
+          </label>
+          <Select value={s.exam_form ?? ""} onChange={(e) => onChange({ exam_form: e.target.value || null })} className="w-auto! py-0.5 text-xs" aria-label={`Hình thức thi lớp ${s.section_code}`}>
+            <option value="">Hình thức thi…</option>
+            {EXAM_FORMS.map((f) => <option key={f.k} value={f.k}>{f.label}</option>)}
+          </Select>
+        </>
+      ) : s.exam_date ? (
+        <span>Thi {dmy(s.exam_date)}{formLabel ? ` · ${formLabel}` : ""}</span>
+      ) : null}
+      {shown && <Badge tone="rose">Hạn nộp điểm {dmy(shown)}</Badge>}
+      {s.exam_date && s.exam_form && !shown && <span className="text-amber-200">Chưa có quy định hạn nộp điểm cho trường / hình thức này</span>}
+      {extra}
     </div>
   );
 }

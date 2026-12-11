@@ -1,0 +1,24 @@
+# Bấm thử bằng Playwright (chỉ trên Supabase LOCAL)
+
+Các script ở đây tạo tài khoản giả `@example.com` và dữ liệu mẫu, nên **chỉ chạy trên Supabase local**,
+không bao giờ trỏ vào project thật (script tự dừng nếu địa chỉ Supabase không phải 127.0.0.1 / localhost).
+
+1. Bật Docker, rồi ở một thư mục có `supabase/config.toml` (vd `npx supabase init`), chép các migration:
+   `cp ../supabase/migrations/*.sql <thư mục>/supabase/migrations/` (đổi tên thành dạng `20261208000001_ten.sql`),
+   rồi `npx supabase start` và `npx supabase db reset`.
+2. Build và chạy app trỏ vào Supabase local:
+   ```bash
+   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<khoá publishable local> npm run build
+   npx next start -p 3000
+   ```
+3. Chạy script (cần Playwright + Chromium):
+   ```bash
+   SUPABASE_KEY=<khoá publishable local> node e2e/smoke-dot-cai-tien.cjs
+   ```
+   Ảnh chụp và file Excel tải về nằm ở `e2e/out/` (không commit).
+
+Chạy lại từ đầu: `npx supabase db reset`.
+
+| Script | Kiểm tra |
+| --- | --- |
+| `smoke-dot-cai-tien.cjs` | Đợt cải tiến 11/12/2026: hạn nộp điểm (lớp + phân công bộ môn + việc "Nộp điểm cuối kỳ"), ô Hôm nay, xuất cả lớp ra Excel 6 trang, tạo lớp từ phân công, chia sẻ lịch dạy bộ môn, trang 404, điểm danh 1 chạm trên iPhone. |

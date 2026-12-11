@@ -11,7 +11,9 @@ const NOT_LOGIN = { autoComplete: "off", "data-1p-ignore": "true", "data-lpignor
 
 export function MirrorInput({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
   const plain = p.autoComplete == null && p.type !== "password" && p.type !== "email";
-  return <input type="text" {...(plain ? NOT_LOGIN : null)} {...p} className={cx(FIELD, className)} />;
+  // Ô số: bàn phím số trên điện thoại (bước 1 / 0,5 → có dấu thập phân)
+  const mode = p.type === "number" ? (p.step != null && !Number.isInteger(Number(p.step)) ? "decimal" : "numeric") : undefined;
+  return <input type="text" inputMode={mode} {...(plain ? NOT_LOGIN : null)} {...p} className={cx(FIELD, className)} />;
 }
 export function MirrorTextarea({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...p} className={cx(FIELD, "min-h-20", className)} />;

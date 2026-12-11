@@ -25,6 +25,7 @@ Người dùng:
 - **Không còn** Google Apps Script, Google Drive, Google Forms trong kiến trúc mới.
 - App gọi Supabase thẳng từ trình duyệt bằng khoá *publishable* (công khai, nằm trong `web/lib/supabase/public-config.ts`). Mọi quyền do **RLS** quyết định. Không có khoá secret / service_role ở bất kỳ đâu trong repo hay trên Vercel, trừ khi thầy đồng ý một tính năng thật sự cần nó.
 - **Ngoại lệ đã được thầy đồng ý (09/12/2026): khoá Cloudflare R2** để lưu file (xem §2b). Khoá chỉ nằm ở biến môi trường Vercel, không vào repo.
+- **Ngoại lệ thầy duyệt 11/12/2026: khoá Claude API `ANTHROPIC_API_KEY`** cho "Đọc CTĐT từ PDF / Word bằng AI" (`web/lib/ai.ts`, `/api/ctdt/extract`, chỉ người quản lý bộ môn gọi được, file chỉ để xem trước rồi mới nhập). Chỉ ở biến môi trường Vercel; chưa có khoá thì nút AI tự ẩn (`GET /api/ai/config`). Khuyến nghị: tài khoản chung của bộ môn trên console.anthropic.com, đặt giới hạn chi tiêu. Không dùng AI để chấm bài (§6).
 
 ## 2b. Lưu file trên Cloudflare R2 (09/12/2026)
 
@@ -98,6 +99,11 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
 - `0013`: **File trên Cloudflare R2** (§2b): `r2_check(action, key, size)` kiểm quyền ghi / đọc / xoá theo đúng luật Storage cũ, kèm đuôi file + dung lượng; `dept_documents.storage` (`supabase` | `r2`); bài nộp ghi `"store":"r2"` trong từng phần tử `submissions.files`.
 - `0014`: **Xuất lịch .ics sang app khác** (Google Calendar, Lịch iPhone/Mac, Outlook): `calendar_exports` (1 token 64 ký tự / GV, chỉ chủ thấy), `calendar_export_enable()` (tạo / tạo lại → link cũ hết hiệu lực), `calendar_export_disable()`, `calendar_export_items(token)` (gọi được không cần đăng nhập; buổi dạy, hạn nộp bài, hạn việc bộ môn mình phụ trách, lịch họp bộ môn, −60 → +240 ngày; không có tên / MSSV sinh viên; GV bị khoá → rỗng). Route `GET /api/calendar/export/<token>.ics` (`web/lib/ics-export.ts`, giờ UTC, nhắc trước 30 phút / 1 ngày). Nhập lịch Google (Gmail) dùng chung `calendar_feeds` với Outlook: "Địa chỉ bí mật ở định dạng iCal".
 - `0015`: **Vai trò bộ môn linh hoạt + CTĐT**: bỏ luật "luôn còn ≥ 1 trưởng bộ môn"; admin tạo bộ môn thành *thành viên* chức danh "Giảng viên" nhưng vẫn quản lý (`can_manage_dept`, `is_dept_head` tính cả admin là thành viên). `dept_member_invites` + `dept_invite_member(dept, email, role, title)` / `dept_cancel_invite`: mời trước email đã được mời làm GV, đăng ký xong tự vào bộ môn (trigger trên `profiles`). **CTĐT:** `programs` (mã ngành, tên, khoá, hệ) → `program_courses` (mã môn duy nhất trong CTĐT, tên, tín chỉ, học kỳ, bắt buộc/tự chọn, LT/TH, khối kiến thức); thành viên đọc, người quản lý sửa; `import_program_courses(program, rows, replace)` (trùng mã → cập nhật); `my_program_courses()` cho ô "Chọn từ chương trình đào tạo" khi tạo lớp / thêm môn vào học kỳ bộ môn.
+- `0016`: **Hạn nộp điểm + lịch dạy chung + Hôm nay**:
+  - `grade_rules` (trường × hình thức thi `tap_trung`/`tieu_luan`/`van_dap`/`thuc_hanh`/`khac` → N ngày, ngày làm việc hoặc ngày lịch; trường `''` = mọi trường; admin / trưởng-phó BM sửa qua `can_edit_grade_rules()`), `add_business_days`, `grade_due_date(school, form, exam)`. Chưa nhập sẵn giá trị: Văn Hiến theo thư văn phòng khoa (tiểu luận 10 ngày làm việc, thi tập trung 15, vấn đáp nộp ngay) do thầy tự nhập; Hùng Vương chưa rõ.
+  - `classes.exam_date/exam_form/grade_due_override/dept_section_id`, `dept_terms.school`, `dept_sections.exam_date/exam_form/grade_due_override`. Việc "Nộp điểm cuối kỳ…" sinh từ phân công tự lấy hạn (17:00 giờ VN) qua trigger. `my_grade_deadlines(from, to)` (bỏ lớp đã có việc bộ môn để không trùng), `calendar_export_grade_items(token)`, `refresh_grade_reminders()` (nhắc trước 3 ngày, 1 ngày, đúng ngày).
+  - `department_members.share_schedule` + `dept_set_share_schedule`, `dept_teaching_schedule(dept, from, to)` (≤ 62 ngày, chỉ người bật chia sẻ, không có sinh viên); `dept_members` trả thêm `share_schedule`.
+  - `my_today()` (buổi đã dạy chưa điểm danh 21 ngày gần nhất, đơn chờ duyệt, bài chưa chấm, khiếu nại điểm). `notifications` vào publication Realtime.
 
 ## 5. Ràng buộc bắt buộc
 
@@ -162,6 +168,8 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Bước 10 — CTĐT + vai trò bộ môn** ✅ chờ thầy duyệt (10/12/2026, `0015_dept_roles_programs.sql`): tab "Chương trình đào tạo" ở `/bo-mon` (tạo CTĐT, nhập Excel tự nhận cột tiếng Việt + dòng nhóm "Học kỳ n" / "Khối kiến thức", file mẫu, xuất Excel, sửa tay); ô chọn môn từ CTĐT ở "Tạo lớp mới" và "Thêm môn" của học kỳ bộ môn; mời trước thành viên bộ môn bằng email; bỏ tên thầy khỏi thanh tiêu đề; link mời / link xuất lịch luôn dùng địa chỉ chính `https://so-lop-two.vercel.app` khi mở từ bản xem trước (`publicOrigin()` trong `web/lib/brand.ts`).
 
+**Bước 11 — Đợt cải tiến** ✅ chờ thầy duyệt (11/12/2026, `0016_grade_due_shared_schedule.sql`, danh sách ở `docs/de-xuat-cai-tien-2026-12-11.md`; làm mục 1, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16): hạn nộp điểm tự tính (Cài đặt lớp, phân công bộ môn, tab "Hạn nộp điểm", trang Quản trị, Thời khoá biểu, link lịch xuất, chuông nhắc); lịch dạy chung bộ môn (tự bật chia sẻ, lọc theo người, cảnh báo trùng giờ khi tạo lịch họp); ô "Hôm nay" ở Dashboard; điểm danh 1 chạm trên điện thoại; tạo lớp từ phân công (điền sẵn); xuất cả lớp ra Excel 6 trang; cảnh báo mã / tên môn lệch CTĐT + số lớp đang mở trong tab CTĐT; trang lỗi / 404 tiếng Việt; PWA (manifest màu Galaxy + `public/sw.js` tối giản, không lưu đệm API); CI GitHub Actions (`.github/workflows/web-ci.yml`); bàn phím số; chuông nhận đẩy Realtime; AI đọc CTĐT từ PDF / Word (cần khoá, §2). Bấm thử: `web/e2e/`.
+
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
 ## 9. Câu hỏi chờ thầy chốt
@@ -188,4 +196,4 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 - `cd web && npm test`: vitest — công thức điểm, import Excel, database trên PGlite (RLS, vai trò, lịch, trễ hạn, form, admin).
 - R2: chạy app với `R2_ENDPOINT=http://127.0.0.1:54321/storage/v1/s3 R2_REGION=local` + khoá S3 của Supabase local (`npx supabase status`) để thử link ký sẵn mà không cần tài khoản Cloudflare.
 - `supabase/tests/storage.integration.mjs`: Storage + nộp bài + đa giảng viên trên Supabase local (`npx supabase start`, cần Docker).
-- Trước khi giao: `npm run lint`, `npx tsc --noEmit`, `npm run build`, và bấm thử luồng chính trên trình duyệt (Playwright).
+- Trước khi giao: `npm run lint`, `npx tsc --noEmit`, `npm run build`, và bấm thử luồng chính trên trình duyệt (Playwright, `web/e2e/`, chỉ trên Supabase local). GitHub Actions (`web-ci`) tự chạy lint, tsc, test, build cho mỗi PR.

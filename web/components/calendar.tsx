@@ -1,7 +1,7 @@
 "use client";
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarClock, ChevronLeft, ChevronRight, ListTodo, MapPin, RefreshCw } from "lucide-react";
+import { CalendarClock, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchAgendaAll, vnTime, type AgendaItem } from "@/lib/agenda";
@@ -77,6 +77,22 @@ function DeadlineChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   );
 }
 
+function GradeChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
+  return (
+    <Link
+      href={`/lop/${it.class_id}?tab=cai-dat`}
+      title={`Hạn nộp điểm cuối kỳ · ${it.section_code} · ${it.course_name}`}
+      className="block rounded-lg border border-rose-300/35 bg-rose-400/[0.09] px-2 py-1 text-xs hover:bg-rose-400/[0.17]"
+    >
+      <div className="flex items-center gap-1 text-rose-100">
+        <FileCheck2 size={11} aria-hidden />
+        <span className="truncate font-medium">Nộp điểm: {it.section_code}</span>
+      </div>
+      {!compact && <div className="truncate text-slate-300">{it.course_name}{it.exam_date ? ` · thi ${dm(it.exam_date)}` : ""}</div>}
+    </Link>
+  );
+}
+
 function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   const done = it.status === "done";
   return (
@@ -97,6 +113,7 @@ function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
 function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   if (it.kind === "session") return <SessionChip it={it} compact={compact} />;
   if (it.kind === "task") return <TaskChip it={it} compact={compact} />;
+  if (it.kind === "grade") return <GradeChip it={it} compact={compact} />;
   return <DeadlineChip it={it} compact={compact} />;
 }
 const chipKey = (it: AgendaItem) => (it.kind === "session" ? `s${it.class_id}${it.session_no}` : `${it.kind[0]}${it.assignment_id}`);
@@ -338,6 +355,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         <HoloBadge tone="cyan">Buổi dạy</HoloBadge>
         <HoloBadge tone="amber">Hạn chót bài tập</HoloBadge>
         <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-400/10 px-2 py-0.5 text-xs font-medium text-fuchsia-200 ring-1 ring-inset ring-fuchsia-300/30">Hạn công việc bộ môn</span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-rose-400/10 px-2 py-0.5 text-xs font-medium text-rose-200 ring-1 ring-inset ring-rose-300/30">Hạn nộp điểm</span>
         {outlook.feeds.length > 0 && (
           <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-sky-300/40 bg-sky-400/10 px-2 py-0.5 text-xs font-medium text-sky-200">Lịch Outlook / Google (viền nét đứt)</span>
         )}
@@ -349,7 +367,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
 
 const DOW_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const dotTone = (e: Entry) =>
-  e.ev ? "bg-sky-300" : e.it?.kind === "session" ? "bg-cyan-300" : e.it?.kind === "task" ? "bg-fuchsia-300" : "bg-amber-300";
+  e.ev ? "bg-sky-300" : e.it?.kind === "session" ? "bg-cyan-300" : e.it?.kind === "task" ? "bg-fuchsia-300" : e.it?.kind === "grade" ? "bg-rose-300" : "bg-amber-300";
 
 /** Điện thoại · tuần: mỗi ngày một dòng (thứ + ngày bên trái, lịch bên phải); ngày trống gọn một dòng. */
 function MobileWeek({ days, today, byDay, render }: { days: string[]; today: string; byDay: Map<string, Entry[]>; render: (e: Entry) => React.ReactNode }) {
@@ -440,7 +458,7 @@ export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   }, [today, refreshKey]);
   const week = addDays(today, 6);
   const sessions = items?.filter((x) => x.kind === "session" && x.at_date <= week) ?? [];
-  const deadlines = items?.filter((x) => x.kind === "deadline" || (x.kind === "task" && x.status !== "done")) ?? [];
+  const deadlines = items?.filter((x) => x.kind === "deadline" || x.kind === "grade" || (x.kind === "task" && x.status !== "done")) ?? [];
   const label = (iso: string) => (iso === today ? "Hôm nay" : iso === addDays(today, 1) ? "Ngày mai" : `${DOW[(new Date(iso + "T00:00:00Z").getUTCDay() + 6) % 7]} ${dm(iso)}`);
 
   return (

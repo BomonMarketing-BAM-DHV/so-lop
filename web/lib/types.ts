@@ -32,6 +32,11 @@ export type ClassRow = {
   start_date?: string | null;
   end_date?: string | null;
   session_total: number;
+  /** Ngày thi + hình thức thi → hạn nộp điểm (0016) */
+  exam_date?: string | null;
+  exam_form?: string | null;
+  grade_due_override?: string | null;
+  dept_section_id?: string | null;
   grading: Partial<GradingConfig>;
   portal: Record<string, unknown>;
   courses: Course | null;

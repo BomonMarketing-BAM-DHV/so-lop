@@ -1,8 +1,9 @@
 // Lịch dạy + hạn chót của giảng viên đang đăng nhập (hàm SQL lecturer_agenda).
+import { fetchGradeDeadlines } from "./grade-due";
 import { sb } from "./supabase/client";
 
 export type AgendaItem = {
-  kind: "session" | "deadline" | "task";
+  kind: "session" | "deadline" | "task" | "grade";
   at_date: string;
   start_time: string | null;
   end_time: string | null;
@@ -21,6 +22,8 @@ export type AgendaItem = {
   /** kind = "task": công việc bộ môn tôi phụ trách */
   department?: string;
   status?: string;
+  /** kind = "grade": hạn nộp điểm cuối kỳ của lớp (0016) */
+  exam_date?: string | null;
 };
 
 export async function fetchAgenda(from: string, to: string): Promise<AgendaItem[]> {
@@ -35,11 +38,12 @@ export function vnTime(ts: string | null) {
   return new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ts));
 }
 
-/** Lịch dạy + hạn bài tập + hạn công việc bộ môn tôi phụ trách (chưa có bảng bộ môn thì bỏ qua). */
+/** Lịch dạy + hạn bài tập + hạn nộp điểm + hạn công việc bộ môn tôi phụ trách (chưa có bảng bộ môn thì bỏ qua). */
 export async function fetchAgendaAll(from: string, to: string): Promise<AgendaItem[]> {
-  const [agenda, tasks] = await Promise.all([
+  const [agenda, tasks, grades] = await Promise.all([
     fetchAgenda(from, to),
     sb().rpc("my_task_deadlines", { p_from: from, p_to: to }).then(({ data, error }) => (error ? [] : (data ?? []))),
+    fetchGradeDeadlines(from, to),
   ]);
   const vnDay = (ts: string) => new Date(ts).toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10);
   const taskItems = (tasks as { task_id: string; department: string; title: string; due_at: string; status: string }[]).map((t): AgendaItem => ({
@@ -47,5 +51,10 @@ export async function fetchAgendaAll(from: string, to: string): Promise<AgendaIt
     class_id: "", section_code: "", course_name: "", session_no: null, assignment_id: t.task_id, title: t.title, due_at: t.due_at,
     submitted: null, total: null, department: t.department, status: t.status,
   }));
-  return [...agenda, ...taskItems].sort((a, b) => a.at_date.localeCompare(b.at_date));
+  const gradeItems = grades.map((g): AgendaItem => ({
+    kind: "grade", at_date: g.due_date, start_time: null, end_time: null, period_from: null, period_to: null, room: null,
+    class_id: g.class_id, section_code: g.section_code, course_name: g.course_name, session_no: null, assignment_id: g.class_id,
+    title: "Hạn nộp điểm cuối kỳ", due_at: null, submitted: null, total: null, exam_date: g.exam_date,
+  }));
+  return [...agenda, ...taskItems, ...gradeItems].sort((a, b) => a.at_date.localeCompare(b.at_date));
 }

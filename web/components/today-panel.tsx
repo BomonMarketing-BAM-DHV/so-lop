@@ -1,0 +1,88 @@
+"use client";
+// Ô "Hôm nay" ở Dashboard (0016): buổi dạy hôm nay + việc còn tồn (chưa điểm danh, đơn chờ duyệt, bài chưa chấm, khiếu nại điểm).
+import { AlertTriangle, ClipboardCheck, FileCheck2, Inbox, MapPin, PenLine, Sun } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { fetchAgendaAll, type AgendaItem } from "@/lib/agenda";
+import { todayVN } from "@/lib/schedule";
+import { sb } from "@/lib/supabase/client";
+import { Card } from "./ui";
+
+type TodayRow = { kind: "unmarked" | "request" | "ungraded" | "dispute"; class_id: string; section_code: string; course_name: string; n: number; ref_date: string | null };
+
+const KIND = {
+  unmarked: { icon: ClipboardCheck, tab: "diem-danh", text: (n: number) => `${n} buổi đã dạy chưa điểm danh`, tone: "text-amber-200" },
+  request: { icon: Inbox, tab: "don", text: (n: number) => `${n} đơn chờ duyệt`, tone: "text-cyan-200" },
+  ungraded: { icon: PenLine, tab: "bai-tap", text: (n: number) => `${n} bài nộp chưa chấm`, tone: "text-violet-200" },
+  dispute: { icon: AlertTriangle, tab: "xac-nhan", text: (n: number) => `${n} sinh viên khiếu nại điểm`, tone: "text-rose-200" },
+} as const;
+
+const timeOf = (s: AgendaItem) =>
+  s.start_time ? `${s.start_time.slice(0, 5)}${s.end_time ? `–${s.end_time.slice(0, 5)}` : ""}` : s.period_from ? `Tiết ${s.period_from}${s.period_to && s.period_to !== s.period_from ? `–${s.period_to}` : ""}` : "";
+
+export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
+  const [rows, setRows] = useState<TodayRow[] | null>(null);
+  const [items, setItems] = useState<AgendaItem[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const d = todayVN();
+    Promise.all([
+      sb().rpc("my_today").then(({ data, error }) => (error ? [] : ((data ?? []) as TodayRow[]))),
+      fetchAgendaAll(d, d).catch(() => [] as AgendaItem[]),
+    ]).then(([r, a]) => {
+      if (!alive) return;
+      setRows(r);
+      setItems(a.filter((x) => x.at_date === d && (x.kind === "session" || x.kind === "grade")));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [refreshKey]);
+
+  if (!rows) return null;
+  const sessions = items.filter((x) => x.kind === "session").sort((a, b) => (a.start_time ?? "").localeCompare(b.start_time ?? "") || (a.period_from ?? 0) - (b.period_from ?? 0));
+  const grades = items.filter((x) => x.kind === "grade");
+  const empty = !sessions.length && !grades.length && !rows.length;
+  return (
+    <Card className="space-y-2.5 p-4" aria-labelledby="today-h">
+      <h2 id="today-h" className="flex items-center gap-2 font-semibold"><Sun size={17} className="text-amber-300" aria-hidden /> Hôm nay</h2>
+      {empty && <p className="text-sm text-slate-400">Hôm nay không có buổi dạy, cũng không còn việc tồn. 🎉</p>}
+      {sessions.length > 0 && (
+        <ul className="space-y-1.5">
+          {sessions.map((s) => (
+            <li key={`${s.class_id}-${s.session_no}`}>
+              <Link href={`/lop/${s.class_id}?tab=diem-danh`} className="flex items-center gap-2 rounded-xl bg-cyan-500/[0.08] px-3 py-2 text-sm ring-1 ring-cyan-300/20 hover:bg-cyan-500/15">
+                <span className="w-24 shrink-0 tabular-nums text-cyan-100">{timeOf(s)}</span>
+                <span className="min-w-0 flex-1 truncate"><b className="font-mono">{s.section_code}</b> · {s.course_name}{s.session_no ? ` · buổi ${s.session_no}` : ""}</span>
+                {s.room && <span className="flex shrink-0 items-center gap-1 text-xs text-slate-300"><MapPin size={12} aria-hidden />{s.room}</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(grades.length > 0 || rows.length > 0) && (
+        <ul className="space-y-1">
+          {grades.map((g) => (
+            <li key={`g-${g.class_id}`}>
+              <Link href={`/lop/${g.class_id}?tab=cai-dat`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-rose-200 hover:bg-white/[0.06]">
+                <FileCheck2 size={15} aria-hidden /> <span>Hôm nay là hạn nộp điểm cuối kỳ lớp <b className="font-mono">{g.section_code}</b></span>
+              </Link>
+            </li>
+          ))}
+          {rows.map((r) => {
+            const k = KIND[r.kind];
+            if (!k) return null;
+            return (
+              <li key={`${r.kind}-${r.class_id}`}>
+                <Link href={`/lop/${r.class_id}?tab=${k.tab}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-white/[0.06]">
+                  <k.icon size={15} className={k.tone} aria-hidden />
+                  <span className="min-w-0 flex-1 truncate"><b className="font-mono">{r.section_code}</b>: {k.text(r.n)}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}

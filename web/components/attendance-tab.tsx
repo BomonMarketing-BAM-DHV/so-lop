@@ -25,6 +25,7 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const [qr, setQr] = useState(false);
+  const [onlyUnmarked, setOnlyUnmarked] = useState(false);
 
   const load = useCallback(async () => {
     const { data: ss, error } = await sb().from("sessions").select("id, no, date, counted, room").eq("class_id", cls.id).order("no");
@@ -63,8 +64,11 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return t ? enrollments.filter((e) => e.students.student_code.toLowerCase().includes(t) || e.students.full_name.toLowerCase().includes(t)) : enrollments;
-  }, [q, enrollments]);
+    const list = t ? enrollments.filter((e) => e.students.student_code.toLowerCase().includes(t) || e.students.full_name.toLowerCase().includes(t)) : enrollments;
+    // "Chưa điểm danh": giữ cả bạn vừa bấm trong lúc lọc (để không nhảy dòng), chỉ ẩn khi đổi buổi / tắt lọc
+    return onlyUnmarked ? list.filter((e) => !marks.has(`${sel}|${e.id}`)) : list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, enrollments, onlyUnmarked, sel]);
 
   async function mark(list: Enrollment[], present: boolean | null) {
     if (!session || !list.length) return;
@@ -107,8 +111,8 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
   const marked = session ? enrollments.filter((e) => marks.has(`${session.id}|${e.id}`)).length : 0;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <Card className="h-fit p-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <Card className="h-fit min-w-0 p-2">
         <h3 className="px-2 pb-2 pt-1 text-sm font-semibold text-slate-100">Buổi học</h3>
         <div className="flex gap-1 overflow-x-auto pb-1 lg:max-h-[65dvh] lg:flex-col lg:overflow-y-auto lg:pb-0">
           {sessions.map((s) => {
@@ -163,6 +167,9 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
             <Badge tone="green">{present} có mặt</Badge>
             <Badge tone={marked - present ? "rose" : "slate"}>{marked - present} vắng</Badge>
             {enrollments.length - marked > 0 && <Badge tone="amber">{enrollments.length - marked} chưa điểm danh</Badge>}
+            <label className="flex items-center gap-1.5 text-slate-300">
+              <input type="checkbox" checked={onlyUnmarked} onChange={(e) => setOnlyUnmarked(e.target.checked)} className="h-4 w-4 accent-amber-400" /> Chỉ bạn chưa điểm danh
+            </label>
             <div className="relative ml-auto w-full sm:w-64">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm MSSV hoặc tên…" className="pl-8" aria-label="Tìm sinh viên" />
@@ -171,7 +178,35 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
 
           <ErrorText>{err}</ErrorText>
 
-          <Card dense className="overflow-hidden">
+          {/* Điện thoại: thẻ lớn, chạm 1 lần = có mặt, nút Vắng bên phải */}
+          <ul className="space-y-1.5 sm:hidden" aria-label={`Điểm danh buổi ${session.no}`}>
+            {shown.map((e) => {
+              const m = marks.get(`${session.id}|${e.id}`);
+              const abs = absences.get(e.id) ?? 0;
+              return (
+                <li key={e.id} className="flex items-stretch gap-1.5">
+                  <button onClick={() => mark([e], m?.present ? null : true)} aria-pressed={m?.present === true}
+                    className={cx("flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left ring-1 ring-inset",
+                      m?.present ? "bg-emerald-500/20 ring-emerald-300/50" : m ? "bg-rose-500/15 ring-rose-300/40" : "bg-white/[0.04] ring-white/10")}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{e.students.full_name}</span>
+                      <span className="block font-mono text-xs text-slate-400">{e.students.student_code}{abs ? <span className="ml-2 text-amber-200">vắng {abs}</span> : null}</span>
+                    </span>
+                    <span className={cx("shrink-0 text-xs font-medium", m?.present ? "text-emerald-200" : m ? "text-rose-200" : "text-slate-500")}>
+                      {m?.present ? (m.source === "qr" ? "Có mặt · QR" : "Có mặt") : m ? "Vắng" : "Chạm = có mặt"}
+                    </span>
+                  </button>
+                  <button onClick={() => mark([e], m && !m.present ? null : false)} aria-pressed={m?.present === false} aria-label={`Vắng: ${e.students.full_name}`}
+                    className={cx("w-14 shrink-0 rounded-xl text-xs font-medium ring-1 ring-inset", m && !m.present ? "bg-rose-500/30 text-rose-50 ring-rose-300/50" : "text-slate-300 ring-white/15")}>
+                    <UserX size={16} className="mx-auto" aria-hidden /> Vắng
+                  </button>
+                </li>
+              );
+            })}
+            {shown.length === 0 && <li className="p-6 text-center text-sm text-slate-400">{enrollments.length ? (onlyUnmarked ? "Đã điểm danh hết." : "Không tìm thấy.") : "Lớp chưa có sinh viên."}</li>}
+          </ul>
+
+          <Card dense className="hidden overflow-hidden sm:block">
             <div className="max-h-[65dvh] overflow-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-galaxy-panel text-left text-xs text-slate-300">

@@ -1,7 +1,7 @@
 "use client";
 // Tab "Chương trình đào tạo" của bộ môn (0015): các CTĐT (ngành / khoá) → danh sách môn theo mã môn.
 // Người quản lý bộ môn (trưởng / phó, quản trị) tạo CTĐT, nhập môn từ Excel hoặc thêm tay; thành viên xem.
-import { BookOpen, Download, FileUp, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { BookOpen, Download, FileUp, Pencil, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { normKey } from "@/lib/import/normalize";
@@ -27,6 +27,19 @@ export function ProgramsPanel() {
   const [info, setInfo] = useState("");
   const [dialog, setDialog] = useState<"new" | "edit" | "import" | null>(null);
   const [editCourse, setEditCourse] = useState<ProgramCourse | "new" | null>(null);
+  // Số lớp đang mở (học kỳ hiện tại của bộ môn) theo mã môn
+  const [open, setOpen] = useState<{ term: string; n: Map<string, number> } | null>(null);
+  useEffect(() => {
+    sb().from("dept_offerings").select("course_code, dept_sections(count), dept_terms!inner(name, department_id, is_current)")
+      .eq("dept_terms.department_id", dept.id).eq("dept_terms.is_current", true)
+      .then(({ data }) => {
+        type R = { course_code: string | null; dept_sections: { count: number }[]; dept_terms: { name: string } };
+        const rows = (data ?? []) as unknown as R[];
+        const n = new Map<string, number>();
+        for (const r of rows) if (r.course_code) n.set(r.course_code.toUpperCase(), (n.get(r.course_code.toUpperCase()) ?? 0) + (r.dept_sections[0]?.count ?? 0));
+        setOpen(rows.length ? { term: rows[0].dept_terms.name, n } : null);
+      });
+  }, [dept.id]);
 
   const loadPrograms = useCallback(async (prefer?: string) => {
     const { data, error } = await sb().from("programs").select("*").eq("department_id", dept.id).order("name").order("cohort");
@@ -141,7 +154,10 @@ export function ProgramsPanel() {
                     {list.map((c) => (
                       <tr key={c.id} className="hover:bg-white/[0.03]">
                         <td className="px-3 py-1.5 font-mono text-cyan-200">{c.course_code ?? "—"}</td>
-                        <td className="px-3 py-1.5">{c.course_name}{c.note && <span className="block text-xs text-slate-400">{c.note}</span>}</td>
+                        <td className="px-3 py-1.5">{c.course_name}
+                          {c.course_code && open?.n.get(c.course_code.toUpperCase()) ? (
+                            <Badge tone="emerald" className="ml-1.5">Đang mở {open.n.get(c.course_code.toUpperCase())} lớp · {open.term}</Badge>
+                          ) : null}{c.note && <span className="block text-xs text-slate-400">{c.note}</span>}</td>
                         <td className="px-3 py-1.5 text-right tabular-nums">{c.credits ?? ""}</td>
                         <td className="px-3 py-1.5 text-right text-slate-300 tabular-nums">{c.theory_hours != null || c.practice_hours != null ? `${c.theory_hours ?? 0} / ${c.practice_hours ?? 0}` : ""}</td>
                         <td className="px-3 py-1.5">{c.kind && <Badge tone={c.kind === "required" ? "violet" : "amber"}>{KIND_LABEL[c.kind]}</Badge>}</td>
@@ -234,6 +250,51 @@ function ImportDialog({ program, hasCourses, onClose, onDone }: { program: Progr
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [ai, setAi] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  useEffect(() => {
+    fetch("/api/ai/config", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => setAi(j?.enabled === true)).catch(() => {});
+  }, []);
+
+  // PDF gửi nguyên (base64); Word (.docx) đổi sang chữ ngay trên trình duyệt rồi mới gửi. Kết quả chỉ để xem trước.
+  async function onAiFile(f: File | undefined) {
+    setErr("");
+    setSheets(null);
+    if (!f) return;
+    const isPdf = /\.pdf$/i.test(f.name) || f.type === "application/pdf";
+    const isDocx = /\.docx$/i.test(f.name);
+    if (!isPdf && !isDocx) return setErr("Chọn file .pdf hoặc .docx (Word đời cũ .doc: mở bằng Word rồi lưu lại dạng .docx).");
+    if (f.size > 3 * 1024 * 1024) return setErr("File lớn hơn 3 MB. Hãy tách riêng các trang khung chương trình rồi thử lại.");
+    setAiBusy(true);
+    try {
+      let body: { kind: "pdf" | "text"; data: string };
+      if (isPdf) {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        body = { kind: "pdf", data: btoa(bin) };
+      } else {
+        const mammoth = await import("mammoth");
+        const { value } = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
+        if (!value.trim()) throw new Error("File Word không có chữ (có thể là ảnh scan).");
+        body = { kind: "text", data: value };
+      }
+      const token = (await sb().auth.getSession()).data.session?.access_token;
+      const res = await fetch("/api/ctdt/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
+        body: JSON.stringify({ program: program.id, ...body }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { rows?: ProgramRow[]; error?: string };
+      if (!res.ok || !j.rows) throw new Error(j.error || `Máy chủ báo lỗi ${res.status}.`);
+      setSheets([{ sheet: `AI đọc: ${f.name}`, rows: j.rows, skipped: 0 }]);
+      setPick(0);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : viError(e));
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   async function onFile(f: File | undefined) {
     setErr("");
@@ -274,6 +335,18 @@ function ImportDialog({ program, hasCourses, onClose, onDone }: { program: Progr
         <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => onFile(e.target.files?.[0])} aria-label="Chọn file Excel"
           className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-500/20 file:px-3 file:py-1.5 file:text-cyan-100" />
         <button type="button" onClick={downloadTemplate} className="text-sm text-cyan-300 hover:underline"><Download size={13} className="mr-1 inline" aria-hidden />Tải file Excel mẫu</button>
+        {ai && (
+          <div className="space-y-1.5 rounded-xl border border-violet-400/25 bg-violet-500/[0.06] p-3">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-violet-100"><Sparkles size={14} aria-hidden /> Chỉ có PDF / Word? Để AI đọc giúp</p>
+            <p className="text-xs text-slate-400">
+              File được gửi tới Claude (Anthropic) để đọc bảng môn, tối đa 3 MB, mất khoảng 30 giây – 2 phút. Không gửi file có thông tin sinh viên.
+              Kết quả hiện ở bảng xem trước bên dưới để thầy cô kiểm tra trước khi bấm Nhập; AI có thể đọc sai.
+            </p>
+            <input type="file" accept=".pdf,.docx,application/pdf" disabled={aiBusy} onChange={(e) => onAiFile(e.target.files?.[0])} aria-label="Chọn file PDF hoặc Word để AI đọc"
+              className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-500/25 file:px-3 file:py-1.5 file:text-violet-100" />
+            {aiBusy && <p className="text-sm text-violet-200 motion-safe:animate-pulse">AI đang đọc file…</p>}
+          </div>
+        )}
         {sheets && sheets.length > 1 && (
           <Field label="Sheet">
             <Select value={pick} onChange={(e) => setPick(Number(e.target.value))}>
