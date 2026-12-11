@@ -9,6 +9,7 @@ import {
   browserNotifyOn, browserNotifySupported, disableBrowserNotify, enableBrowserNotify,
 } from "@/lib/notifications";
 import { fetchFeeds, syncFeed, type CalendarFeed } from "@/lib/outlook";
+import { disablePush, enablePush, pushState, type PushState } from "@/lib/push-client";
 import { subscribeLinks } from "@/lib/ics-export";
 import { vnDateTime } from "@/lib/datetime";
 import { sb, viError } from "@/lib/supabase/client";
@@ -420,7 +421,7 @@ function NotifySection() {
       <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
         <p className="font-medium">Thông báo trên thiết bị này</p>
         <p className="mt-1 text-xs text-slate-400">
-          Hiện thông báo của máy (góc màn hình) khi có mục mới, miễn là app đang mở (kể cả ở tab nền). Thông báo khi đã đóng hẳn app (Web Push) sẽ bật sau, khi thầy duyệt khoá bảo mật cho máy chủ.
+          Hiện thông báo của máy (góc màn hình) khi có mục mới, miễn là app đang mở (kể cả ở tab nền). Muốn nhận cả khi đã đóng hẳn app: dùng mục bên dưới.
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {state === "on" && (
@@ -435,6 +436,60 @@ function NotifySection() {
           {state === "unsupported" && <span className="text-slate-400">Trình duyệt này không hỗ trợ. Trên iPhone: thêm app ra Màn hình chính rồi mở từ đó (iOS 16.4 trở lên).</span>}
         </div>
       </div>
+      <PushBox />
     </Card>
+  );
+}
+
+/** Nhắc việc cả khi đã đóng hẳn app (Web Push, 0018): máy chủ kiểm mỗi 10 phút, gửi tới các thiết bị đã bật. */
+function PushBox() {
+  const [st, setSt] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const read = useCallback(() => {
+    pushState().then(setSt, () => setSt("unsupported"));
+  }, []);
+  useEffect(() => {
+    Promise.resolve().then(read);
+  }, [read]);
+  async function run(f: () => Promise<void>) {
+    setBusy(true);
+    setErr("");
+    try {
+      await f();
+    } catch (e) {
+      setErr(viError(e));
+    } finally {
+      setBusy(false);
+      read();
+    }
+  }
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+      <p className="font-medium">Nhắc cả khi đã tắt app</p>
+      <p className="mt-1 text-xs text-slate-400">
+        Máy chủ kiểm mỗi 10 phút và gửi thông báo tới thiết bị này: việc mới được giao, lịch họp, nhắc trước 24 giờ (buổi dạy, hạn việc, hạn bài tập) và hạn nộp điểm.
+        Bật riêng trên từng thiết bị (điện thoại, máy tính).
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {st === null && <span className="text-slate-400">Đang kiểm tra…</span>}
+        {st === "on" && (
+          <>
+            <span className="text-emerald-300">✓ Đang bật trên thiết bị này</span>
+            <Button variant="ghost" disabled={busy} onClick={() => run(disablePush)}><BellOff size={15} aria-hidden /> Tắt</Button>
+          </>
+        )}
+        {st === "off" && <Button disabled={busy} onClick={() => run(enablePush)}><Bell size={15} aria-hidden /> {busy ? "Đang bật…" : "Bật nhắc khi đã tắt app"}</Button>}
+        {st === "ios-install" && (
+          <span className="text-amber-200">
+            Trên iPhone / iPad: mở trang này bằng Safari → bấm nút Chia sẻ (ô vuông có mũi tên) → “Thêm vào MH chính”. Sau đó mở Sổ lớp từ biểu tượng trên màn hình chính, vào lại Cài đặt và bấm bật (cần iOS 16.4 trở lên).
+          </span>
+        )}
+        {st === "no-server" && <span className="text-slate-400">Máy chủ chưa bật tính năng này (quản trị app cần thêm khoá VAPID trên Vercel, xem trang Quản trị).</span>}
+        {st === "denied" && <span className="text-amber-200">Thiết bị đang chặn thông báo của Sổ lớp. Vào Cài đặt của máy / trình duyệt → Thông báo → cho phép Sổ lớp, rồi tải lại trang.</span>}
+        {st === "unsupported" && <span className="text-slate-400">Trình duyệt này chưa hỗ trợ nhắc khi đã tắt app.</span>}
+      </div>
+      <ErrorText>{err}</ErrorText>
+    </div>
   );
 }

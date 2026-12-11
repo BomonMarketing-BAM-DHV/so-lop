@@ -2,6 +2,16 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-11 (khuya) · Claude B — Bước 13: hoàn thiện đợt 2 (1 PR, 1 file SQL)
+Thầy duyệt rà soát lần 2: toàn bộ danh sách A (11 sửa lỗi / giao diện) + B 1, 2, 3, 4, 5, 7, 10, 11; bỏ B6, B8; B9 chờ file mẫu.
+- `0018_hoan_thien.sql` (+ kiểm thử PGlite): bảng tin lớp, bước kết thúc học kỳ (tự tick việc bộ môn), Web Push (đăng ký thiết bị, lịch pg_cron 10 phút, không cần service_role). File chạy một lần: `supabase/nang-cap/2026-12-11-hoan-thien-dot-2.sql`.
+- Giao diện: xem §8 Bước 13 trong CLAUDE.md.
+- **Ngoại lệ mới:** `/api/ai/roster` gửi ảnh danh sách lớp (tên + MSSV) cho Gemini, thầy đã đồng ý, có ghi chú trên màn hình, luôn xem trước rồi mới lưu.
+- Web Push cần thầy thêm `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` trên Vercel (tạo ở Quản trị → Tạo khoá).
+- Playwright trên Supabase local: `smoke-hoan-thien.cjs` đạt; 3 script cũ vẫn đạt.
+
+Cần A: khi nhập lớp thật có thể dùng "Ảnh chụp / PDF (AI)" ở Nhập danh sách; nhớ kiểm lại bảng xem trước trước khi lưu.
+
 ## 2026-12-11 (tối) · Claude B — Bước 12: AI đầu kỳ
 Thầy duyệt 3 tính năng AI (Gemini, cùng khoá `GEMINI_API_KEY`):
 - `0017_ai_dau_ky.sql` (+ kiểm thử PGlite): `sessions.topic`, lịch học của lớp trong phân công (`dept_sections.schedule/start_date/end_date`), `dept_import_sections`. File chạy một lần: `supabase/nang-cap/2026-12-11-ai-dau-ky.sql`.

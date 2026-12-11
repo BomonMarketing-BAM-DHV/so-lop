@@ -270,3 +270,22 @@ Lớp:
 ${context}`, input);
   return r.message.trim();
 }
+
+// ===================== Danh sách sinh viên từ ảnh chụp / PDF (thầy duyệt 11/12: được gửi tên + MSSV) =====================
+export const RosterResult = z.object({
+  students: z.array(z.object({
+    student_code: z.string().describe("MSSV / mã sinh viên, chép đúng từng ký tự"),
+    full_name: z.string().describe("Họ và tên đầy đủ, giữ nguyên tiếng Việt có dấu"),
+    phone: s.describe("Số điện thoại nếu bảng có cột này"),
+  })).max(400),
+});
+export type RosterRowAi = z.infer<typeof RosterResult>["students"][number];
+
+export async function extractRosterAi(input: AiPart[]): Promise<RosterRowAi[]> {
+  const r = await aiJson(RosterResult, `Bạn giúp giảng viên đại học nhập danh sách lớp. Đọc ảnh chụp / file danh sách sinh viên ở trên
+và chép lại MỌI sinh viên theo đúng thứ tự: MSSV, họ và tên, số điện thoại (nếu có cột này).
+Chép chính xác từng ký tự, không đoán, không tự thêm người. Bỏ dòng tiêu đề, dòng tổng cộng, chữ ký.
+Họ lót và tên ở 2 cột thì ghép lại thành họ và tên đầy đủ. KHÔNG lấy email, ngày sinh hay thông tin khác.`, input);
+  return r.students.map((x) => ({ student_code: x.student_code.trim(), full_name: x.full_name.replace(/\s+/g, " ").trim(), phone: x.phone?.trim() || null }))
+    .filter((x) => x.student_code && x.full_name);
+}

@@ -9,3 +9,5 @@ export { MirrorDialog, MirrorDialog as Dialog } from "./mirror-dialog";
 export { FloatingDock } from "./floating-dock";
 export { GlowDropzone } from "./glow-dropzone";
 export { Spinner, ErrorText, Notice } from "./feedback";
+export { FoldCard } from "./fold-card";
+export { ScrollTabs } from "./scroll-tabs";

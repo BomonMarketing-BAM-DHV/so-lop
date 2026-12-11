@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Department, Member } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
-import { Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "../ui";
+import { Button, Card, cx, Dialog, ErrorText, Field, Input, ScrollTabs, Select, Spinner, Textarea } from "../ui";
 import { DeptCalendar } from "./calendar";
 import { DocsLibrary } from "./docs";
 import { MembersPanel } from "./members";
@@ -153,19 +153,19 @@ export function DepartmentHub() {
         </div>
         <div className="ml-auto flex gap-2">
           {ctx?.canManage && <Button variant="ghost" onClick={() => setDialog("edit")} aria-label="Sửa thông tin bộ môn"><Pencil size={16} /><span className="hidden sm:inline">Sửa thông tin</span></Button>}
-          {isAdmin && <Button variant="secondary" onClick={() => setDialog("create")}><Plus size={16} /><span className="hidden sm:inline">Bộ môn mới</span></Button>}
+          {isAdmin && <Button variant="secondary" onClick={() => setDialog("create")} aria-label="Bộ môn mới"><Plus size={16} /><span className="hidden sm:inline">Bộ môn mới</span></Button>}
         </div>
       </div>
       {dept?.description && <p className="max-w-3xl whitespace-pre-wrap text-sm text-slate-300">{dept.description}</p>}
 
-      <div className="mirror flex w-full overflow-x-auto rounded-xl p-0.5 sm:w-fit" role="tablist" aria-label="Mục bộ môn">
+      <ScrollTabs label="Mục bộ môn" active={activeTab} tablist className="w-full sm:w-fit">
         {tabs.map((t) => (
           <button key={t.k} role="tab" aria-selected={activeTab === t.k} onClick={() => setTab(t.k)}
-            className={cx("whitespace-nowrap rounded-lg px-3 py-1.5 text-sm", activeTab === t.k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}>
+            className={cx("min-h-10 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm", activeTab === t.k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}>
             {t.label}
           </button>
         ))}
-      </div>
+      </ScrollTabs>
       <ErrorText>{err}</ErrorText>
 
       {!ctx ? (

@@ -55,7 +55,7 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
   const nav = isAdmin ? [...NAV, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : NAV;
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/95 md:bg-[#0B0F29]/85 md:backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2">
           <div className="flex items-center gap-1 sm:gap-4">
             <Link href="/" className="flex items-center gap-2 font-semibold text-slate-50">
@@ -107,7 +107,7 @@ const isActive = (href: string, path: string | null) => path != null && (href ==
 
 function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
   return (
-    <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0B0F29]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+    <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0B0F29]/95 pb-[env(safe-area-inset-bottom)] md:hidden">
       <div className="mx-auto flex max-w-lg">
         {nav.map(({ href, label, icon: Icon }) => {
           const active = isActive(href, path);

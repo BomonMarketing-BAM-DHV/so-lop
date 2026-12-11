@@ -45,7 +45,8 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
   const empty = !sessions.length && !grades.length && !rows.length;
   return (
     <Card className="space-y-2.5 p-4" aria-labelledby="today-h">
-      <h2 id="today-h" className="flex items-center gap-2 font-semibold"><Sun size={17} className="text-amber-300" aria-hidden /> Hôm nay</h2>
+      <h2 id="today-h" className="flex items-center gap-2 font-semibold"><Sun size={17} className="text-amber-300" aria-hidden /> Hôm nay
+        <Link href="/len-lop" className="ml-auto inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-medium text-cyan-300 hover:bg-white/[0.06]">Lên lớp →</Link></h2>
       {empty && <p className="text-sm text-slate-400">Hôm nay không có buổi dạy, cũng không còn việc tồn. 🎉</p>}
       {sessions.length > 0 && (
         <ul className="space-y-1.5">

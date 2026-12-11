@@ -1,7 +1,7 @@
 "use client";
 // Trung tâm lớp học: Năm học → Học kỳ → (theo Trường) → thẻ lớp.
 import { motion } from "framer-motion";
-import { BookOpen, CalendarPlus, Clock, FlaskConical, Inbox, Plus, School as SchoolIcon, Users } from "lucide-react";
+import { BookOpen, CalendarPlus, Clock, FlaskConical, Inbox, ListChecks, Plus, Presentation, School as SchoolIcon, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -14,6 +14,7 @@ import { UpcomingPanel } from "./calendar";
 import { CreateClassDialog, type ClassPrefill } from "./create-class-dialog";
 import { TodayPanel } from "./today-panel";
 import { SemesterDialog } from "./semester-dialog";
+import { TermProgressDialog } from "./term-progress";
 import { Badge, Button, Card, cx, ErrorText, Select, Spinner } from "./ui";
 
 type HubClass = {
@@ -54,6 +55,7 @@ export function ClassHub() {
   const [demoBusy, setDemoBusy] = useState(false);
   const [newSem, setNewSem] = useState(false);
   const [prefill, setPrefill] = useState<ClassPrefill | undefined>();
+  const [progress, setProgress] = useState(false);
   const semesters = tree?.semesters;
 
   // /?tao-lop=<lớp trong phân công bộ môn>: mở "Tạo lớp mới" đã điền sẵn
@@ -177,6 +179,12 @@ export function ClassHub() {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href="/len-lop" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10">
+            <Presentation size={16} aria-hidden /> Lên lớp hôm nay
+          </Link>
+          {sem && classes && classes.length > 0 && (
+            <Button variant="secondary" onClick={() => setProgress(true)}><ListChecks size={16} /> Tiến trình học kỳ</Button>
+          )}
           <Button variant="ghost" onClick={makeDemo} disabled={demoBusy}>
             <FlaskConical size={16} /> {demoBusy ? "Đang tạo…" : "Lớp mẫu để thử"}
           </Button>
@@ -219,8 +227,9 @@ export function ClassHub() {
                     const pending = c.requests[0]?.count ?? 0;
                     const sched = scheduleSummary(c.class_schedules ?? []);
                     return (
-                      <Link key={c.id} href={`/lop/${c.id}`} className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">
-                        <Card tilt sheen className="h-full p-4">
+                      <div key={c.id} className="group rounded-2xl focus-within:ring-2 focus-within:ring-cyan-400/60">
+                        <Card tilt sheen className="relative h-full p-4">
+                          <Link href={`/lop/${c.id}`} className="absolute inset-0 z-[2] rounded-2xl focus-visible:outline-none" aria-label={`Mở lớp ${c.section_code} · ${c.courses?.name ?? ""}`} />
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="text-xs text-slate-300">
@@ -247,10 +256,24 @@ export function ClassHub() {
                             <span className="inline-flex items-center gap-1"><BookOpen size={14} aria-hidden /> {c.session_total} buổi</span>
                           </div>
                           <div className="mt-1 text-xs text-slate-400">
-                            {next ? `Buổi kế tiếp: B${next.no} · ${shortDate(next.date)}` : "Chưa có buổi sắp tới"}
+                            {next ? `Buổi kế tiếp: B${next.no} · ${shortDate(next.date)}` : sched ? "Đã dạy hết các buổi theo lịch" : "Chưa có lịch học nên chưa có buổi sắp tới"}
                           </div>
+                          {(!sched || !c.enrollments[0]?.count) && (
+                            <div className="relative z-[3] mt-2 flex flex-wrap gap-2">
+                              {!sched && (
+                                <Link href={`/lop/${c.id}?tab=cai-dat`} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-cyan-400/10 px-2.5 text-xs font-medium text-cyan-100 ring-1 ring-inset ring-cyan-300/30 hover:bg-cyan-400/20">
+                                  <CalendarPlus size={13} aria-hidden /> Thêm lịch học
+                                </Link>
+                              )}
+                              {!c.enrollments[0]?.count && (
+                                <Link href={`/lop/${c.id}?tab=sv`} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-cyan-400/10 px-2.5 text-xs font-medium text-cyan-100 ring-1 ring-inset ring-cyan-300/30 hover:bg-cyan-400/20">
+                                  <Users size={13} aria-hidden /> Nhập danh sách sinh viên
+                                </Link>
+                              )}
+                            </div>
+                          )}
                         </Card>
-                      </Link>
+                      </div>
                     );
                   })}
                 </div>
@@ -264,6 +287,7 @@ export function ClassHub() {
         </div>
       </div>
 
+      {progress && sem && <TermProgressDialog semesterId={sem.id} semesterName={sem.code} onClose={() => setProgress(false)} />}
       {newSem && (
         <SemesterDialog
           years={tree.years}
