@@ -1,12 +1,13 @@
 "use client";
 // "Cập nhật lịch bằng AI": dán thông báo nghỉ / dạy bù / đổi phòng (chữ hoặc ảnh) → AI đọc → xem trước → lưu vào buổi học.
 // Lịch trên app, Dashboard và link lịch xuất (.ics) đọc thẳng bảng sessions nên tự cập nhật.
-import { Check, Sparkles } from "lucide-react";
+import { Check, Megaphone, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { aiEnabled, postAi } from "@/lib/ai-client";
 import { ACTION_LABEL, describe, planChanges, type Change, type Cls, type PlanItem } from "@/lib/schedule-ai";
 import { sb, viError } from "@/lib/supabase/client";
 import { AiCapture } from "./ai-capture";
+import { NoticeAiDialog } from "./notice-ai";
 import { Badge, Button, Dialog, ErrorText, Notice } from "./ui";
 
 export function ScheduleAiButton({ onDone }: { onDone: () => void }) {
@@ -19,7 +20,7 @@ export function ScheduleAiButton({ onDone }: { onDone: () => void }) {
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)}><Sparkles size={15} aria-hidden /><span className="hidden sm:inline">Báo nghỉ / bù (AI)</span><span className="sm:hidden">AI</span></Button>
-      {open && <ScheduleAiDialog onClose={() => setOpen(false)} onDone={() => { setOpen(false); onDone(); }} />}
+      {open && <ScheduleAiDialog onClose={() => setOpen(false)} onDone={onDone} />}
     </>
   );
 }
@@ -40,6 +41,9 @@ export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onD
   const [plan, setPlan] = useState<PlanItem[] | null>(null);
   const [pick, setPick] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
+  // Sau khi lưu: mỗi lớp có thay đổi → nút "Soạn thông báo cho lớp" (điền sẵn nội dung thay đổi)
+  const [saved, setSaved] = useState<{ id: string; code: string; text: string }[] | null>(null);
+  const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
 
   async function read(input: { text: string; file: { mime: string; base64: string } | null }) {
     setBusy(true);
@@ -74,6 +78,15 @@ export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onD
       }
     }
     setSaving(false);
+    const by = new Map<string, { id: string; code: string; text: string }>();
+    for (const it of plan) {
+      if (!pick.has(it.i) || !it.patch || !it.cls) continue;
+      const g = by.get(it.cls.id) ?? { id: it.cls.id, code: it.cls.section_code, text: "" };
+      g.text += `${g.text ? "; " : ""}${ACTION_LABEL[it.change.action]}: ${describe(it)}`;
+      by.set(it.cls.id, g);
+    }
+    setSaved([...by.values()]);
+    setPlan(null);
     onDone();
   }
 
@@ -106,6 +119,19 @@ export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onD
             </ul>
           </div>
         )}
+        {saved && (
+          <div className="space-y-2">
+            <Notice>Đã lưu. Thời khoá biểu, Dashboard và lịch đã xuất sang Google / iPhone / Outlook tự cập nhật (app lịch ngoài có thể chậm vài giờ).</Notice>
+            <div className="flex flex-wrap gap-2">
+              {saved.map((g) => (
+                <Button key={g.id} variant="secondary" onClick={() => setNotice({ id: g.id, text: `Báo lớp: ${g.text}` })}>
+                  <Megaphone size={15} aria-hidden /> Soạn thông báo cho lớp {g.code}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+        {notice && <NoticeAiDialog classId={notice.id} initialText={notice.text} onClose={() => setNotice(null)} />}
         <ErrorText>{err}</ErrorText>
         {plan && n > 0 && <Notice>Sau khi lưu: Thời khoá biểu, Dashboard và lịch đã xuất sang Google / iPhone / Outlook tự cập nhật (app lịch ngoài có thể chậm vài giờ).</Notice>}
         <div className="flex justify-end gap-2">

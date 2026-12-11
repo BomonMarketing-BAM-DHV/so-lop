@@ -25,10 +25,14 @@ Người dùng:
 - **Không còn** Google Apps Script, Google Drive, Google Forms trong kiến trúc mới.
 - App gọi Supabase thẳng từ trình duyệt bằng khoá *publishable* (công khai, nằm trong `web/lib/supabase/public-config.ts`). Mọi quyền do **RLS** quyết định. Không có khoá secret / service_role ở bất kỳ đâu trong repo hay trên Vercel, trừ khi thầy đồng ý một tính năng thật sự cần nó.
 - **Ngoại lệ đã được thầy đồng ý (09/12/2026): khoá Cloudflare R2** để lưu file (xem §2b). Khoá chỉ nằm ở biến môi trường Vercel, không vào repo.
-- **Ngoại lệ thầy duyệt 11/12/2026: khoá Gemini API `GEMINI_API_KEY`** (Google AI Studio, https://aistudio.google.com/apikey; thầy chọn Gemini thay Claude). Chỉ ở biến môi trường Vercel, chỉ dùng phía máy chủ (`web/lib/ai.ts` gọi REST `generateContent`, trả JSON theo schema; `web/lib/ai-route.ts` kiểm phiên + `is_teacher()`); chưa có khoá thì mọi nút AI tự ẩn (`GET /api/ai/config`). `GEMINI_MODEL` tuỳ chọn (mặc định `gemini-flash-latest`). Ba chỗ dùng, đều **xem trước rồi mới lưu**:
+- **Ngoại lệ thầy duyệt 11/12/2026: khoá Gemini API `GEMINI_API_KEY`** (Google AI Studio, https://aistudio.google.com/apikey; thầy chọn Gemini thay Claude). Chỉ ở biến môi trường Vercel, chỉ dùng phía máy chủ (`web/lib/ai.ts` gọi REST `generateContent`, trả JSON theo schema; `web/lib/ai-route.ts` kiểm phiên + `is_teacher()`); chưa có khoá thì mọi nút AI tự ẩn (`GET /api/ai/config`). `GEMINI_MODEL` tuỳ chọn (mặc định `gemini-flash-latest`). Các chỗ dùng (đều **xem trước rồi mới lưu**):
   - `/api/ctdt/extract`: đọc CTĐT từ PDF / Word (chỉ người quản lý bộ môn).
   - `/api/ai/schedule`: dán tin nhắn / ảnh thông báo nghỉ, dạy bù, đổi phòng, đổi giờ → danh sách thay đổi buổi học (`web/lib/schedule-ai.ts` ghép vào buổi; nút "Báo nghỉ / bù (AI)" ở Thời khoá biểu). Máy chủ chỉ gửi kèm mã lớp, tên môn, lịch cố định, ngày các buổi: **không gửi tên / MSSV sinh viên**.
   - `/api/ai/task`: ảnh chụp / tin nhắn giao việc → hộp "Thêm việc" điền sẵn (Bộ môn → Công việc → "Từ ảnh chụp (AI)").
+  - `/api/ai/assignment` (0017, chỉ người quản lý bộ môn): file phân công của khoa (ảnh / PDF / Word / Excel; Word, Excel đọc thành chữ ngay trên trình duyệt) → bảng xem trước, tự ghép tên GV với thành viên bộ môn (`web/lib/assignment-ai.ts`) → `dept_import_sections`. Sau đó mỗi GV bấm "Tạo n lớp của tôi trong Sổ lớp" (`web/lib/class-setup.ts`, tạo hàng loạt lớp 15 buổi + lịch + ngày thi).
+  - `/api/ai/syllabus` (0017): đề cương học phần → nội dung từng buổi (`sessions.topic`, tab "Buổi học" của lớp) + bài tập mới **chưa công bố** (bài chưa có điểm không ảnh hưởng điểm GK).
+  - `/api/ai/notice`: 1 câu của GV → thông báo đầy đủ theo đúng lịch lớp; GV tự chép gửi nhóm Zalo, **app không tự gửi**. Nút ở Thời khoá biểu, tab Buổi học, và sau khi lưu "Báo nghỉ / bù".
+  Ngữ cảnh lớp gửi kèm cho AI: `web/lib/ai-context.ts` (mã lớp, môn, lịch, các buổi, nội dung buổi; không có sinh viên).
   Gói Gemini Pro (app Gemini) không kèm API; khoá AI Studio miễn phí có giới hạn lượt và Google có thể dùng dữ liệu gói miễn phí để cải tiến → nhắc không gửi dữ liệu sinh viên. Không dùng AI để chấm bài (§6).
 
 ## 2b. Lưu file trên Cloudflare R2 (09/12/2026)
@@ -110,6 +114,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
   - `my_today()` (buổi đã dạy chưa điểm danh 21 ngày gần nhất, đơn chờ duyệt, bài chưa chấm, khiếu nại điểm). `notifications` vào publication Realtime.
   - **Buổi học ghi đè giờ / phòng:** `sessions.start_time/end_time/period_from/period_to/note` (buổi dạy bù khác giờ lịch cố định). `lecturer_agenda`, `refresh_my_reminders`, `calendar_export_items`, `dept_teaching_schedule` dùng `coalesce(buổi, lịch cố định)`. Trigger `sessions_clear_override`: chỉ đổi ngày (không kèm giờ / ghi chú) thì xoá phần ghi đè.
   - File viết để **chạy lại vẫn an toàn** (`if not exists`, `drop … if exists`).
+- `0017`: **AI đầu kỳ**: `sessions.topic` (nội dung buổi); `dept_sections.schedule` (jsonb, dạng `class_schedules`: weekday 0 = CN … 6 = T7) + `start_date` / `end_date`; `clean_section_schedule(jsonb)`; `dept_import_sections(term, rows)` (người quản lý bộ môn; khớp môn theo mã, không mã thì theo tên; trùng mã lớp thì cập nhật, không xoá; GV không phải thành viên bộ môn → chỉ ghi tên). Chạy lại vẫn an toàn.
 
 ## 5. Ràng buộc bắt buộc
 
@@ -175,6 +180,8 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 **Bước 10 — CTĐT + vai trò bộ môn** ✅ chờ thầy duyệt (10/12/2026, `0015_dept_roles_programs.sql`): tab "Chương trình đào tạo" ở `/bo-mon` (tạo CTĐT, nhập Excel tự nhận cột tiếng Việt + dòng nhóm "Học kỳ n" / "Khối kiến thức", file mẫu, xuất Excel, sửa tay); ô chọn môn từ CTĐT ở "Tạo lớp mới" và "Thêm môn" của học kỳ bộ môn; mời trước thành viên bộ môn bằng email; bỏ tên thầy khỏi thanh tiêu đề; link mời / link xuất lịch luôn dùng địa chỉ chính `https://so-lop-two.vercel.app` khi mở từ bản xem trước (`publicOrigin()` trong `web/lib/brand.ts`).
 
 **Bước 11 — Đợt cải tiến** ✅ chờ thầy duyệt (11/12/2026, `0016_grade_due_shared_schedule.sql`, danh sách ở `docs/de-xuat-cai-tien-2026-12-11.md`; làm mục 1, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16): hạn nộp điểm tự tính (Cài đặt lớp, phân công bộ môn, tab "Hạn nộp điểm", trang Quản trị, Thời khoá biểu, link lịch xuất, chuông nhắc); lịch dạy chung bộ môn (tự bật chia sẻ, lọc theo người, cảnh báo trùng giờ khi tạo lịch họp); ô "Hôm nay" ở Dashboard; điểm danh 1 chạm trên điện thoại; tạo lớp từ phân công (điền sẵn); xuất cả lớp ra Excel 6 trang; cảnh báo mã / tên môn lệch CTĐT + số lớp đang mở trong tab CTĐT; trang lỗi / 404 tiếng Việt; PWA (manifest màu Galaxy + `public/sw.js` tối giản, không lưu đệm API); CI GitHub Actions (`.github/workflows/web-ci.yml`); bàn phím số; chuông nhận đẩy Realtime; AI Gemini (cần khoá, §2): đọc CTĐT từ PDF / Word, báo nghỉ / dạy bù / đổi phòng từ tin nhắn hoặc ảnh chụp, tạo công việc từ ảnh chụp. Bấm thử: `web/e2e/`.
+
+**Bước 12 — AI đầu kỳ** ✅ chờ thầy duyệt (11/12/2026, `0017_ai_dau_ky.sql`; thầy duyệt mục 1, 2, 4 trong danh sách đề xuất AI): nhập phân công từ file của khoa (Bộ môn → Học kỳ & phân công → "Nhập từ file (AI)") + "Tạo n lớp của tôi trong Sổ lớp" (lịch học điền sẵn; phân công hiện lịch học từng lớp); tab "Buổi học" ở lớp (nội dung từng buổi, sửa tay, "Nhập đề cương (AI)"); "Soạn thông báo (AI)". Bấm thử: `web/e2e/smoke-ai-dau-ky.cjs`.
 
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 

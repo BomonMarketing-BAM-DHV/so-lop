@@ -68,7 +68,9 @@ export async function copyText(text: string): Promise<boolean> {
     ta.setAttribute("readonly", "");
     ta.style.position = "fixed";
     ta.style.opacity = "0";
-    document.body.appendChild(ta);
+    // Đang mở hộp thoại (dialog modal) thì phần ngoài hộp bị khoá: đặt ô tạm bên trong hộp thoại
+    const host = document.activeElement?.closest("dialog") ?? document.querySelector("dialog[open]") ?? document.body;
+    host.appendChild(ta);
     ta.select();
     let ok = false;
     try {
