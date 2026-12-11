@@ -166,3 +166,107 @@ export async function extractTask(input: AiPart[], today: string): Promise<TaskD
 Đọc nội dung ở trên (ảnh chụp tin nhắn Zalo / email / thông báo) và ghi thành MỘT công việc: tên việc, người giao, hạn chót, mức ưu tiên, mô tả, các bước.
 Ngày tương đối tính từ hôm nay; năm không ghi thì lấy ngày gần nhất sắp tới. Không bịa: không thấy thì để null.`, input);
 }
+
+// ===================== Phân công giảng dạy (file của khoa) =====================
+const thu = z.number().int().min(2).max(8).nullish().catch(null).transform((v) => v ?? null);
+export const AssignmentResult = z.object({
+  rows: z.array(z.object({
+    course_code: s.describe("Mã học phần, vd MAR101; null nếu không ghi"),
+    course_name: z.string().describe("Tên học phần, giữ nguyên tiếng Việt có dấu"),
+    credits: n.describe("Số tín chỉ"),
+    section_code: z.string().describe("Mã lớp học phần / nhóm lớp, vd DH24MK01 hoặc MAR10101"),
+    lecturer_name: s.describe("Họ tên giảng viên dạy lớp, giữ học vị nếu có (ThS., TS.)"),
+    students: z.number().int().min(0).max(9999).nullish().catch(null).transform((v) => v ?? null).describe("Sĩ số dự kiến"),
+    slots: z.array(z.object({
+      thu: thu.describe("Thứ trong tuần: 2 = Thứ Hai … 7 = Thứ Bảy, 8 = Chủ nhật"),
+      period_from: period.describe("Tiết bắt đầu"),
+      period_to: period.describe("Tiết kết thúc"),
+      start_time: time.describe("Giờ bắt đầu HH:MM nếu ghi giờ"),
+      end_time: time.describe("Giờ kết thúc HH:MM nếu ghi giờ"),
+      room: s.describe("Phòng học"),
+    })).nullish().catch(null).transform((v) => v ?? []).describe("Các ca học cố định mỗi tuần"),
+    start_date: date.describe("Ngày bắt đầu học YYYY-MM-DD nếu có"),
+    end_date: date.describe("Ngày kết thúc học YYYY-MM-DD nếu có"),
+    exam_date: date.describe("Ngày thi YYYY-MM-DD nếu có"),
+    exam_form: z.enum(["tap_trung", "tieu_luan", "van_dap", "thuc_hanh", "khac"]).nullish().catch(null).transform((v) => v ?? null)
+      .describe("Hình thức thi: tap_trung = thi viết / trắc nghiệm tập trung, tieu_luan = tiểu luận / báo cáo / đồ án, van_dap, thuc_hanh, khac"),
+    note: s.describe("Ghi chú ngắn nếu có (vd 'thỉnh giảng', 'lớp ghép')"),
+  })),
+});
+export type AssignmentRowAi = Omit<z.infer<typeof AssignmentResult>["rows"][number], "slots"> & {
+  slots: { weekday: number; period_from: number | null; period_to: number | null; start_time: string | null; end_time: string | null; room: string | null }[];
+};
+
+export async function extractAssignment(input: AiPart[], context: string, today: string): Promise<AssignmentRowAi[]> {
+  const r = await aiJson(AssignmentResult, `Bạn giúp bộ môn của một trường đại học Việt Nam nhập bảng phân công giảng dạy. Hôm nay là ${today}.
+Đọc văn bản / ảnh / bảng tính ở trên và liệt kê MỌI lớp học phần, mỗi lớp một dòng: mã môn, tên môn, tín chỉ, mã lớp, giảng viên, sĩ số, lịch học (thứ, tiết / giờ, phòng), ngày bắt đầu – kết thúc, ngày thi, hình thức thi.
+- Một lớp học nhiều buổi trong tuần: ghi nhiều ca trong slots.
+- Bảng chỉ ghi "Thứ 2, tiết 1-4" thì start_time / end_time để null.
+- Ngày không ghi năm: lấy theo năm học của học kỳ. Không bịa: thông tin không có thì để null.
+- Bỏ dòng tiêu đề, dòng tổng cộng, chữ ký.
+${context}`, input);
+  return r.rows
+    .filter((x) => x.section_code.trim() && (x.course_name.trim() || x.course_code))
+    .map((x) => ({
+      ...x,
+      course_code: x.course_code?.replace(/\s+/g, "").toUpperCase() || null,
+      course_name: x.course_name.trim(),
+      section_code: x.section_code.replace(/\s+/g, "").toUpperCase(),
+      slots: x.slots.filter((t) => t.thu != null).slice(0, 7).map((t) => ({
+        weekday: t.thu === 8 ? 0 : (t.thu as number) - 1, period_from: t.period_from, period_to: t.period_to ?? t.period_from,
+        start_time: t.start_time, end_time: t.end_time, room: t.room,
+      })),
+    }));
+}
+
+// ===================== Đề cương học phần =====================
+export const SyllabusResult = z.object({
+  course_name: s.describe("Tên học phần trong đề cương"),
+  sessions: z.array(z.object({
+    no: z.number().int().min(1).max(30).describe("Số thứ tự buổi học của lớp (1..số buổi)"),
+    topic: z.string().describe("Nội dung buổi học, ngắn gọn (≤ 150 ký tự): chương / bài, hoạt động chính"),
+  })),
+  assignments: z.array(z.object({
+    title: z.string().describe("Tên bài tập / bài kiểm tra / tiểu luận"),
+    description: s.describe("Yêu cầu chính, tiêu chí, hình thức nộp"),
+    kind: z.enum(["individual", "group_mid", "group_final"]).nullish().catch(null).transform((v) => v ?? "individual")
+      .describe("individual = cá nhân; group_mid = bài nhóm giữa kỳ / quá trình; group_final = tiểu luận / đồ án nhóm cuối kỳ"),
+    mode: z.enum(["file", "offline"]).nullish().catch(null).transform((v) => v ?? "file").describe("file = nộp file qua app; offline = làm / thuyết trình trên lớp"),
+    due_session_no: z.number().int().min(1).max(30).nullish().catch(null).transform((v) => v ?? null).describe("Nộp / làm ở buổi số mấy"),
+    due_date: date.describe("Hạn nộp YYYY-MM-DD nếu đề cương ghi ngày cụ thể"),
+    is_graded: z.boolean().nullish().catch(null).transform((v) => v ?? true).describe("Có tính điểm không"),
+  })),
+});
+export type SyllabusDraft = z.infer<typeof SyllabusResult>;
+
+export async function extractSyllabus(input: AiPart[], context: string): Promise<SyllabusDraft> {
+  const r = await aiJson(SyllabusResult, `Đây là đề cương chi tiết học phần của một trường đại học Việt Nam. Giảng viên muốn điền nội dung từng buổi vào lịch dạy của lớp dưới đây và tạo sẵn các bài tập.
+1) Lập nội dung cho từng buổi 1..N của lớp (N = số buổi của lớp). Đề cương chia theo tuần / chương / số tiết: quy đổi sang buổi của lớp theo thứ tự, gộp hoặc chia đều cho vừa N buổi. Buổi kiểm tra / thuyết trình / ôn tập ghi rõ.
+2) Liệt kê bài tập, bài kiểm tra, tiểu luận, thuyết trình (KHÔNG gồm thi cuối kỳ tập trung): buổi nộp / làm, hình thức.
+Không bịa nội dung không có trong đề cương.
+
+Lớp:
+${context}`, input);
+  return {
+    course_name: r.course_name,
+    sessions: r.sessions.map((x) => ({ no: x.no, topic: x.topic.trim().slice(0, 300) })).filter((x) => x.topic),
+    assignments: r.assignments.filter((a) => a.title.trim()).slice(0, 20).map((a) => ({ ...a, title: a.title.trim().slice(0, 200) })),
+  };
+}
+
+// ===================== Soạn thông báo cho lớp =====================
+const NoticeResult = z.object({ message: z.string().describe("Nội dung thông báo hoàn chỉnh, chữ thường, không dùng markdown") });
+
+export async function writeNotice(input: AiPart[], context: string, today: string): Promise<string> {
+  const r = await aiJson(NoticeResult, `Bạn soạn thông báo của giảng viên đại học gửi nhóm Zalo / Messenger của lớp học phần. Hôm nay là ${today}.
+Yêu cầu của giảng viên ở trên (có thể rất ngắn, vd "dời buổi 15 sang thứ 6"). Viết MỘT thông báo hoàn chỉnh bằng tiếng Việt:
+- Mở đầu "Thông báo lớp <mã lớp> – <tên môn>", xưng "Thầy/Cô" (để nguyên cụm này), gọi sinh viên là "các em".
+- Ghi rõ thứ, ngày/tháng/năm, giờ hoặc tiết, phòng, theo đúng lịch của lớp dưới đây; ngày tương đối tính từ hôm nay.
+- Nếu là đổi / nghỉ / bù: nói rõ buổi cũ và buổi mới. Nêu việc sinh viên cần chuẩn bị nếu có.
+- Ngắn gọn (dưới 120 chữ), lịch sự, không dùng markdown (*, #), có thể dùng 1–2 biểu tượng cảm xúc. Không ký tên.
+- Không bịa thông tin; thiếu gì quan trọng thì để trong ngoặc vuông [cần bổ sung …].
+
+Lớp:
+${context}`, input);
+  return r.message.trim();
+}

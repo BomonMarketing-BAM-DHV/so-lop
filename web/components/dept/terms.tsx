@@ -16,6 +16,9 @@ import { GradeRulesPanel } from "../grade-due";
 import { computeGradeDue, EXAM_FORMS } from "@/lib/grade-due";
 import { SCHOOLS } from "@/lib/brand";
 import { dmy } from "@/lib/schedule";
+import { slotsLabel } from "@/lib/assignment-ai";
+import { AssignmentAiButton } from "./assignment-ai";
+import { CreateMyClassesButton } from "./my-classes-bulk";
 import { Avatar, AvatarStack, useDept } from "./shared";
 import { fetchCategories, TaskDialog } from "./tasks";
 
@@ -151,7 +154,7 @@ export function TermsPanel() {
       ) : !p ? (
         <Spinner />
       ) : sub === "phan-cong" ? (
-        <AssignView termId={sel} school={term?.school ?? ""} p={p} reload={reload} setErr={setErr} />
+        <AssignView termId={sel} termName={term?.name ?? ""} school={term?.school ?? ""} p={p} reload={reload} setErr={setErr} />
       ) : sub === "tien-do" ? (
         <ProgressView p={p} reload={reload} setPlan={(np) => setPlan({ term: sel, p: np })} onSync={canManage ? sync : undefined} />
       ) : (
@@ -286,7 +289,7 @@ function LecturerCell({ s, canEdit, onChange }: { s: Section; canEdit: boolean; 
   );
 }
 
-function AssignView({ termId, school, p, reload, setErr }: { termId: string; school: string; p: Plan; reload: () => void; setErr: (s: string) => void }) {
+function AssignView({ termId, termName, school, p, reload, setErr }: { termId: string; termName: string; school: string; p: Plan; reload: () => void; setErr: (s: string) => void }) {
   const { canManage, meId, byId, members } = useDept();
   const [mode, setMode] = useState<"course" | "lecturer">("course");
   const [mineOnly, setMineOnly] = useState(false);
@@ -331,7 +334,12 @@ function AssignView({ termId, school, p, reload, setErr }: { termId: string; sch
           </label>
         )}
         {unassigned.length > 0 && <Badge tone="amber">{unassigned.length} lớp chưa phân công</Badge>}
-        {canManage && <Button className="ml-auto" onClick={() => setEdit("new")}><Plus size={15} /> Thêm môn</Button>}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <CreateMyClassesButton sections={sections.filter((s) => s.lecturer_id === meId)} termName={termName} school={school}
+            label={(s) => offeringById.get(s.offering_id)?.course_name ?? ""} />
+          <AssignmentAiButton termId={termId} onDone={reload} />
+          {canManage && <Button onClick={() => setEdit("new")}><Plus size={15} /> Thêm môn</Button>}
+        </div>
       </div>
 
       {p.offerings.length === 0 && (
@@ -366,7 +374,10 @@ function AssignView({ termId, school, p, reload, setErr }: { termId: string; sch
                     {ss.map((s) => (
                       <Fragment key={s.id}>
                       <tr className={cx("border-t border-white/[0.06]", s.lecturer_id === meId && "bg-violet-500/[0.07]")}>
-                        <td className="py-1 pr-2 font-mono text-cyan-100">{s.section_code}</td>
+                        <td className="py-1 pr-2">
+                          <span className="font-mono text-cyan-100">{s.section_code}</span>
+                          {s.schedule?.length ? <div className="text-xs text-slate-400">{slotsLabel(s.schedule)}</div> : null}
+                        </td>
                         <td className="py-1 pr-2"><LecturerCell s={s} canEdit={canManage} onChange={(c) => patch(s, c)} /></td>
                         <td className="py-1 pr-2 tabular-nums">
                           {canManage ? (

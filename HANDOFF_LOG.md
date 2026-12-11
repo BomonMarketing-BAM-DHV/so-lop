@@ -2,6 +2,17 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-11 (tối) · Claude B — Bước 12: AI đầu kỳ
+Thầy duyệt 3 tính năng AI (Gemini, cùng khoá `GEMINI_API_KEY`):
+- `0017_ai_dau_ky.sql` (+ kiểm thử PGlite): `sessions.topic`, lịch học của lớp trong phân công (`dept_sections.schedule/start_date/end_date`), `dept_import_sections`. File chạy một lần: `supabase/nang-cap/2026-12-11-ai-dau-ky.sql`.
+- Nhập phân công từ file của khoa (ảnh / PDF / Word / Excel) → xem trước, tự ghép GV → lưu; GV bấm "Tạo n lớp của tôi trong Sổ lớp" (tạo hàng loạt, lịch điền sẵn).
+- Tab "Buổi học" ở lớp: nội dung từng buổi; "Nhập đề cương (AI)" điền nội dung + tạo bài tập chưa công bố.
+- "Soạn thông báo (AI)": viết thông báo theo đúng lịch lớp để GV tự chép gửi nhóm Zalo.
+- Sửa kèm: ngữ cảnh lớp gửi AI ghi đúng "Chủ nhật" (trước đây để trống); chép vào bộ nhớ tạm từ trong hộp thoại chạy được cả khi trình duyệt chặn clipboard API.
+- Playwright trên Supabase local (Gemini giả): `smoke-ai-dau-ky.cjs` 20 bước đạt; 2 script cũ vẫn đạt.
+
+Cần A: khi nhập lớp thật, có thể dùng "Nhập từ file (AI)" với file phân công của khoa để tạo phân công + lớp nhanh (chỉ tạo khung lớp; danh sách SV vẫn nhập như cũ).
+
 ## 2026-12-11 · Claude B — Bước 11: đợt cải tiến (1 PR, 1 file SQL)
 Thầy duyệt danh sách `docs/de-xuat-cai-tien-2026-12-11.md`: làm 1, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16; bỏ 2, 8, 14, 15.
 - `0016_grade_due_shared_schedule.sql` (+ kiểm thử PGlite): quy định hạn nộp điểm + ngày thi / hình thức thi của lớp và lớp phân công, việc "Nộp điểm cuối kỳ" tự lấy hạn, nhắc trước 3 / 1 ngày; chia sẻ lịch dạy trong bộ môn; `my_today()`; Realtime cho `notifications`. File chạy một lần: `supabase/nang-cap/2026-12-11-dot-cai-tien.sql`.

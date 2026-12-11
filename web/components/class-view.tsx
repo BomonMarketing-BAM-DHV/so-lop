@@ -11,6 +11,7 @@ import { AttendanceTab } from "./attendance-tab";
 import { ConfirmTab } from "./confirm-tab";
 import { GradeGrid } from "./grade-grid";
 import { RequestsTab } from "./requests-tab";
+import { SessionsTab } from "./sessions-tab";
 import { SettingsTab } from "./settings-tab";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
@@ -24,6 +25,7 @@ const TABS = [
   { key: "diem", label: "Bảng điểm" },
   { key: "sv", label: "Sinh viên" },
   { key: "diem-danh", label: "Điểm danh" },
+  { key: "buoi", label: "Buổi học" },
   { key: "bai-tap", label: "Bài tập & Form" },
   { key: "don", label: "Đơn từ" },
   { key: "xac-nhan", label: "Xác nhận điểm" },
@@ -147,6 +149,7 @@ export function ClassView({ classId }: { classId: string }) {
       )}
 
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPortal={savePortal} />}
+      {tab === "buoi" && <SessionsTab cls={cls} />}
       {tab === "bai-tap" && <AssignmentsTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} />}
       {tab === "don" && <RequestsTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPending={setPending} />}
       {tab === "xac-nhan" && <ConfirmTab cls={cls} enrollments={enrollments} grades={grades} />}

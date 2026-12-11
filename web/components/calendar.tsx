@@ -5,6 +5,7 @@ import { CalendarClock, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin,
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchAgendaAll, vnTime, type AgendaItem } from "@/lib/agenda";
+import { NoticeAiButton } from "./notice-ai";
 import { ScheduleAiButton } from "./schedule-ai";
 import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
@@ -268,6 +269,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         {loading && !err && <span className="order-4 text-xs text-slate-400 md:order-3">Đang tải…</span>}
         <div className="order-5 ml-auto flex flex-wrap items-center gap-2 md:order-4">
           <ScheduleAiButton onDone={() => setRev((r) => r + 1)} />
+          <NoticeAiButton compact label="Soạn thông báo" />
           {outlook.feeds.length > 0 ? (
             <>
               <label className="flex items-center gap-1.5 text-sm text-slate-300">

@@ -5,6 +5,7 @@ import { BookOpen, CalendarPlus, Clock, FlaskConical, Inbox, Plus, School as Sch
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { fetchPrefills } from "@/lib/class-setup";
 import { scheduleSummary, shortDate, todayVN } from "@/lib/schedule";
 import { fetchYearsAndSemesters } from "@/lib/semesters";
 import { sb, viError } from "@/lib/supabase/client";
@@ -60,24 +61,14 @@ export function ClassHub() {
     const id = new URLSearchParams(window.location.search).get("tao-lop");
     if (!id) return;
     window.history.replaceState(null, "", "/");
-    sb().from("dept_sections")
-      .select("id, section_code, exam_date, exam_form, dept_offerings!inner(course_code, course_name, dept_terms!inner(name, school, start_date, end_date))")
-      .eq("id", id).maybeSingle()
-      .then(({ data, error }) => {
-        if (error || !data) return setErr(error ? viError(error) : "Không tìm thấy lớp trong phân công bộ môn.");
-        type Row = { id: string; section_code: string; exam_date: string | null; exam_form: string | null;
-          dept_offerings: { course_code: string | null; course_name: string; dept_terms: { name: string; school: string | null; start_date: string | null; end_date: string | null } } };
-        const r = data as unknown as Row;
-        const t = r.dept_offerings.dept_terms;
-        const year = t.name.match(/\d{4}\s*-\s*\d{4}/)?.[0].replace(/\s/g, "") ?? "";
-        const term = t.name.match(/HK\s*\w+|Hè|He/i)?.[0].replace(/\s/g, "").toUpperCase() ?? "";
-        setPrefill({
-          deptSectionId: r.id, school: t.school ?? "", yearName: year, term, courseCode: r.dept_offerings.course_code ?? "",
-          courseName: r.dept_offerings.course_name, section: r.section_code, start: t.start_date ?? "", end: t.end_date ?? "",
-          examDate: r.exam_date, examForm: r.exam_form,
-        });
+    fetchPrefills([id]).then(
+      ([p]) => {
+        if (!p) return setErr("Không tìm thấy lớp trong phân công bộ môn.");
+        setPrefill(p);
         setCreating(true);
-      });
+      },
+      (e) => setErr(viError(e)),
+    );
   }, []);
 
   // Học kỳ đang xem: chọn tay > lần trước > học kỳ hiện tại > mới nhất

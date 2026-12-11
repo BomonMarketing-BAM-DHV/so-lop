@@ -3,6 +3,7 @@ import { CatalogWarning, CoursePicker } from "./course-picker";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SCHOOLS } from "@/lib/brand";
+import { setupClass, type ClassPrefill } from "@/lib/class-setup";
 import { guessYearName } from "@/lib/semesters";
 import { planSessions, shortDate, slotText, type ScheduleSlot } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
@@ -30,11 +31,7 @@ function Level({ n, title, children }: { n: number; title: string; children: Rea
 }
 
 /** Chỉ render khi đang mở, nên mỗi lần mở là một form mới. */
-/** Điền sẵn từ phân công của bộ môn ("Tạo lớp này trong Sổ lớp của tôi"). */
-export type ClassPrefill = {
-  deptSectionId: string; school: string; yearName: string; term: string; courseCode: string; courseName: string;
-  section: string; start: string; end: string; examDate: string | null; examForm: string | null;
-};
+export type { ClassPrefill };
 
 export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId, onCreated, prefill }: {
   prefill?: ClassPrefill;
@@ -61,7 +58,7 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
   const [total, setTotal] = useState(15);
   const [start, setStart] = useState(prefill?.start ?? "");
   const [end, setEnd] = useState(prefill?.end ?? "");
-  const [slots, setSlots] = useState<ScheduleSlot[]>([{ weekday: 1, period_from: 1, period_to: 4, start_time: "", end_time: "", room: "" }]);
+  const [slots, setSlots] = useState<ScheduleSlot[]>(() => (prefill?.slots.length ? prefill.slots : [{ weekday: 1, period_from: 1, period_to: 4, start_time: "", end_time: "", room: "" }]));
   const [classId, setClassId] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -164,27 +161,7 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
         if (error) throw error;
         id = data as string;
       }
-      if (prefill) {
-        // Nối lớp với phân công bộ môn + mang ngày thi sang (0016). Lỗi (chưa chạy nâng cấp) thì bỏ qua.
-        await c.from("classes").update({ dept_section_id: prefill.deptSectionId, exam_date: prefill.examDate, exam_form: prefill.examForm }).eq("id", id);
-      }
-      if (start && slots.length) {
-        const { error: e2 } = await c.from("classes").update({ start_date: start, end_date: end || null }).eq("id", id);
-        if (e2) throw e2;
-        const rows = slots.map((s) => ({
-          class_id: id,
-          weekday: s.weekday,
-          period_from: s.period_from || null,
-          period_to: s.period_to || s.period_from || null,
-          start_time: s.start_time || null,
-          end_time: s.end_time || null,
-          room: s.room.trim() || null,
-        }));
-        const { error: e3 } = await c.from("class_schedules").insert(rows);
-        if (e3) throw e3;
-        const { error: e4 } = await c.rpc("apply_class_schedule", { p_class: id });
-        if (e4) throw e4;
-      }
+      await setupClass(id, { deptSectionId: prefill?.deptSectionId, examDate: prefill?.examDate, examForm: prefill?.examForm, start, end, slots });
       setClassId(id);
       setStep(3);
       onCreated(semId as string);

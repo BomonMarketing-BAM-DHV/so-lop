@@ -16,6 +16,23 @@ http.createServer((req, res) => {
     } else if (/ghi lại việc được giao/.test(text)) {
       out = { title: "Nộp đề thi cuối kỳ MAR421", giver: "Phòng Khảo thí", due_date: "2026-12-20", due_time: "16:00", priority: "high",
         description: "Nộp đề + đáp án + phiếu thẩm định", checklist: ["Đề thi", "Đáp án", "Phiếu thẩm định"] };
+    } else if (/nhập bảng phân công giảng dạy/.test(text)) {
+      out = { rows: [
+        { course_code: "MAR101", course_name: "Marketing căn bản", credits: 3, section_code: "MK2701", lecturer_name: "ThS. GV Quản trị", students: 60,
+          slots: [{ thu: 2, period_from: 1, period_to: 4, room: "P.301" }], start_date: "2027-02-15", end_date: "2027-06-30", exam_date: "2027-06-20", exam_form: "tieu_luan" },
+        { course_code: "MAR101", course_name: "Marketing căn bản", credits: 3, section_code: "MK2702", lecturer_name: "Cô Khách Mời", students: 55,
+          slots: [{ thu: 5, start_time: "18:00", end_time: "20:30", room: "A.105" }] },
+      ] };
+    } else if (/đề cương chi tiết học phần/.test(text)) {
+      out = { course_name: "Marketing căn bản",
+        sessions: [{ no: 1, topic: "Chương 1: Tổng quan về marketing" }, { no: 2, topic: "Chương 2: Môi trường marketing" }, { no: 3, topic: "Chương 3: Hành vi khách hàng; kiểm tra 15 phút" }],
+        assignments: [
+          { title: "Bài tập 1: Phân tích SWOT", description: "Cá nhân, 2 trang", kind: "individual", mode: "file", due_session_no: 3, is_graded: true },
+          { title: "Tiểu luận nhóm cuối kỳ", kind: "group_final", mode: "file", due_date: "2027-06-10", is_graded: true },
+        ] };
+    } else if (/soạn thông báo của giảng viên/.test(text)) {
+      const code = (text.match(/Lớp:\n- (\S+)/) || [])[1] || "?";
+      out = { message: `Thông báo lớp ${code} – Marketing căn bản\nThầy/Cô thông báo: buổi 15 dời sang Thứ 6. Các em sắp xếp thời gian nhé 🙏` };
     } else {
       out = { courses: [{ course_code: "MAR421", course_name: "Truyền thông marketing tích hợp", credits: 3, semester_no: 5, kind: "required" }] };
     }

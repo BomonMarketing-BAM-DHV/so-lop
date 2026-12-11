@@ -17,7 +17,7 @@ không bao giờ trỏ vào project thật (script tự dừng nếu địa ch�
    ```
    Thử tính năng AI mà không tốn lượt Gemini thật: chạy `node e2e/gemini-mock.cjs` (Gemini giả, cổng 54400),
    khởi động app với `GEMINI_API_KEY=gia GEMINI_API_BASE=http://127.0.0.1:54400/models npx next start -p 3000`,
-   chạy `smoke-dot-cai-tien.cjs` trước rồi `node e2e/smoke-ai.cjs`.
+   chạy `smoke-dot-cai-tien.cjs` trước rồi `node e2e/smoke-ai.cjs` và `node e2e/smoke-ai-dau-ky.cjs`.
    Ảnh chụp và file Excel tải về nằm ở `e2e/out/` (không commit).
 
 Chạy lại từ đầu: `npx supabase db reset`.
@@ -26,3 +26,4 @@ Chạy lại từ đầu: `npx supabase db reset`.
 | --- | --- |
 | `smoke-dot-cai-tien.cjs` | Đợt cải tiến 11/12/2026: hạn nộp điểm (lớp + phân công bộ môn + việc "Nộp điểm cuối kỳ"), ô Hôm nay, xuất cả lớp ra Excel 6 trang, tạo lớp từ phân công, chia sẻ lịch dạy bộ môn, trang 404, điểm danh 1 chạm trên iPhone. |
 | `smoke-ai.cjs` | AI (Gemini giả): bật nút khi có khoá, báo nghỉ + dạy bù khác giờ / phòng → xem trước → lưu → Thời khoá biểu dùng giờ mới; ảnh giao việc → hộp Thêm việc điền sẵn → lưu đúng hạn giờ VN, ưu tiên, 3 bước. |
+| `smoke-ai-dau-ky.cjs` | AI đầu kỳ (Gemini giả): nhập phân công từ file → xem trước, tự ghép GV → lưu (lịch, hình thức thi); tạo hàng loạt lớp của tôi (lịch T2, buổi xếp ngày đúng); đề cương → nội dung buổi + 2 bài tập chưa công bố, hạn theo buổi; soạn thông báo + Chép; tab Buổi học trên iPhone không tràn ngang. |

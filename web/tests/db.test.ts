@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -978,5 +978,63 @@ describe("0016: hạn nộp điểm, lịch dạy chung bộ môn, Hôm nay", ()
   it("chạy lại file 0016 lần nữa vẫn được (thầy có thể đã chạy bản trước)", async () => {
     await db.exec(sql("0016_grade_due_shared_schedule.sql"));
     expect(await as(A9, `select count(*)::int n from grade_rules`)).toEqual([{ n: 4 }]);
+  });
+});
+
+describe("0017: nhập phân công từ file, nội dung buổi học", () => {
+  const A7 = "00000000-0000-0000-0000-0000000000b1"; // GV trong bộ môn
+  const B7 = "00000000-0000-0000-0000-0000000000b2"; // GV ngoài bộ môn
+  let D = "";
+  let term = "";
+  beforeAll(async () => {
+    for (const [id, e] of [[A7, "gvb1@example.com"], [B7, "gvb2@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [e]);
+      await signUp(id, e);
+    }
+    D = (await as<{ id: string }>(T1, `select create_department('BM Nhập phân công') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2)`, [D, A7]);
+    term = (await as<{ id: string }>(T1, `select dept_create_term($1, '2026-2027 HK2') id`, [D]))[0].id;
+  });
+
+  it("nhập hàng loạt: tạo môn + lớp + lịch; nhập lại thì cập nhật, không trùng; GV ngoài bộ môn chỉ ghi tên", async () => {
+    await as(T1, `insert into dept_offerings (term_id, department_id, course_name) values ($1, $2, 'Marketing căn bản')`, [term, D]);
+    const rows = [
+      { course_code: "mar 101", course_name: "Marketing căn bản", credits: 3, section_code: "mk01 ", lecturer_id: A7, students: 60,
+        schedule: [{ weekday: 1, period_from: 1, period_to: 4, room: "P.301" }, { weekday: 9 }], start_date: "2027-02-15", exam_form: "tieu_luan" },
+      { course_code: "MAR101", course_name: "Marketing căn bản", section_code: "MK02", lecturer_id: B7, lecturer_name: "ThS. Khách mời" },
+      { course_code: "MAR202", course_name: "Hành vi người tiêu dùng", section_code: "HV01", lecturer_name: "Cô Lan", schedule: "sai" },
+      { course_name: "", section_code: "X" },
+    ];
+    expect(await as(T1, `select dept_import_sections($1, $2::jsonb) n`, [term, JSON.stringify(rows)])).toEqual([{ n: 3 }]);
+    expect(await as(T1, `select course_code, course_name, credits::text from dept_offerings where term_id = $1 order by course_code`, [term]))
+      .toEqual([{ course_code: "MAR101", course_name: "Marketing căn bản", credits: "3.0" }, { course_code: "MAR202", course_name: "Hành vi người tiêu dùng", credits: null }]);
+    const secs = await as<Record<string, unknown>>(T1, `select section_code, lecturer_id, lecturer_name, students, schedule, start_date::text, exam_form
+      from dept_sections s join dept_offerings o on o.id = s.offering_id where o.term_id = $1 order by section_code`, [term]);
+    expect(secs).toEqual([
+      { section_code: "HV01", lecturer_id: null, lecturer_name: "Cô Lan", students: null, schedule: null, start_date: null, exam_form: null },
+      { section_code: "MK01", lecturer_id: A7, lecturer_name: null, students: 60,
+        schedule: [{ weekday: 1, period_from: 1, period_to: 4, start_time: null, end_time: null, room: "P.301" }], start_date: "2027-02-15", exam_form: "tieu_luan" },
+      { section_code: "MK02", lecturer_id: null, lecturer_name: "ThS. Khách mời", students: null, schedule: null, start_date: null, exam_form: null },
+    ]);
+    // nhập lại: cập nhật sĩ số, giữ GV, không thêm dòng
+    await as(T1, `select dept_import_sections($1, $2::jsonb)`, [term, JSON.stringify([{ course_code: "MAR101", course_name: "Marketing căn bản", section_code: "MK01", students: 65 }])]);
+    expect(await as(T1, `select count(*)::int n from dept_sections s join dept_offerings o on o.id = s.offering_id where o.term_id = $1`, [term])).toEqual([{ n: 3 }]);
+    expect(await as(A7, `select students, lecturer_id from dept_sections where section_code = 'MK01'`)).toEqual([{ students: 65, lecturer_id: A7 }]);
+    // GV thường không nhập được
+    await expect(as(A7, `select dept_import_sections($1, '[]'::jsonb)`, [term])).rejects.toThrow(/trưởng \/ phó bộ môn/);
+    await expect(as(B7, `select dept_import_sections($1, '[]'::jsonb)`, [term])).rejects.toThrow(/trưởng \/ phó bộ môn/);
+  });
+
+  it("nội dung buổi học: chủ lớp ghi được, GV khác không", async () => {
+    const C = (await as<{ id: string }>(A7, `select create_demo_class() id`))[0].id;
+    await as(A7, `update sessions set topic = 'Tổng quan marketing' where class_id = $1 and no = 1`, [C]);
+    expect(await as(A7, `select topic from sessions where class_id = $1 and no = 1`, [C])).toEqual([{ topic: "Tổng quan marketing" }]);
+    await as(B7, `update sessions set topic = 'x' where class_id = $1`, [C]);
+    expect(await as(A7, `select count(*)::int n from sessions where class_id = $1 and topic = 'x'`, [C])).toEqual([{ n: 0 }]);
+  });
+
+  it("chạy lại file 0017 vẫn được", async () => {
+    await db.exec(sql("0017_ai_dau_ky.sql"));
+    expect(await as(T1, `select count(*)::int n from dept_offerings where term_id = $1`, [term])).toEqual([{ n: 2 }]);
   });
 });
