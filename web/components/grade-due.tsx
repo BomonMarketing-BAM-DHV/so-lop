@@ -7,7 +7,7 @@ import { computeGradeDue, EXAM_FORMS, examFormLabel, fetchGradeRules, ruleText, 
 import { SCHOOLS } from "@/lib/brand";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow } from "@/lib/types";
-import { Button, Card, ErrorText, Field, Input, Notice, Select } from "./ui";
+import { Button, Card, ErrorText, FoldCard, Field, Input, Notice, Select } from "./ui";
 
 /** Ngày thi + hình thức thi của 1 lớp → hạn nộp điểm (tự tính, hoặc ghi tay). */
 export function ExamCard({ cls, onSaved }: { cls: ClassRow; onSaved: (p: Partial<ClassRow>) => void }) {
@@ -40,12 +40,9 @@ export function ExamCard({ cls, onSaved }: { cls: ClassRow; onSaved: (p: Partial
   }
   const due = override || auto;
   return (
-    <Card className="p-4">
-      <h3 className="mb-1 flex items-center gap-2 font-semibold text-slate-50"><FileCheck2 size={18} className="text-cyan-300" aria-hidden /> Thi & hạn nộp điểm</h3>
-      <p className="mb-3 text-xs text-slate-400">
-        Nhập ngày thi và hình thức thi, app tự tính hạn nộp điểm cuối kỳ theo quy định của {cls.school || "trường"}
-        {" "}(quy định chỉnh ở Bộ môn → Học kỳ & phân công → Hạn nộp điểm).
-      </p>
+    <FoldCard icon={FileCheck2} title="Thi & hạn nộp điểm" defaultOpen={!due} summary={due ? `Hạn nộp điểm ${dmy(due)}` : "Chưa có ngày thi"}
+      hint={<>Nhập ngày thi và hình thức thi, app tự tính hạn nộp điểm cuối kỳ theo quy định của {cls.school || "trường"}
+        {" "}(quy định chỉnh ở Bộ môn → Học kỳ & phân công → Hạn nộp điểm).</>}>
       <form onSubmit={save} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Ngày thi"><Input type="date" value={exam} onChange={(e) => setExam(e.target.value)} /></Field>
@@ -72,7 +69,7 @@ export function ExamCard({ cls, onSaved }: { cls: ClassRow; onSaved: (p: Partial
         <Notice>{info}</Notice>
         <Button type="submit" disabled={busy}>{busy ? "Đang lưu…" : "Lưu"}</Button>
       </form>
-    </Card>
+    </FoldCard>
   );
 }
 

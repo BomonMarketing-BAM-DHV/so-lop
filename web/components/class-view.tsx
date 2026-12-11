@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
@@ -12,10 +12,12 @@ import { ConfirmTab } from "./confirm-tab";
 import { GradeGrid } from "./grade-grid";
 import { RequestsTab } from "./requests-tab";
 import { SessionsTab } from "./sessions-tab";
+import { PostsTab } from "./class-posts";
+import { ProgressTab } from "./class-progress";
 import { SettingsTab } from "./settings-tab";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
-import { Badge, Card, cx, ErrorText, Spinner } from "./ui";
+import { Badge, Card, cx, ErrorText, ScrollTabs, Spinner } from "./ui";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
@@ -26,9 +28,11 @@ const TABS = [
   { key: "sv", label: "Sinh viên" },
   { key: "diem-danh", label: "Điểm danh" },
   { key: "buoi", label: "Buổi học" },
+  { key: "bang-tin", label: "Bảng tin" },
   { key: "bai-tap", label: "Bài tập & Form" },
   { key: "don", label: "Đơn từ" },
   { key: "xac-nhan", label: "Xác nhận điểm" },
+  { key: "tien-trinh", label: "Tiến trình" },
   { key: "cai-dat", label: "Cài đặt" },
 ] as const;
 
@@ -115,14 +119,14 @@ export function ClassView({ classId }: { classId: string }) {
         <ClassHeader cls={cls} students={enrollments.length} />
       </div>
 
-      <nav className="mirror flex gap-1 overflow-x-auto rounded-2xl p-1" aria-label="Các mục của lớp">
+      <ScrollTabs label="Các mục của lớp" active={tab}>
         {TABS.map((t) => (
           <button
             key={t.key}
             aria-current={tab === t.key ? "page" : undefined}
             onClick={() => setTab(t.key)}
             className={cx(
-              "whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition-colors",
+              "min-h-10 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition-colors",
               tab === t.key ? "bg-violet-500/25 text-violet-50 ring-1 ring-inset ring-violet-300/40" : "text-slate-200 hover:bg-white/[0.06] hover:text-white",
             )}
           >
@@ -130,7 +134,7 @@ export function ClassView({ classId }: { classId: string }) {
             {t.key === "don" && pending > 0 && <Badge tone="amber" className="ml-1.5">{pending}</Badge>}
           </button>
         ))}
-      </nav>
+      </ScrollTabs>
 
       <ErrorText>{err}</ErrorText>
 
@@ -150,6 +154,11 @@ export function ClassView({ classId }: { classId: string }) {
 
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
+      {tab === "bang-tin" && <PostsTab cls={cls} />}
+      {tab === "tien-trinh" && (
+        <ProgressTab cls={cls} enrollments={enrollments} grades={grades} go={setTab}
+          onPortalOpen={() => savePortal({ open: true })} />
+      )}
       {tab === "bai-tap" && <AssignmentsTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} />}
       {tab === "don" && <RequestsTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPending={setPending} />}
       {tab === "xac-nhan" && <ConfirmTab cls={cls} enrollments={enrollments} grades={grades} />}
@@ -233,10 +242,22 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
       value: [sched || "Chưa có lịch cố định", range, `${cls.session_total} buổi`].filter(Boolean).join(" · "),
     },
   ];
+  const [open, setOpen] = useState(false);
   return (
     <Card className="px-4 py-3">
       <h1 className="sr-only">{cls.courses?.code} – {cls.courses?.name} · Lớp {cls.section_code}</h1>
-      <ol className="flex flex-wrap items-stretch gap-x-1 gap-y-2" aria-label="Thông tin lớp từ lớn đến nhỏ">
+      {/* Điện thoại: 2 dòng gọn, bấm "Chi tiết" mới mở đủ thông tin */}
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+        className={cx("flex w-full items-start gap-2 text-left sm:hidden", open && "mb-2")}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-slate-50">
+            <span className="font-mono text-cyan-200">{cls.section_code}</span> · {cls.courses?.name}
+          </span>
+          <span className="block truncate text-xs text-slate-300">{[`${students} SV`, scheduleSummary(cls.class_schedules ?? []) || "Chưa có lịch", sem?.term ?? sem?.code].filter(Boolean).join(" · ")}</span>
+        </span>
+        <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 text-xs text-cyan-300">{open ? "Thu gọn" : "Chi tiết"}<ChevronDown size={14} className={cx("transition-transform", open && "rotate-180")} aria-hidden /></span>
+      </button>
+      <ol className={cx("flex-wrap items-stretch gap-x-1 gap-y-2 sm:flex", open ? "flex" : "hidden")} aria-label="Thông tin lớp từ lớn đến nhỏ">
         {parts.map((p, i) => (
           <li key={p.label} className="flex items-center gap-1">
             {i > 0 && <span className="px-1 text-lg text-slate-500" aria-hidden>•</span>}

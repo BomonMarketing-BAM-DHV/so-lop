@@ -3,14 +3,14 @@
 // đầu việc của học kỳ, bảng tiến độ (đầu việc × môn / lớp) có tick hoàn thành.
 import { BookPlus, CalendarRange, Check, ClipboardList, FileCheck2, Pencil, Plus, RefreshCw, Trash2, Users, Wand2 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
 import {
   cellKey, displayName, isOverdue, SCOPE_LABEL, taskProgress, workload,
   type Category, type CheckItem, type Milestone, type MilestoneScope, type Offering, type Section, type Task, type Term,
 } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
-import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Notice, Select, Spinner, Textarea } from "../ui";
+import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Notice, ScrollTabs, Select, Spinner, Textarea } from "../ui";
 import { CatalogWarning, CoursePicker } from "../course-picker";
 import { GradeRulesPanel } from "../grade-due";
 import { computeGradeDue, EXAM_FORMS } from "@/lib/grade-due";
@@ -118,7 +118,7 @@ export function TermsPanel() {
             {terms.map((t) => <option key={t.id} value={t.id}>{t.name}{t.is_current ? " (hiện tại)" : ""}</option>)}
           </Select>
         </label>
-        {term?.start_date && <span className="text-sm text-slate-400 tabular-nums">{term.start_date.split("-").reverse().join("/")} – {term.end_date?.split("-").reverse().join("/") ?? "…"}</span>}
+        {term?.start_date && <span className="text-sm text-slate-400 tabular-nums">{term.end_date ? `${term.start_date.split("-").reverse().join("/")} – ${term.end_date.split("-").reverse().join("/")}` : `từ ${term.start_date.split("-").reverse().join("/")}`}</span>}
         {p && <span className="text-sm text-slate-400">{p.offerings.length} môn · {p.sections.length} lớp · {mine.size} giảng viên</span>}
         {canManage && (
           <div className="ml-auto flex flex-wrap gap-2">
@@ -134,14 +134,14 @@ export function TermsPanel() {
       <ErrorText>{err}</ErrorText>
       <Notice>{info}</Notice>
 
-      <div className="mirror flex w-full overflow-x-auto rounded-xl p-0.5 sm:w-fit" role="tablist" aria-label="Mục học kỳ">
+      <ScrollTabs label="Mục học kỳ" active={sub} tablist className="w-full sm:w-fit">
         {([["phan-cong", "Phân công giảng dạy", Users], ["tien-do", "Tiến độ công việc", ClipboardList], ["dau-viec", "Đầu việc học kỳ", Check], ["han-diem", "Hạn nộp điểm", FileCheck2]] as const).map(([k, label, Icon]) => (
           <button key={k} role="tab" aria-selected={sub === k} onClick={() => setSub(k)}
-            className={cx("flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm", sub === k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}>
+            className={cx("flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm", sub === k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}>
             <Icon size={14} aria-hidden /> {label}
           </button>
         ))}
-      </div>
+      </ScrollTabs>
 
       {sub === "han-diem" ? (
         <div className="space-y-2">
@@ -359,51 +359,45 @@ function AssignView({ termId, termName, school, p, reload, setErr }: { termId: s
                   <div className="min-w-0 flex-1">
                     <h3 className="font-semibold">{o.course_code && <span className="mr-1.5 font-mono text-cyan-200">{o.course_code}</span>}{o.course_name}</h3>
                     <p className="text-xs text-slate-400">
-                      {[o.credits ? `${o.credits} tín chỉ` : null, `${ss.length} lớp`, `${ss.reduce((a, s) => a + (s.students ?? 0), 0) || "?"} SV`,
+                      {[o.credits ? `${o.credits} tín chỉ` : null, `${ss.length} lớp`, (ss.reduce((a, s) => a + (s.students ?? 0), 0) ? `${ss.reduce((a, s) => a + (s.students ?? 0), 0)} SV` : "chưa có sĩ số"),
                         o.coordinator_id ? `Phụ trách môn: ${displayName(byId.get(o.coordinator_id))}` : null].filter(Boolean).join(" · ")}
                     </p>
                   </div>
                   <AvatarStack ids={lecturers} />
                   {canManage && <Button variant="ghost" className="px-2" onClick={() => setEdit(o)} aria-label={`Sửa môn ${o.course_name}`}><Pencil size={14} /></Button>}
                 </div>
-                <table className="w-full text-sm">
-                  <thead className="text-left text-xs text-slate-400">
-                    <tr><th className="py-1 font-normal">Lớp</th><th className="py-1 font-normal">Giảng viên</th><th className="w-20 py-1 font-normal">Sĩ số</th>{canManage && <th className="w-8" />}</tr>
-                  </thead>
-                  <tbody>
-                    {ss.map((s) => (
-                      <Fragment key={s.id}>
-                      <tr className={cx("border-t border-white/[0.06]", s.lecturer_id === meId && "bg-violet-500/[0.07]")}>
-                        <td className="py-1 pr-2">
-                          <span className="font-mono text-cyan-100">{s.section_code}</span>
-                          {s.schedule?.length ? <div className="text-xs text-slate-400">{slotsLabel(s.schedule)}</div> : null}
-                        </td>
-                        <td className="py-1 pr-2"><LecturerCell s={s} canEdit={canManage} onChange={(c) => patch(s, c)} /></td>
-                        <td className="py-1 pr-2 tabular-nums">
-                          {canManage ? (
-                            <Input type="number" min={0} defaultValue={s.students ?? ""} aria-label={`Sĩ số lớp ${s.section_code}`} className="py-1"
-                              onBlur={(e) => { const v = e.target.value === "" ? null : Number(e.target.value); if (v !== s.students) patch(s, { students: v }); }} />
-                          ) : (s.students ?? "—")}
-                        </td>
-                        {canManage && (
-                          <td><button onClick={() => removeSection(s)} className="rounded p-1 text-slate-500 hover:text-rose-300" aria-label={`Xoá lớp ${s.section_code}`}><Trash2 size={14} /></button></td>
-                        )}
-                      </tr>
+                <div className="text-sm">
+                  <div className="hidden grid-cols-[9rem_1fr_5rem_2rem] gap-x-2 pb-1 text-xs text-slate-400 sm:grid">
+                    <span>Lớp</span><span>Giảng viên</span><span>Sĩ số</span><span />
+                  </div>
+                  {ss.map((s) => (
+                    <div key={s.id} className={cx("grid grid-cols-[1fr_5rem_auto] items-center gap-x-2 gap-y-1.5 border-t border-white/[0.06] px-1 py-2 sm:grid-cols-[9rem_1fr_5rem_2rem]", s.lecturer_id === meId && "bg-violet-500/[0.07]")}>
+                      <div className="min-w-0">
+                        <span className="font-mono text-cyan-100">{s.section_code}</span>
+                        {s.schedule?.length ? <div className="text-xs text-slate-400">{slotsLabel(s.schedule)}</div> : null}
+                      </div>
+                      <div className="col-span-3 row-start-2 min-w-0 sm:col-span-1 sm:row-start-auto"><LecturerCell s={s} canEdit={canManage} onChange={(c) => patch(s, c)} /></div>
+                      <div className="tabular-nums">
+                        {canManage ? (
+                          <Input type="number" min={0} defaultValue={s.students ?? ""} placeholder="Sĩ số" aria-label={`Sĩ số lớp ${s.section_code}`} className="py-1"
+                            onBlur={(e) => { const v = e.target.value === "" ? null : Number(e.target.value); if (v !== s.students) patch(s, { students: v }); }} />
+                        ) : (s.students ? `${s.students} SV` : "—")}
+                      </div>
+                      <div>
+                        {canManage && <button onClick={() => removeSection(s)} className="grid h-10 w-8 place-items-center rounded text-slate-500 hover:text-rose-300" aria-label={`Xoá lớp ${s.section_code}`}><Trash2 size={15} /></button>}
+                      </div>
                       {(canManage || s.exam_date || s.lecturer_id === meId) && (
-                        <tr className={cx(s.lecturer_id === meId && "bg-violet-500/[0.07]")}>
-                          <td colSpan={canManage ? 4 : 3} className="pb-1.5 pl-2">
-                            <SectionExam s={s} school={school} canEdit={canManage} onChange={(c) => patch(s, c)} extra={s.lecturer_id === meId ? (
-                              <Link href={`/?tao-lop=${s.id}`} className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-cyan-200 hover:bg-white/10">
-                                <BookPlus size={13} aria-hidden /> Tạo lớp này trong Sổ lớp của tôi
-                              </Link>
-                            ) : undefined} />
-                          </td>
-                        </tr>
+                        <div className="col-span-3 sm:col-span-4">
+                          <SectionExam s={s} school={school} canEdit={canManage} onChange={(c) => patch(s, c)} extra={s.lecturer_id === meId ? (
+                            <Link href={`/?tao-lop=${s.id}`} className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 py-0.5 text-cyan-200 hover:bg-white/10">
+                              <BookPlus size={13} aria-hidden /> Tạo lớp này trong Sổ lớp của tôi
+                            </Link>
+                          ) : undefined} />
+                        </div>
                       )}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
+                    </div>
+                  ))}
+                </div>
                 {canManage && <AddSections offeringId={o.id} onAdded={reload} setErr={setErr} />}
               </Card>
             );
@@ -547,8 +541,11 @@ function OfferingDialog({ termId, offering, onClose, onSaved }: { termId: string
 
 // ===================== Tiến độ: đầu việc × môn / lớp =====================
 function ProgressView({ p, reload, setPlan, onSync }: { p: Plan; reload: () => void; setPlan: (p: Plan) => void; onSync?: () => void }) {
-  const { meId, byId } = useDept();
+  const { meId, byId, members } = useDept();
   const [mineOnly, setMineOnly] = useState(false);
+  const [who, setWho] = useState("");
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<Task | null>(null);
   const byKey = useMemo(() => new Map(p.tasks.map((t) => [cellKey(t.milestone_id ?? "", t.offering_id, t.section_id), t])), [p.tasks]);
 
@@ -594,15 +591,82 @@ function ProgressView({ p, reload, setPlan, onSync }: { p: Plan; reload: () => v
     const ts = p.tasks.filter((t) => t.milestone_id === m.id);
     return { done: ts.filter((t) => t.status === "done").length, all: ts.length };
   };
-  const offerings = p.offerings.filter((o) => !mineOnly || o.coordinator_id === meId || p.sections.some((s) => s.offering_id === o.id && s.lecturer_id === meId));
+  const person = mineOnly ? meId : who;
+  const sectionPending = (sid: string) => p.tasks.some((t) => t.section_id === sid && t.status !== "done");
+  const showSection = (s: Section, o: Offering) =>
+    (!person || s.lecturer_id === person || o.coordinator_id === person) && (!pendingOnly || sectionPending(s.id));
+  const offerings = p.offerings.filter((o) => {
+    if (!person && !pendingOnly) return true;
+    const own = o.coordinator_id === person || p.tasks.some((t) => t.offering_id === o.id && !t.section_id && (!person || t.assignees.includes(person)) && (!pendingOnly || t.status !== "done"));
+    return own || p.sections.some((s) => s.offering_id === o.id && showSection(s, o));
+  });
   const total = p.tasks.length;
   const done = p.tasks.filter((t) => t.status === "done").length;
 
+  // Tổng hợp theo giảng viên (cho trưởng / phó bộ môn): xong / tổng, quá hạn, hạn gần nhất
+  const people = members.map((m) => {
+    const ts = p.tasks.filter((t) => t.assignees.includes(m.user_id));
+    const late = ts.filter((t) => isOverdue(t));
+    const next = ts.filter((t) => t.status !== "done" && t.due_at && !isOverdue(t)).sort((a, b) => a.due_at!.localeCompare(b.due_at!))[0];
+    return { m, all: ts.length, done: ts.filter((t) => t.status === "done").length, late, next };
+  }).filter((x) => x.all > 0);
+  const lateAll = people.flatMap((x) => x.late.map((t) => ({ who: displayName(x.m), t })));
+
+  async function copyLate() {
+    const lines = ["⏰ Nhắc việc bộ môn đã quá hạn:", ...lateAll.map(({ who, t }) => `• ${who}: ${t.title}${t.due_at ? ` (hạn ${dm(t.due_at)})` : ""}`)];
+    const { copyText } = await import("@/lib/zalo");
+    if (await copyText(lines.join("\n"))) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  }
+
   return (
     <div className="space-y-2">
+      {people.length > 0 && (
+        <Card dense className="overflow-x-auto p-3">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold">Tiến độ theo giảng viên</h3>
+            {lateAll.length > 0 && <Badge tone="rose">{lateAll.length} việc quá hạn</Badge>}
+            {lateAll.length > 0 && <Button variant="ghost" className="ml-auto min-h-9" onClick={copyLate}>{copied ? "Đã chép" : "Chép nhắc việc quá hạn (Zalo)"}</Button>}
+          </div>
+          <table className="w-full min-w-[30rem] text-sm">
+            <thead className="text-left text-xs text-slate-400">
+              <tr><th className="py-1 font-normal">Giảng viên</th><th className="py-1 font-normal">Hoàn thành</th><th className="py-1 font-normal">Quá hạn</th><th className="py-1 font-normal">Hạn gần nhất</th></tr>
+            </thead>
+            <tbody>
+              {people.map(({ m, all, done: d, late, next }) => (
+                <tr key={m.user_id} className={cx("border-t border-white/[0.06]", who === m.user_id && "bg-violet-500/[0.1]")}>
+                  <td className="py-1">
+                    <button className="flex min-h-9 items-center gap-2 text-left hover:underline" onClick={() => { setMineOnly(false); setWho(who === m.user_id ? "" : m.user_id); }} aria-pressed={who === m.user_id}>
+                      <Avatar id={m.user_id} size={22} /> {displayName(m)}
+                    </button>
+                  </td>
+                  <td className="py-1">
+                    <span className="flex items-center gap-2 tabular-nums">
+                      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10"><span className="block h-full bg-emerald-400" style={{ width: `${(d / all) * 100}%` }} /></span>{d}/{all}
+                    </span>
+                  </td>
+                  <td className={cx("py-1 tabular-nums", late.length ? "text-rose-300" : "text-slate-500")}>{late.length || "—"}</td>
+                  <td className="py-1 text-xs text-slate-300">{next ? `${dm(next.due_at!)} · ${next.title.split(" · ")[0]}` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <label className="flex items-center gap-1.5 text-slate-300">
+        <label className="flex min-h-10 items-center gap-1.5 text-slate-300">
           <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} className="accent-violet-400" /> Chỉ môn / lớp của tôi
+        </label>
+        {!mineOnly && (
+          <Select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Lọc theo giảng viên" className="w-auto! py-1 text-sm">
+            <option value="">Mọi giảng viên</option>
+            {members.map((m) => <option key={m.user_id} value={m.user_id}>{displayName(m)}</option>)}
+          </Select>
+        )}
+        <label className="flex min-h-10 items-center gap-1.5 text-slate-300">
+          <input type="checkbox" checked={pendingOnly} onChange={(e) => setPendingOnly(e.target.checked)} className="accent-violet-400" /> Chỉ lớp còn việc chưa xong
         </label>
         {total > 0 && (
           <span className="flex items-center gap-2 text-slate-300">
@@ -636,7 +700,7 @@ function ProgressView({ p, reload, setPlan, onSync }: { p: Plan; reload: () => v
               </tr>
             )}
             {offerings.map((o) => {
-              const ss = p.sections.filter((s) => s.offering_id === o.id && (!mineOnly || s.lecturer_id === meId || o.coordinator_id === meId));
+              const ss = p.sections.filter((s) => s.offering_id === o.id && showSection(s, o));
               return [
                 <tr key={o.id} className="border-t border-white/10 bg-white/[0.02]">
                   <th className="sticky left-0 z-10 max-w-36 bg-[#11173a] p-2 text-left text-xs font-semibold sm:max-w-80 sm:text-sm">

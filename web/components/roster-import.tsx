@@ -1,8 +1,11 @@
 "use client";
-import { useMemo, useState } from "react";
+import { FileSpreadsheet, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { aiEnabled, postAi, type AiFile } from "@/lib/ai-client";
 import { detectColumns, extractRoster, type Cell, type ColumnMap, type RosterRow } from "@/lib/import/normalize";
 import { readSheetRows } from "@/lib/import/parse-xlsx";
 import { sb, viError } from "@/lib/supabase/client";
+import { AiCapture } from "./ai-capture";
 import { Badge, Button, cx, ErrorText, GlowDropzone, Notice } from "./ui";
 
 type Result = { added: number; existed: number; invalid: number };
@@ -15,6 +18,12 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+  const [mode, setMode] = useState<"file" | "ai">("file");
+  const [ai, setAi] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  useEffect(() => {
+    aiEnabled().then(setAi);
+  }, []);
 
   const current = sheets[sheetIdx];
   const map: ColumnMap | null = useMemo(() => (current ? detectColumns(current.rows) : null), [current]);
@@ -38,6 +47,25 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
     }
   }
 
+  // Ảnh chụp / PDF → AI chép MSSV + họ tên → đưa vào đúng bảng xem trước như file Excel
+  async function readAi(input: { text: string; file: AiFile | null }) {
+    setAiBusy(true);
+    setErr("");
+    setResult(null);
+    try {
+      const r = await postAi<{ students: { student_code: string; full_name: string; phone: string | null }[] }>("/api/ai/roster",
+        { text: input.text, file: input.file && { mime: input.file.mime, base64: input.file.base64 } });
+      if (!r.students.length) throw new Error("AI không thấy sinh viên nào trong ảnh / file. Thử ảnh rõ hơn, chụp thẳng, mỗi lần 1 trang.");
+      setFileName(input.file?.name ?? "Ảnh / chữ dán vào");
+      setSheets([{ sheet: "AI đọc", rows: [["MSSV", "Họ và tên", "SĐT"], ...r.students.map((x) => [x.student_code, x.full_name, x.phone ?? ""])] }]);
+      setSheetIdx(0);
+    } catch (e) {
+      setErr(viError(e));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   async function doImport() {
     setBusy(true);
     setErr("");
@@ -58,12 +86,31 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
 
   return (
     <div className="space-y-3">
-      <GlowDropzone
-        accept=".xlsx,.xls,.csv"
-        onFiles={(f) => load(f[0])}
-        title={fileName || "Kéo thả file danh sách vào đây, hoặc bấm để chọn"}
-        hint="Excel (.xlsx, .xls) hoặc .csv. Cần có cột MSSV và Họ tên."
-      />
+      {ai && (
+        <div className="mirror flex w-fit rounded-xl p-0.5 text-sm" role="tablist" aria-label="Nhập danh sách từ">
+          <button role="tab" aria-selected={mode === "file"} onClick={() => setMode("file")}
+            className={cx("flex min-h-9 items-center gap-1.5 rounded-lg px-3", mode === "file" ? "bg-violet-500/30 text-violet-50" : "text-slate-300")}><FileSpreadsheet size={14} aria-hidden /> File Excel / CSV</button>
+          <button role="tab" aria-selected={mode === "ai"} onClick={() => setMode("ai")}
+            className={cx("flex min-h-9 items-center gap-1.5 rounded-lg px-3", mode === "ai" ? "bg-violet-500/30 text-violet-50" : "text-slate-300")}><Sparkles size={14} aria-hidden /> Ảnh chụp / PDF (AI)</button>
+        </div>
+      )}
+      {mode === "ai" && ai ? (
+        <div className="space-y-2">
+          <p className="rounded-xl border border-amber-300/30 bg-amber-400/[0.08] px-3 py-2 text-xs text-amber-100">
+            Ảnh / file sẽ được gửi lên <b>Gemini (Google)</b> để đọc MSSV và họ tên sinh viên. Gói miễn phí của Google có thể dùng dữ liệu gửi lên để cải tiến dịch vụ.
+            App không lưu ảnh; chỉ nhập những dòng thầy/cô xem lại và bấm nhập ở bước sau. Không lấy email, ngày sinh.
+          </p>
+          <AiCapture rows={2} busy={aiBusy} onSubmit={readAi} submitLabel="Đọc danh sách"
+            placeholder="Chọn / dán ảnh chụp danh sách lớp hoặc file PDF (mỗi lần 1–2 trang cho chính xác). Có thể dán chữ chép từ trang đào tạo vào đây." />
+        </div>
+      ) : (
+        <GlowDropzone
+          accept=".xlsx,.xls,.csv"
+          onFiles={(f) => load(f[0])}
+          title={fileName || "Kéo thả file danh sách vào đây, hoặc bấm để chọn"}
+          hint="Excel (.xlsx, .xls) hoặc .csv. Cần có cột MSSV và Họ tên."
+        />
+      )}
 
       {sheets.length > 1 && (
         <div className="flex flex-wrap gap-2 text-sm">

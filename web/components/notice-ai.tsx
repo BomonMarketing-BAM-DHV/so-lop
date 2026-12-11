@@ -1,15 +1,16 @@
 "use client";
 // "Soạn thông báo (AI)": giảng viên gõ 1 câu (vd "dời buổi 15 sang thứ 6") → AI viết thông báo đầy đủ theo đúng lịch lớp
 // → giảng viên sửa, bấm Chép rồi tự dán vào nhóm Zalo / Messenger của lớp. App không tự gửi.
-import { Check, Copy, Megaphone } from "lucide-react";
+import { Check, Copy, Megaphone, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { aiEnabled, postAi, type AiFile } from "@/lib/ai-client";
+import { addPost } from "@/lib/posts";
 import { sb, viError } from "@/lib/supabase/client";
 import { copyText } from "@/lib/zalo";
 import { AiCapture } from "./ai-capture";
 import { Button, Dialog, ErrorText, Field, Select, Textarea } from "./ui";
 
-export function NoticeAiButton({ classId, label = "Soạn thông báo (AI)", compact }: { classId?: string; label?: string; compact?: boolean }) {
+export function NoticeAiButton({ classId, label = "Soạn thông báo (AI)", onPosted }: { classId?: string; label?: string; onPosted?: () => void }) {
   const [on, setOn] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -19,22 +20,23 @@ export function NoticeAiButton({ classId, label = "Soạn thông báo (AI)", com
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)} aria-label={label}>
-        <Megaphone size={15} aria-hidden />{compact ? <span className="hidden sm:inline">{label}</span> : label}
+        <Megaphone size={15} aria-hidden />{label}
       </Button>
-      {open && <NoticeAiDialog classId={classId} onClose={() => setOpen(false)} />}
+      {open && <NoticeAiDialog classId={classId} onClose={() => setOpen(false)} onPosted={onPosted} />}
     </>
   );
 }
 
 type Opt = { id: string; label: string };
 
-export function NoticeAiDialog({ classId, initialText = "", onClose }: { classId?: string; initialText?: string; onClose: () => void }) {
+export function NoticeAiDialog({ classId, initialText = "", onClose, onPosted }: { classId?: string; initialText?: string; onClose: () => void; onPosted?: () => void }) {
   const [classes, setClasses] = useState<Opt[] | null>(classId ? [] : null);
   const [cid, setCid] = useState(classId ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [copied, setCopied] = useState(false);
+  const [posted, setPosted] = useState(false);
 
   useEffect(() => {
     if (classId) return;
@@ -60,6 +62,7 @@ export function NoticeAiDialog({ classId, initialText = "", onClose }: { classId
     setBusy(true);
     setErr("");
     setCopied(false);
+    setPosted(false);
     try {
       const r = await postAi<{ message: string }>("/api/ai/notice", { class_id: cid, text: input.text, file: input.file && { mime: input.file.mime, base64: input.file.base64 } });
       setMsg(r.message);
@@ -73,6 +76,17 @@ export function NoticeAiDialog({ classId, initialText = "", onClose }: { classId
   async function copy() {
     if (await copyText(msg)) setCopied(true);
     else setErr("Trình duyệt không cho chép tự động: bôi đen nội dung ở ô trên rồi chép tay.");
+  }
+
+  async function post() {
+    setErr("");
+    try {
+      await addPost(cid, msg);
+      setPosted(true);
+      onPosted?.();
+    } catch (e) {
+      setErr(viError(e));
+    }
   }
 
   return (
@@ -90,10 +104,11 @@ export function NoticeAiDialog({ classId, initialText = "", onClose }: { classId
           placeholder={"Gõ ngắn điều cần báo, vd: “dời buổi 15 sang thứ 6 cùng giờ, phòng A.203”, “tuần sau thuyết trình nhóm 1–4, nộp slide trước 1 ngày”.\nAI lấy ngày, giờ, phòng theo đúng lịch của lớp."} />
         {msg && (
           <div className="space-y-2">
-            <Textarea rows={8} value={msg} onChange={(e) => { setMsg(e.target.value); setCopied(false); }} aria-label="Thông báo AI soạn (sửa được)" />
+            <Textarea rows={8} value={msg} onChange={(e) => { setMsg(e.target.value); setCopied(false); setPosted(false); }} aria-label="Thông báo AI soạn (sửa được)" />
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-xs text-slate-400">Xem lại ngày giờ cho đúng, sửa nếu cần, rồi chép và dán vào nhóm Zalo / Messenger của lớp. App không tự gửi.</p>
-              <Button className="ml-auto" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Đã chép" : "Chép thông báo"}</Button>
+              <p className="text-xs text-slate-400">Xem lại ngày giờ cho đúng, sửa nếu cần. Chép rồi dán vào nhóm Zalo / Messenger (app không tự gửi), và/hoặc đăng lên Bảng tin trên Cổng sinh viên.</p>
+              <Button variant="secondary" className="ml-auto" onClick={post} disabled={posted || !cid}>{posted ? <Check size={15} /> : <Send size={15} />} {posted ? "Đã đăng" : "Đăng lên Bảng tin"}</Button>
+              <Button onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Đã chép" : "Chép thông báo"}</Button>
             </div>
           </div>
         )}

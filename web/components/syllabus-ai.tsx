@@ -117,6 +117,7 @@ export function SyllabusAiDialog({ classId, sessions, onClose, onSaved }: { clas
                     <p className="col-span-12 text-xs text-slate-400">
                       {a.mode === "offline" ? "Làm / trình bày trên lớp" : "Nộp file qua app"}{a.due_session_no ? ` · buổi ${a.due_session_no}` : ""}{a.is_graded ? " · có tính điểm" : " · không tính điểm"}
                       {a.description ? ` · ${a.description}` : ""}
+                      {!a.due && a.due_session_no && <span className="block text-amber-200">Buổi {a.due_session_no} chưa có ngày (lớp chưa xếp lịch): điền hạn tay, hoặc xếp lịch ở Cài đặt rồi nhập lại.</span>}
                     </p>
                   </div>
                 ))}

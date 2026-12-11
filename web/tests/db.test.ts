@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -1036,5 +1036,77 @@ describe("0017: nhập phân công từ file, nội dung buổi học", () => {
   it("chạy lại file 0017 vẫn được", async () => {
     await db.exec(sql("0017_ai_dau_ky.sql"));
     expect(await as(T1, `select count(*)::int n from dept_offerings where term_id = $1`, [term])).toEqual([{ n: 2 }]);
+  });
+});
+
+describe("0018: bảng tin lớp, kết thúc học kỳ, nhắc việc khi tắt app", () => {
+  const A8 = "00000000-0000-0000-0000-0000000000c1"; // GV trong bộ môn
+  let D = "";
+  let term = "";
+  let C = "";
+  beforeAll(async () => {
+    await as(T1, `select admin_invite_lecturer('gvc1@example.com')`);
+    await signUp(A8, "gvc1@example.com");
+    D = (await as<{ id: string }>(T1, `select create_department('BM Kết thúc') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2)`, [D, A8]);
+    term = (await as<{ id: string }>(T1, `select dept_create_term($1, '2026-2027 HK2') id`, [D]))[0].id;
+    await as(T1, `select dept_import_sections($1, $2::jsonb)`, [term, JSON.stringify([{ course_code: "MAR555", course_name: "Môn kết thúc", section_code: "KT01", lecturer_id: A8 }])]);
+    await as(T1, `select * from dept_sync_term_tasks($1)`, [term]);
+    C = (await as<{ id: string }>(A8, `select create_demo_class() id`))[0].id;
+    await as(A8, `update classes set dept_section_id = (select id from dept_sections where section_code = 'KT01') where id = $1`, [C]);
+  });
+
+  it("bảng tin: GV chủ lớp đăng / ghim; sinh viên của lớp đọc được; người khác không", async () => {
+    const L = (await as<{ id: string }>(T1, `select id from classes where section_code = 'MAR42109'`))[0].id;
+    await as(T1, `insert into class_posts (class_id, body, pinned) values ($1, 'Tuần sau nghỉ, học bù T7', true)`, [L]);
+    expect(await as(S1, `select body, pinned from class_posts`)).toEqual([{ body: "Tuần sau nghỉ, học bù T7", pinned: true }]);
+    expect(await as(T2, `select * from class_posts`)).toHaveLength(0);
+    await expect(as(T2, `insert into class_posts (class_id, body) values ($1, 'x')`, [L])).rejects.toThrow(/row-level security/);
+    await expect(as(S1, `insert into class_posts (class_id, body) values ($1, 'x')`, [L])).rejects.toThrow(/row-level security/);
+    await expect(as(T1, `insert into class_posts (class_id, body) values ($1, '  ')`, [L])).rejects.toThrow(/check/);
+    expect(await as(T1, `select created_by from class_posts`)).toEqual([{ created_by: T1 }]);
+  });
+
+  it("kết thúc học kỳ: đánh dấu bước, tự tick việc bộ môn mình phụ trách; bỏ đánh dấu thì mở lại", async () => {
+    const st = async (p: string) => (await as<{ status: string }>(A8, `select status from dept_tasks where term_id = $1 and title like $2`, [term, p]))[0].status;
+    const r = await as<{ v: Record<string, string> }>(A8, `select class_closeout_mark($1, 'gk', true) v`, [C]);
+    expect(Object.keys(r[0].v)).toEqual(["gk"]);
+    expect(await st("Nộp điểm giữa kỳ%")).toBe("done");
+    await as(A8, `select class_closeout_mark($1, 'de_thi', true)`, [C]);
+    expect(await st("Nộp đề thi%")).toBe("done");
+    await as(A8, `select class_closeout_mark($1, 'he_thong', true)`, [C]);
+    await as(A8, `select class_closeout_mark($1, 'gk', false)`, [C]);
+    expect(await st("Nộp điểm giữa kỳ%")).toBe("todo");
+    expect(Object.keys((await as<{ closeout: object }>(A8, `select closeout from classes where id = $1`, [C]))[0].closeout).sort()).toEqual(["de_thi", "he_thong"]);
+    await expect(as(T2, `select class_closeout_mark($1, 'gk', true)`, [C])).rejects.toThrow(/quyền/);
+    await expect(as(A8, `select class_closeout_mark($1, 'xyz', true)`, [C])).rejects.toThrow(/Bước/);
+  });
+
+  it("nhắc việc khi tắt app: đăng ký thiết bị, push_run cần đúng mã, không gửi lại, bỏ thiết bị hỏng", async () => {
+    await as(A8, `select push_subscribe('https://push.example.com/a', 'p256', 'au', 'iPhone')`);
+    await expect(as(S1, `select push_subscribe('https://push.example.com/s', 'p', 'a')`)).rejects.toThrow(/giảng viên/);
+    expect(await as(A8, `select endpoint from push_subscriptions`)).toEqual([{ endpoint: "https://push.example.com/a" }]);
+    expect(await as(T2, `select * from push_subscriptions`)).toHaveLength(0);
+    await expect(as(null, `select * from push_config`)).rejects.toThrow(/permission/);
+    await expect(as(A8, `select * from push_config`)).rejects.toThrow(/permission/);
+    await db.query(`insert into notifications (user_id, kind, title, body, link) values ($1, 'task', 'Việc mới', 'BM', '/bo-mon')`, [A8]);
+    await db.query(`insert into notifications (user_id, kind, title) values ($1, 'task', 'Người không có thiết bị')`, [T2]);
+    await expect(as(null, `select * from push_run('sai')`)).rejects.toThrow(/Sai mã/);
+    const secret = (await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret;
+    expect(secret).toMatch(/^[0-9a-f]{64}$/);
+    const rows = await as<{ title: string; endpoint: string }>(null, `select title, endpoint from push_run($1)`, [secret]);
+    expect(rows.map((x) => x.title)).toContain("Việc mới");
+    expect(rows.every((x) => x.endpoint === "https://push.example.com/a")).toBe(true);
+    expect(await as(null, `select * from push_run($1)`, [secret])).toHaveLength(0);
+    expect(await as(null, `select push_drop($1, array['https://push.example.com/a']) n`, [secret])).toEqual([{ n: 1 }]);
+    const s = await as<{ devices: number; last_sent: number }>(T1, `select devices, last_sent from admin_push_status()`);
+    expect(s[0].devices).toBe(0);
+    await expect(as(A8, `select * from admin_push_status()`)).rejects.toThrow(/quản trị/);
+  });
+
+  it("chạy lại file 0018 vẫn được, giữ mã bí mật", async () => {
+    const before = (await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret;
+    await db.exec(sql("0018_hoan_thien.sql"));
+    expect((await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret).toBe(before);
   });
 });

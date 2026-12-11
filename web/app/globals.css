@@ -94,6 +94,35 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.85); }
 /* Hộp thoại gốc của trình duyệt */
 dialog::backdrop { background: rgb(3 5 16 / 0.6); backdrop-filter: blur(4px); }
 
+/* Điện thoại: nền sao đứng yên và thẻ kính không làm mờ nền (mờ + nền chuyển động bắt máy vẽ lại
+   mọi thẻ ở từng khung hình, làm trang chậm 2–4 giây trên iPhone). Màu nền thẻ đặc hơn một chút để giữ chất kính. */
+@media (max-width: 767px) {
+  .animate-star-drift { animation: none; }
+  .mirror {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: rgb(22 27 60 / 0.72);
+  }
+  .mirror-dense {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: rgb(13 18 43 / 0.94);
+  }
+  .mirror .mirror { background-color: rgb(255 255 255 / 0.04); }
+}
+
+/* Điện thoại / máy tính bảng: ô tick, nút trong bảng dày đặc đủ lớn để chạm (A3, rà soát 11/12) */
+@media (pointer: coarse) {
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  table :is(button, input:not([type="checkbox"]):not([type="radio"]), select) {
+    min-height: 2.25rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
   .sheen::after { display: none; }

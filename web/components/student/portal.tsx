@@ -1,11 +1,12 @@
 "use client";
-// Cổng sinh viên (mobile-first): chọn lớp → Bài tập · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
-import { BookOpen, CalendarCheck, ClipboardList, FileSignature, ListChecks, Users } from "lucide-react";
+// Cổng sinh viên (mobile-first): chọn lớp → Bảng tin · Lịch học · Bài tập · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
+import { BookOpen, CalendarCheck, CalendarDays, ClipboardList, FileSignature, ListChecks, Megaphone, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
 import { Card, cx, ErrorText, Spinner } from "../ui";
 import { StudentAssignments } from "./student-assignments";
+import { StudentNews, StudentSchedule } from "./student-news";
 import { StudentAttendance, StudentConfirm, StudentGrades, StudentGroups, StudentRequests } from "./student-sections";
 
 export type MyClass = {
@@ -87,6 +88,8 @@ export function StudentPortal() {
 }
 
 const SECTIONS = [
+  { k: "tin", label: "Bảng tin", icon: Megaphone },
+  { k: "lich", label: "Lịch học", icon: CalendarDays },
   { k: "bt", label: "Bài tập", icon: ClipboardList },
   { k: "diem", label: "Điểm", icon: BookOpen },
   { k: "dd", label: "Điểm danh", icon: CalendarCheck },
@@ -96,7 +99,7 @@ const SECTIONS = [
 ] as const;
 
 function ClassPanel({ cls, mssv }: { cls: MyClass; mssv: string }) {
-  const [tab, setTab] = useState<string>("bt");
+  const [tab, setTab] = useState<string>("tin");
   const open = cls.portal?.open === true;
   const sections = SECTIONS.filter((s) => s.k !== "xn" || (cls.portal?.confirm === true && cls.portal?.show_grades === true));
 
@@ -118,14 +121,14 @@ function ClassPanel({ cls, mssv }: { cls: MyClass; mssv: string }) {
         <Card className="p-5 text-sm text-slate-300">Giảng viên chưa mở Cổng sinh viên cho lớp này. Bạn quay lại sau nhé.</Card>
       ) : (
         <>
-          <nav className="mirror grid grid-cols-3 gap-1 rounded-2xl p-1 sm:flex" aria-label="Mục của lớp">
+          <nav className="mirror grid grid-cols-4 gap-1 rounded-2xl p-1 sm:flex" aria-label="Mục của lớp">
             {sections.map(({ k, label, icon: Icon }) => (
               <button
                 key={k}
                 onClick={() => setTab(k)}
                 aria-current={tab === k ? "page" : undefined}
                 className={cx(
-                  "flex flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-xs font-medium sm:flex-1 sm:flex-row sm:justify-center sm:gap-1.5 sm:text-sm",
+                  "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-xs font-medium sm:flex-1 sm:flex-row sm:justify-center sm:gap-1.5 sm:text-sm",
                   tab === k ? "bg-violet-500/25 text-violet-50 ring-1 ring-inset ring-violet-300/40" : "text-slate-200 hover:bg-white/[0.06]",
                 )}
               >
@@ -133,6 +136,8 @@ function ClassPanel({ cls, mssv }: { cls: MyClass; mssv: string }) {
               </button>
             ))}
           </nav>
+          {tab === "tin" && <StudentNews cls={cls} />}
+          {tab === "lich" && <StudentSchedule cls={cls} />}
           {tab === "bt" && <StudentAssignments cls={cls} mssv={mssv} />}
           {tab === "diem" && <StudentGrades cls={cls} />}
           {tab === "dd" && <StudentAttendance cls={cls} />}

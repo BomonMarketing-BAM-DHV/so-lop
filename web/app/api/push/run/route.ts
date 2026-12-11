@@ -1,0 +1,47 @@
+// POST /api/push/run — gọi mỗi 10 phút bởi lịch pg_cron trong Supabase (0018), header x-push-secret.
+// Mã bí mật nằm trong database (bảng push_config), máy chủ này không giữ: hàm push_run tự kiểm mã,
+// tạo nhắc 24 giờ tới cho giảng viên có thiết bị, trả các thông báo chưa đẩy. Không dùng khoá service_role.
+// Gửi bằng Web Push, ký bằng VAPID_PRIVATE_KEY (biến môi trường Vercel). Thiết bị đã gỡ (404 / 410) thì bỏ.
+import { createClient } from "@supabase/supabase-js";
+import { connection } from "next/server";
+import webpush from "web-push";
+import { json } from "@/lib/r2";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/public-config";
+
+export const maxDuration = 60;
+
+type Row = { notification_id: string; endpoint: string; p256dh: string; auth: string; title: string; body: string | null; link: string | null };
+
+export async function POST(req: Request) {
+  await connection();
+  const secret = req.headers.get("x-push-secret") ?? "";
+  if (!/^[0-9a-f]{64}$/.test(secret)) return json({ error: "Sai mã" }, 401);
+  const pub = process.env.VAPID_PUBLIC_KEY;
+  const priv = process.env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) return json({ skipped: "Chưa cấu hình VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY" });
+
+  const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await sb.rpc("push_run", { p_secret: secret });
+  if (error) return json({ error: /Sai mã/.test(error.message) ? "Sai mã" : "Lỗi database" }, /Sai mã/.test(error.message) ? 401 : 503);
+
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || "https://so-lop-two.vercel.app", pub, priv);
+  const gone: string[] = [];
+  let sent = 0;
+  await Promise.all(
+    ((data ?? []) as Row[]).map(async (r) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } },
+          JSON.stringify({ title: r.title, body: r.body ?? "", link: r.link ?? "/", tag: r.notification_id }),
+          { TTL: 6 * 3600, urgency: "normal" },
+        );
+        sent++;
+      } catch (e) {
+        const code = (e as { statusCode?: number }).statusCode;
+        if (code === 404 || code === 410) gone.push(r.endpoint);
+      }
+    }),
+  );
+  if (gone.length) await sb.rpc("push_drop", { p_secret: secret, p_endpoints: [...new Set(gone)] });
+  return json({ sent, dropped: gone.length });
+}

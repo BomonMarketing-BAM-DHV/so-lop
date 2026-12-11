@@ -32,8 +32,11 @@ Người dùng:
   - `/api/ai/assignment` (0017, chỉ người quản lý bộ môn): file phân công của khoa (ảnh / PDF / Word / Excel; Word, Excel đọc thành chữ ngay trên trình duyệt) → bảng xem trước, tự ghép tên GV với thành viên bộ môn (`web/lib/assignment-ai.ts`) → `dept_import_sections`. Sau đó mỗi GV bấm "Tạo n lớp của tôi trong Sổ lớp" (`web/lib/class-setup.ts`, tạo hàng loạt lớp 15 buổi + lịch + ngày thi).
   - `/api/ai/syllabus` (0017): đề cương học phần → nội dung từng buổi (`sessions.topic`, tab "Buổi học" của lớp) + bài tập mới **chưa công bố** (bài chưa có điểm không ảnh hưởng điểm GK).
   - `/api/ai/notice`: 1 câu của GV → thông báo đầy đủ theo đúng lịch lớp; GV tự chép gửi nhóm Zalo, **app không tự gửi**. Nút ở Thời khoá biểu, tab Buổi học, và sau khi lưu "Báo nghỉ / bù".
+  - `/api/ai/roster` (0018, **ngoại lệ thầy duyệt 11/12/2026**): ảnh chụp / PDF danh sách lớp → MSSV + họ tên → bảng xem trước của "Nhập danh sách" rồi mới lưu. Đây là chỗ **duy nhất** gửi tên / MSSV sinh viên cho Gemini; màn hình ghi rõ "Ảnh / file sẽ được gửi lên Gemini (Google)". Không đọc email, ngày sinh.
   Ngữ cảnh lớp gửi kèm cho AI: `web/lib/ai-context.ts` (mã lớp, môn, lịch, các buổi, nội dung buổi; không có sinh viên).
   Gói Gemini Pro (app Gemini) không kèm API; khoá AI Studio miễn phí có giới hạn lượt và Google có thể dùng dữ liệu gói miễn phí để cải tiến → nhắc không gửi dữ liệu sinh viên. Không dùng AI để chấm bài (§6).
+
+- **Ngoại lệ thầy duyệt 11/12/2026: khoá Web Push VAPID** (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, tuỳ chọn `VAPID_SUBJECT`) để nhắc việc khi đã tắt app. Khoá tạo ngay trên trình duyệt của admin (Quản trị → "Nhắc việc khi đã tắt app" → Tạo khoá), thầy tự dán vào Vercel rồi Redeploy. **Không cần service_role:** migration 0018 tạo mã bí mật trong database (`push_config`, không ai đọc được qua API) và lịch pg_cron + pg_net `so-lop-push` 10 phút/lần gọi `POST /api/push/run` kèm mã; route gọi `push_run(mã)` (SECURITY DEFINER: chạy `refresh_my_reminders` / `refresh_grade_reminders` thay từng GV đã bật, trả thông báo chưa đẩy trong 6 giờ) rồi gửi bằng thư viện `web-push`; thiết bị hết hạn → `push_drop`. GV tự bật ở Cài đặt → Thông báo → "Nhắc cả khi đã tắt app" (iPhone: iOS 16.4+, phải "Thêm vào MH chính"). Service worker: `web/public/sw.js` (không phải `sw.js` ở gốc repo).
 
 ## 2b. Lưu file trên Cloudflare R2 (09/12/2026)
 
@@ -115,6 +118,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
   - **Buổi học ghi đè giờ / phòng:** `sessions.start_time/end_time/period_from/period_to/note` (buổi dạy bù khác giờ lịch cố định). `lecturer_agenda`, `refresh_my_reminders`, `calendar_export_items`, `dept_teaching_schedule` dùng `coalesce(buổi, lịch cố định)`. Trigger `sessions_clear_override`: chỉ đổi ngày (không kèm giờ / ghi chú) thì xoá phần ghi đè.
   - File viết để **chạy lại vẫn an toàn** (`if not exists`, `drop … if exists`).
 - `0017`: **AI đầu kỳ**: `sessions.topic` (nội dung buổi); `dept_sections.schedule` (jsonb, dạng `class_schedules`: weekday 0 = CN … 6 = T7) + `start_date` / `end_date`; `clean_section_schedule(jsonb)`; `dept_import_sections(term, rows)` (người quản lý bộ môn; khớp môn theo mã, không mã thì theo tên; trùng mã lớp thì cập nhật, không xoá; GV không phải thành viên bộ môn → chỉ ghi tên). Chạy lại vẫn an toàn.
+- `0018`: **Hoàn thiện đợt 2**: `class_posts` (bảng tin lớp: GV chủ lớp sửa, SV trong lớp đọc; ghim); `classes.closeout` (jsonb, bước kết thúc học kỳ đã xong → thời điểm) + `class_closeout_mark(class, step, done)` (bước gk / de_thi / cham_thi / ck tự tick việc bộ môn tương ứng mà người gọi phụ trách, bỏ tick thì trả về Chưa làm); Web Push: `push_subscriptions` (≤ 10 thiết bị / GV), `push_config`, `notifications.pushed_at`, `push_subscribe` / `push_unsubscribe` / `push_run` / `push_drop` / `admin_push_status`, lịch pg_cron `so-lop-push` (nếu Supabase có pg_cron + pg_net). Chạy lại vẫn an toàn, giữ mã bí mật cũ.
 
 ## 5. Ràng buộc bắt buộc
 
@@ -129,7 +133,7 @@ Thư mục gốc repo đang chạy **app Sổ lớp cũ trên GitHub Pages**: `i
 
 ## 6. Không làm (non-goals)
 
-Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua chuông thông báo trong app, sau này Web Push / Zalo), nhắn tin, thanh toán, chấm bài tự động bằng AI, tích hợp hệ thống đào tạo của trường, app native, Three.js/WebGL. Quay số gọi tên chỉ là tính năng phụ.
+Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua chuông thông báo trong app + Web Push, sau này Zalo), nhắn tin, thanh toán, chấm bài tự động bằng AI, tích hợp hệ thống đào tạo của trường, app native, Three.js/WebGL. Quay số gọi tên chỉ là tính năng phụ.
 
 ## 7. Hệ thống giao diện Galaxy & Mirror (3D Glassmorphism)
 
@@ -183,6 +187,8 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Bước 12 — AI đầu kỳ** ✅ chờ thầy duyệt (11/12/2026, `0017_ai_dau_ky.sql`; thầy duyệt mục 1, 2, 4 trong danh sách đề xuất AI): nhập phân công từ file của khoa (Bộ môn → Học kỳ & phân công → "Nhập từ file (AI)") + "Tạo n lớp của tôi trong Sổ lớp" (lịch học điền sẵn; phân công hiện lịch học từng lớp); tab "Buổi học" ở lớp (nội dung từng buổi, sửa tay, "Nhập đề cương (AI)"); "Soạn thông báo (AI)". Bấm thử: `web/e2e/smoke-ai-dau-ky.cjs`.
 
+**Bước 13 — Hoàn thiện đợt 2** ✅ chờ thầy duyệt (11/12/2026, `0018_hoan_thien.sql`; thầy duyệt toàn bộ danh sách A + mục B 1, 2, 3, 4, 5, 7, 10, 11): giao diện điện thoại (thông tin lớp gọn, tab cuộn có mũi tên, bỏ blur / sao trôi trên di động, ô chọn to hơn, thẻ Cài đặt gập lại `FoldCard`), báo lỗi "cần chạy file SQL mới" dễ hiểu; **Bảng tin lớp** (GV đăng / ghim, AI soạn → đăng thẳng; SV xem ở Cổng SV, kèm tab Lịch học); **Lên lớp hôm nay** (`/len-lop`: ghi chú buổi, QR, điểm danh tay, gọi tên ngẫu nhiên); **Tiến trình** của lớp (đầu kỳ tự nhận, cuối kỳ theo thứ tự thầy chốt: bảng điểm GK + sổ lên lớp → nhập điểm hệ thống → nộp đề thi → chấm thi → điểm CK) + **Tiến trình học kỳ** cho mọi lớp; **nhập danh sách lớp từ ảnh / PDF bằng AI**; Bộ môn: tiến độ theo giảng viên, lọc, chép nhắc việc quá hạn; **Web Push** (§2). Chưa làm: B6, B8 (thầy không cần), B9 (chờ file mẫu của thầy). Bấm thử: `web/e2e/smoke-hoan-thien.cjs`.
+
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
 ## 9. Câu hỏi chờ thầy chốt
@@ -191,7 +197,7 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 2. ~~Sinh viên đăng nhập~~ — đã chốt: MSSV + mật khẩu, kích hoạt lần đầu bằng MSSV + họ tên (0009). Rủi ro còn lại: người biết MSSV + họ tên của bạn khác có thể kích hoạt trước; bạn thật báo GV bấm "Đặt lại".
 3. ~~**Dung lượng**~~: đã chốt 09/12: lưu file trên Cloudflare R2 (§2b). Còn hỏi: có muốn nâng trần 50 MB/file (R2 cho phép lớn hơn) không.
 4. **Email phiếu điểm:** yêu cầu 09/12 nói "chỉ giữ lại gửi email thủ công khi giảng viên bấm gửi phiếu điểm cho sinh viên", nhưng 08/12 thầy đã chốt không dùng / không lưu email sinh viên (§5.1) và nút đó đã bị gỡ. Giữ §5.1 cho tới khi thầy xác nhận lại.
-5. **Khoá bí mật cho nhắc việc khi đã tắt app:** hiện chuông + thông báo của trình duyệt chỉ chạy khi app đang mở. Web Push cần `VAPID_PRIVATE_KEY`; nhắc theo giờ (cron) phải đọc hạn chót của mọi giảng viên ở phía máy chủ → cần khoá `service_role` (hoặc Edge Function + pg_cron). Cả hai chỉ để ở biến môi trường Vercel/Supabase, không vào repo. Cần thầy đồng ý (§2).
+5. ~~**Khoá bí mật cho nhắc việc khi đã tắt app**~~ — đã chốt 11/12/2026: Web Push bằng VAPID + pg_cron, không cần service_role (§2). Ghi chú cũ: hiện chuông + thông báo của trình duyệt chỉ chạy khi app đang mở. Web Push cần `VAPID_PRIVATE_KEY`; nhắc theo giờ (cron) phải đọc hạn chót của mọi giảng viên ở phía máy chủ → cần khoá `service_role` (hoặc Edge Function + pg_cron). Cả hai chỉ để ở biến môi trường Vercel/Supabase, không vào repo. Cần thầy đồng ý (§2).
 6. **Zalo OA ZNS:** thầy chưa có Zalo OA (09/12) → tạm dùng nút "Copy cho nhóm Zalo". Khi có: cần Zalo OA doanh nghiệp đã xác thực, mẫu ZNS được Zalo duyệt, tính phí theo tin, và **số điện thoại** của giảng viên.
 7. **Outlook Graph (2 chiều):** cần đăng ký ứng dụng Azure AD và thường cần quản trị IT của trường cấp quyền. Đã làm bản chỉ đọc qua link `.ics` (09/12); nếu trường tắt "Xuất bản lịch" thì phải nhờ IT.
 

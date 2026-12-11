@@ -251,7 +251,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
               role="tab"
               aria-selected={view === v}
               onClick={() => setView(v)}
-              className={cx("rounded-lg px-3 py-1 text-sm", view === v ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}
+              className={cx("min-h-9 rounded-lg px-3 py-1 text-sm", view === v ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}
             >
               {v === "week" ? "Tuần" : "Tháng"}
             </button>
@@ -267,13 +267,13 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           </Button>
         </div>
         {loading && !err && <span className="order-4 text-xs text-slate-400 md:order-3">Đang tải…</span>}
-        <div className="order-5 ml-auto flex flex-wrap items-center gap-2 md:order-4">
+        <div className="order-5 flex w-full flex-wrap items-center gap-2 md:order-4 md:ml-auto md:w-auto">
           <ScheduleAiButton onDone={() => setRev((r) => r + 1)} />
-          <NoticeAiButton compact label="Soạn thông báo" />
+          <NoticeAiButton label="Soạn thông báo" />
           {outlook.feeds.length > 0 ? (
             <>
-              <label className="flex items-center gap-1.5 text-sm text-slate-300">
-                <input type="checkbox" checked={outlook.show} onChange={outlook.toggle} className="accent-sky-400" /> Lịch ngoài
+              <label className="flex min-h-10 items-center gap-1.5 text-sm text-slate-300">
+                <input type="checkbox" checked={outlook.show} onChange={outlook.toggle} className="h-5 w-5 accent-sky-400" /> Lịch ngoài
               </label>
               <Button variant="secondary" onClick={outlook.syncNow} disabled={outlook.syncing} aria-label="Đồng bộ lịch Outlook ngay">
                 <RefreshCw size={15} className={cx(outlook.syncing && "motion-safe:animate-spin")} aria-hidden />

@@ -19,7 +19,7 @@ export function ScheduleAiButton({ onDone }: { onDone: () => void }) {
   if (!on) return null;
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}><Sparkles size={15} aria-hidden /><span className="hidden sm:inline">Báo nghỉ / bù (AI)</span><span className="sm:hidden">AI</span></Button>
+      <Button variant="secondary" onClick={() => setOpen(true)}><Sparkles size={15} aria-hidden />Báo nghỉ / bù (AI)</Button>
       {open && <ScheduleAiDialog onClose={() => setOpen(false)} onDone={onDone} />}
     </>
   );

@@ -30,6 +30,8 @@ http.createServer((req, res) => {
           { title: "Bài tập 1: Phân tích SWOT", description: "Cá nhân, 2 trang", kind: "individual", mode: "file", due_session_no: 3, is_graded: true },
           { title: "Tiểu luận nhóm cuối kỳ", kind: "group_final", mode: "file", due_date: "2027-06-10", is_graded: true },
         ] };
+    } else if (/nhập danh sách lớp/.test(text)) {
+      out = { students: [{ student_code: "E2E0001", full_name: "Nguyễn Văn Thử", phone: null }, { student_code: "E2E0002 ", full_name: "Trần  Thị Mẫu", phone: "0900000000" }] };
     } else if (/soạn thông báo của giảng viên/.test(text)) {
       const code = (text.match(/Lớp:\n- (\S+)/) || [])[1] || "?";
       out = { message: `Thông báo lớp ${code} – Marketing căn bản\nThầy/Cô thông báo: buổi 15 dời sang Thứ 6. Các em sắp xếp thời gian nhé 🙏` };

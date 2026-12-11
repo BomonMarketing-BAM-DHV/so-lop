@@ -4,12 +4,12 @@
 import { CalendarCog, Globe, Save, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { DEFAULT_GRADING, withDefaults, type GradingConfig } from "@/lib/grading/config";
-import { planSessions, shortDate, type ScheduleSlot } from "@/lib/schedule";
+import { planSessions, scheduleSummary, shortDate, type ScheduleSlot } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, ScheduleRow } from "@/lib/types";
 import { ExamCard } from "./grade-due";
 import { SlotRows } from "./slot-rows";
-import { Button, Card, ErrorText, Field, Input, Notice, Select } from "./ui";
+import { Button, ErrorText, Field, FoldCard, Input, Notice, Select } from "./ui";
 
 type Cls = ClassRow & { class_schedules: ScheduleRow[] };
 
@@ -57,15 +57,6 @@ export function SettingsTab({ cls, onSaved, sessionsNeedReload }: { cls: Cls; on
   );
 }
 
-function Head({ icon: Icon, title, children }: { icon: typeof Globe; title: string; children?: React.ReactNode }) {
-  return (
-    <div className="mb-3">
-      <h3 className="flex items-center gap-2 font-semibold text-slate-50"><Icon size={18} className="text-cyan-300" aria-hidden /> {title}</h3>
-      {children && <p className="mt-1 text-xs text-slate-400">{children}</p>}
-    </div>
-  );
-}
-
 function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => void }) {
   const [err, setErr] = useState("");
   async function toggle(k: string, v: boolean) {
@@ -80,10 +71,9 @@ function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => 
   }
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return (
-    <Card className="p-4">
-      <Head icon={Globe} title="Cổng sinh viên">
+    <FoldCard icon={Globe} title="Cổng sinh viên" defaultOpen={!cls.portal?.open} summary={cls.portal?.open ? "Đang mở cho sinh viên" : "Chưa mở"} hint={<>
         Sinh viên vào <span className="font-mono text-cyan-200">{origin}/sv</span>, lần đầu bấm “Kích hoạt” bằng MSSV + họ tên (như danh sách lớp) rồi tự đặt mật khẩu. Không dùng email.
-      </Head>
+      </>}>
       <div className="space-y-2">
         {PORTAL.map((p) => (
           <label key={p.k} className="flex items-start gap-3 rounded-xl px-2 py-1.5 hover:bg-white/[0.03]">
@@ -96,7 +86,7 @@ function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => 
         ))}
       </div>
       <ErrorText>{err}</ErrorText>
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -145,8 +135,7 @@ function InfoCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (p:
   }
 
   return (
-    <Card className="p-4">
-      <Head icon={SlidersHorizontal} title="Thông tin lớp" />
+    <FoldCard icon={SlidersHorizontal} title="Thông tin lớp" summary={`${cls.label ? cls.label + " · " : ""}${cls.session_total} buổi`}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Ghi chú lớp (vd: Chiều T2–T3)">
           <Input value={label} onChange={(e) => setLabel(e.target.value)} />
@@ -160,7 +149,7 @@ function InfoCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (p:
         <Notice>{info}</Notice>
         <Button onClick={save} disabled={busy}><Save size={16} /> {busy ? "Đang lưu…" : "Lưu thông tin"}</Button>
       </div>
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -212,8 +201,8 @@ function ScheduleCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved:
   }
 
   return (
-    <Card className="p-4 xl:col-span-2">
-      <Head icon={CalendarCog} title="Lịch học cố định">Đổi lịch rồi bấm “Lưu & xếp lại ngày”: ngày và phòng của các buổi được tính lại, hiện trên Thời khoá biểu.</Head>
+    <FoldCard icon={CalendarCog} title="Lịch học cố định" className="xl:col-span-2" defaultOpen={!(cls.class_schedules?.length)} summary={scheduleSummary(cls.class_schedules ?? []) || "Chưa có lịch"}
+      hint="Đổi lịch rồi bấm “Lưu & xếp lại ngày”: ngày và phòng của các buổi được tính lại, hiện trên Thời khoá biểu.">
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Ngày bắt đầu">
           <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
@@ -240,7 +229,7 @@ function ScheduleCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved:
         <Notice>{info}</Notice>
         <Button onClick={save} disabled={busy}><Save size={16} /> {busy ? "Đang xếp…" : "Lưu & xếp lại ngày"}</Button>
       </div>
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -277,10 +266,9 @@ function GradingCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) =>
   }
 
   return (
-    <Card className="p-4 xl:col-span-2">
-      <Head icon={SlidersHorizontal} title="Cấu hình điểm">
+    <FoldCard icon={SlidersHorizontal} title="Cấu hình điểm" className="xl:col-span-2" summary={changed ? `${changed} mục khác mặc định` : "Đang dùng mặc định"} hint={<>
         Các tham số của công thức điểm cũ (giống Google Sheets). {changed ? `${changed} mục khác mặc định.` : "Đang dùng mặc định."} Đổi xong, mọi điểm của lớp tính lại ngay.
-      </Head>
+      </>}>
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {GRADING_FIELDS.map((f) =>
           f.kind === "bool" ? (
@@ -319,6 +307,6 @@ function GradingCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) =>
         <ErrorText>{err}</ErrorText>
         <Notice>{info}</Notice>
       </div>
-    </Card>
+    </FoldCard>
   );
 }

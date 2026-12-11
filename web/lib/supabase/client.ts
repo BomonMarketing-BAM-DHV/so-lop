@@ -24,6 +24,9 @@ export function viError(e: unknown): string {
   if (/Password should be at least/i.test(m)) return "Mật khẩu cần ít nhất 6 ký tự.";
   if (/requests_no_dup/.test(m)) return "Đơn này bị trùng (cùng loại, cùng ngày).";
   if (/classes_semester_id_section_code_key/.test(m)) return "Học kỳ này đã có lớp mang mã đó.";
+  // Chưa chạy file SQL nâng cấp: thiếu hàm / bảng / cột mới
+  if (/Could not find the (function|table)|schema cache|(column|relation) .* does not exist|function .* does not exist/i.test(m))
+    return "Tính năng này cần chạy file SQL nâng cấp mới nhất trên Supabase (thầy quản trị làm 1 lần, xem hướng dẫn trong PR). Chạy xong tải lại trang.";
   if (/Failed to fetch|NetworkError/i.test(m)) return "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.";
   return m;
 }

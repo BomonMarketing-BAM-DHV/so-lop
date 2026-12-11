@@ -333,8 +333,10 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
                 const bonus = n(db?.bonus_pts) ?? 0;
                 return (
                   <tr key={e.id} className={cx("border-t border-white/[0.06] hover:bg-white/[0.04]", selected.has(e.id) && "bg-violet-500/[0.12]")}>
-                    <td className="px-2 py-0.5 text-center">
-                      <input type="checkbox" aria-label={`Chọn ${e.students.full_name}`} checked={selected.has(e.id)} onChange={() => toggle(e.id)} className="accent-cyan-400" />
+                    <td className="p-0 text-center">
+                      <label className="flex min-h-8 min-w-9 cursor-pointer items-center justify-center">
+                        <input type="checkbox" aria-label={`Chọn ${e.students.full_name}`} checked={selected.has(e.id)} onChange={() => toggle(e.id)} className="accent-cyan-400" />
+                      </label>
                     </td>
                     <td className="px-2 py-0.5 text-right text-slate-400 tabular-nums">{i + 1}</td>
                     <td className="px-2 py-0.5 font-mono text-xs tabular-nums">{e.students.student_code}</td>
