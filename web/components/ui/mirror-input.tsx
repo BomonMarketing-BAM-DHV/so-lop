@@ -4,8 +4,14 @@ import { cx } from "./cx";
 const FIELD =
   "w-full rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-sm text-slate-50 placeholder:text-slate-500 outline-none transition-colors focus:border-cyan-400/70 focus:bg-white/[0.08] focus:ring-2 focus:ring-cyan-400/25";
 
+// Ô chữ thường (không khai autoComplete) không phải ô đăng nhập: tắt tự điền của trình duyệt và
+// trình quản lý mật khẩu (iCloud Keychain, Chrome, 1Password, LastPass, Bitwarden), kẻo chúng nhận nhầm
+// "Mã ngành", "Khoá"… là ô tên đăng nhập / mật khẩu và chặn gõ. Ô đăng nhập thật tự khai autoComplete.
+const NOT_LOGIN = { autoComplete: "off", "data-1p-ignore": "true", "data-lpignore": "true", "data-bwignore": "true", "data-form-type": "other" } as const;
+
 export function MirrorInput({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...p} className={cx(FIELD, className)} />;
+  const plain = p.autoComplete == null && p.type !== "password" && p.type !== "email";
+  return <input type="text" {...(plain ? NOT_LOGIN : null)} {...p} className={cx(FIELD, className)} />;
 }
 export function MirrorTextarea({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...p} className={cx(FIELD, "min-h-20", className)} />;
