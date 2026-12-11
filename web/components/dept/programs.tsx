@@ -205,19 +205,19 @@ function ProgramDialog({ program, onClose, onSaved }: { program: Program | null;
   }
   return (
     <Dialog open onClose={onClose} title={program ? "Sửa chương trình đào tạo" : "Chương trình đào tạo mới"}>
-      <form onSubmit={save} className="space-y-3">
+      <form onSubmit={save} className="space-y-3" autoComplete="off" data-form-type="other">
         <div className="grid grid-cols-[1fr_8rem] gap-3">
-          <Field label="Tên ngành / chương trình"><Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus placeholder="Marketing" /></Field>
-          <Field label="Mã ngành" hint="Tuỳ chọn"><Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="7340115" /></Field>
+          <Field label="Tên ngành / chương trình"><Input name="ctdt-ten-nganh" value={name} onChange={(e) => setName(e.target.value)} required autoFocus placeholder="Marketing" /></Field>
+          <Field label="Mã ngành" hint="Tuỳ chọn"><Input name="ctdt-ma-nganh" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} placeholder="7340115" /></Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Khoá áp dụng" hint="Vd K2025 hoặc 2025–2029"><Input value={cohort} onChange={(e) => setCohort(e.target.value)} placeholder="K2025" /></Field>
+          <Field label="Khoá áp dụng" hint="Vd K2025 hoặc 2025–2029"><Input name="ctdt-khoa" value={cohort} onChange={(e) => setCohort(e.target.value)} placeholder="K2025" /></Field>
           <Field label="Hệ đào tạo">
-            <Input value={level} onChange={(e) => setLevel(e.target.value)} list="ctdt-levels" />
+            <Input name="ctdt-he" value={level} onChange={(e) => setLevel(e.target.value)} list="ctdt-levels" />
             <datalist id="ctdt-levels">{["Đại học chính quy", "Liên thông", "Văn bằng 2", "Vừa làm vừa học", "Thạc sĩ"].map((x) => <option key={x} value={x} />)}</datalist>
           </Field>
         </div>
-        <Field label="Ghi chú"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label="Ghi chú"><Textarea name="ctdt-ghi-chu" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ErrorText>{err}</ErrorText>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Huỷ</Button>
