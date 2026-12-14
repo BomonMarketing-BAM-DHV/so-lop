@@ -2,6 +2,14 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-14 · Claude B — Bước 15: hỏi đáp tự động cho sinh viên cố vấn (1 PR, 1 file SQL)
+Thầy yêu cầu: nơi sinh viên cố vấn tự hỏi, nhận trả lời tự động; câu không trả lời được thì giảng viên rảnh vào trả lời.
+- `0021_hoi_dap.sql` (+ kiểm thử PGlite; đã chạy thử trên Postgres 16): trang hỏi đáp gắn bộ môn, câu hỏi thường gặp, tài liệu nguồn, hàng chờ, chuông loại `qa`. File chạy một lần: `supabase/nang-cap/2026-12-14-hoi-dap.sql`.
+- Trang công khai `/hoi/<mã>` + route `/api/hoi/ask` (không đăng nhập, không service_role); trang giảng viên `/hoi-dap`.
+- Chưa có câu hỏi thường gặp ban đầu: không tìm thấy quy chế / sổ tay sinh viên; chờ thầy gửi.
+
+Cần A: không có.
+
 ## 2026-12-14 · Claude B — Bước 14: lịch + email tự động (1 PR, 1 file SQL)
 Thầy yêu cầu tự triển khai luôn: đồng bộ lịch tốt nhất từ Outlook trường, mail / lịch cá nhân, lịch sự kiện của trường; email hằng ngày → việc + hạn tự động.
 - `0019_lich_mail_tu_dong.sql` (+ kiểm thử PGlite): lịch pg_cron `so-lop-calendar` đồng bộ link .ics 30 phút / lần (không cần mở app); `my_items` (Việc của tôi); `mail_inboxes` / `mail_items` + `mail_ingest` / `mail_store`. File chạy một lần: `supabase/nang-cap/2026-12-14-lich-mail-tu-dong.sql`.
