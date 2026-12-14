@@ -2,6 +2,9 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 22: tải thư viện mã QR khi cần (1 PR, không có SQL)
+- `lib/qr.ts` (`qrSvg`) tải `qrcode` bằng `import()` khi vẽ mã; `qr-projector.tsx` và `qa/settings.tsx` dùng hàm này. Trang lớp và trang hỏi đáp nhẹ hơn lúc mở.
+
 ## 2026-12-15 · Claude B — Bước 21: giao diện thân thiện hơn trên iPhone (1 PR, không có SQL)
 - Đang tải: `Spinner` giờ có vài dòng khung chờ (`Skeleton`); vào app hiện khung trang giữ chỗ (`ShellSkeleton`) thay vì vòng xoay giữa màn hình; ô Hôm nay hiện khung chờ thay vì biến mất.
 - Lỗi khi tải: `LoadError` (tiêu đề "Chưa tải được dữ liệu" + nút Tải lại) thay `ErrorText` ở 13 chỗ tải dữ liệu.
