@@ -1,7 +1,7 @@
 // Lớp gọi Gemini (lib/ai.ts): kiểm cách gửi yêu cầu và đọc kết quả bằng fetch giả (không cần khoá thật).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { AiError, extractProgram, extractSchedule, extractTask } from "@/lib/ai";
+import { AiError, extractMail, extractProgram, extractSchedule, extractTask } from "@/lib/ai";
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[] = [];
@@ -16,7 +16,10 @@ function reply(...rs: { status?: number; body: unknown }[]) {
 }
 const ok = (obj: unknown, finishReason = "STOP") => ({ body: { candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] }, finishReason }] } });
 
-beforeEach(() => vi.stubEnv("GEMINI_API_KEY", "khoa-gia"));
+beforeEach(() => {
+  vi.stubEnv("GEMINI_API_KEY", "khoa-gia");
+  vi.stubEnv("GEMINI_RETRY_MS", "0");
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -54,8 +57,34 @@ describe("Gemini", () => {
     expect(rows).toEqual([{ course_code: "MAR421", course_name: "Truyền thông marketing", credits: 3, semester_no: null, kind: null, theory_hours: null, practice_hours: null, block: null, note: null }]);
   });
 
+  it("Google quá tải (503) thì đợi rồi thử lại cùng model", async () => {
+    reply({ status: 503, body: { error: { message: "The model is overloaded" } } },
+      ok({ title: "Nộp điểm", due_date: "2026-12-20" }));
+    const t = await extractTask([{ kind: "text", text: "x" }], "");
+    expect(calls.map((c) => c.url.split("/models/")[1])).toEqual(["gemini-flash-latest:generateContent", "gemini-flash-latest:generateContent"]);
+    expect(t.title).toBe("Nộp điểm");
+  });
+
+  it("vẫn quá tải sau khi thử lại thì chuyển sang model dự phòng; dự phòng cũng lỗi thì báo quá tải", async () => {
+    const busy = { status: 503, body: { error: { message: "high demand" } } };
+    reply(busy, busy, ok({ title: "Họp khoa" }));
+    const t = await extractTask([{ kind: "text", text: "x" }], "");
+    expect(calls.map((c) => c.url.split("/models/")[1])).toEqual(["gemini-flash-latest:generateContent", "gemini-flash-latest:generateContent", "gemini-2.5-flash:generateContent"]);
+    expect(t.title).toBe("Họp khoa");
+    reply(busy, busy, busy);
+    await expect(extractTask([{ kind: "text", text: "x" }], "")).rejects.toThrow(/quá tải/);
+  });
+
+  it("đọc email: bớt suy nghĩ cho nhanh; model không nhận thì gửi lại không có", async () => {
+    reply({ status: 400, body: { error: { message: "thinking_config is not supported" } } }, ok({ relevant: true, summary: "Mời họp", items: [] }));
+    const d = await extractMail([{ kind: "text", text: "Thư mời họp" }], "2026-12-14 (Thứ 2)");
+    expect(JSON.parse(calls[0].init.body as string).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 512 });
+    expect(JSON.parse(calls[1].init.body as string).generationConfig.thinkingConfig).toBeUndefined();
+    expect(d.summary).toBe("Mời họp");
+  });
+
   it("báo lỗi dễ hiểu: hết lượt miễn phí, bị chặn, kết quả hỏng", async () => {
-    reply({ status: 429, body: { error: { message: "quota" } } });
+    reply({ status: 429, body: { error: { message: "quota" } } }, { status: 429, body: { error: { message: "quota" } } }, { status: 429, body: { error: { message: "quota" } } }); // thử, thử lại, model dự phòng
     await expect(extractTask([{ kind: "text", text: "x" }], "")).rejects.toThrow(/hết lượt dùng AI miễn phí/);
     reply({ body: { promptFeedback: { blockReason: "SAFETY" } } });
     await expect(extractTask([{ kind: "text", text: "x" }], "")).rejects.toBeInstanceOf(AiError);

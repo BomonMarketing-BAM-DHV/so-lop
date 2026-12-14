@@ -2,7 +2,7 @@
 // Header x-solop-token: mã nhận email riêng (Việc của tôi → Tự động). Không cần đăng nhập, không khoá service_role:
 // hàm mail_ingest / mail_store tự kiểm mã. Thân: { source: "gmail" | "outlook" | "other", messages: [{ id, from, subject,
 // date, text, ics?: string[] }] } (tối đa 10 email / lần). Email mới → Gemini đọc → việc + hạn + lịch (hoặc chờ duyệt).
-// Chưa có khoá Gemini: email nằm ở "chờ đọc", giảng viên bấm "Đọc lại" khi đã có khoá.
+// Chưa có khoá Gemini / Gemini quá tải: email nằm ở "chờ đọc" / "lỗi", lịch 'so-lop-mail' (0020) tự đọc lại sau.
 import { createClient } from "@supabase/supabase-js";
 import { connection } from "next/server";
 import { AiError, aiConfigured } from "@/lib/ai";
@@ -41,24 +41,31 @@ export async function POST(req: Request) {
   if (error) return json({ error: /Sai mã/.test(error.message) ? "Sai mã" : "Lỗi database" }, /Sai mã/.test(error.message) ? 401 : 503);
   const fresh = (data ?? []) as { mail_id: string; message_id: string }[];
 
-  const deadline = Date.now() + 240_000;
+  // 3 email song song (đọc tuần tự hay bị hết giờ khi Gemini chậm). Email chưa kịp đọc / đọc lỗi nằm lại
+  // "chờ đọc" / "lỗi": lịch pg_cron 'so-lop-mail' (0020) tự đọc lại sau, không cần bấm "Đọc lại".
+  const deadline = Date.now() + 200_000;
   let created = 0;
   let queued = 0;
-  for (const f of fresh) {
-    const m = msgs.find((x) => x.id === f.message_id)!;
-    const hasIcs = (m.ics?.length ?? 0) > 0;
-    if ((!aiConfigured() && !hasIcs) || Date.now() > deadline) {
-      queued++;
-      continue;
-    }
-    try {
-      const r = await readMail(m);
-      const { data: n } = await sb.rpc("mail_store", { p_mail: f.mail_id, p_summary: r.summary, p_items: r.items, p_token: token });
-      created += Number(n ?? 0);
-    } catch (e) {
-      const msg = e instanceof AiError ? e.message : "Không đọc được email này.";
-      await sb.rpc("mail_store", { p_mail: f.mail_id, p_summary: null, p_items: null, p_error: msg, p_token: token });
-    }
-  }
+  const queue = [...fresh];
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      for (let f = queue.shift(); f; f = queue.shift()) {
+        const m = msgs.find((x) => x.id === f.message_id)!;
+        const hasIcs = (m.ics?.length ?? 0) > 0;
+        if ((!aiConfigured() && !hasIcs) || Date.now() > deadline) {
+          queued++;
+          continue;
+        }
+        try {
+          const r = await readMail(m, { timeoutMs: 90_000 });
+          const { data: n } = await sb.rpc("mail_store", { p_mail: f.mail_id, p_summary: r.summary, p_items: r.items, p_token: token });
+          created += Number(n ?? 0);
+        } catch (e) {
+          const msg = e instanceof AiError ? e.message : "Không đọc được email này.";
+          await sb.rpc("mail_store", { p_mail: f.mail_id, p_summary: null, p_items: null, p_error: msg, p_token: token });
+        }
+      }
+    }),
+  );
   return json({ received: msgs.length, new: fresh.length, created, queued });
 }

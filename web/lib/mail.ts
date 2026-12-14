@@ -1,6 +1,6 @@
 // Phía MÁY CHỦ: đọc 1 email (hoặc file lịch .ics đính kèm) thành các mục cho "Việc của tôi" (0019).
 import "server-only";
-import { extractMail, type MailDraft } from "./ai";
+import { extractMail, type AiOptions, type MailDraft } from "./ai";
 import { todayVNText } from "./ai-route";
 import { parseIcs } from "./ics";
 
@@ -60,12 +60,12 @@ export function icsToItems(ics: string[]): ItemDraft[] {
 }
 
 /** Đọc 1 email: có .ics thì lấy lịch trong đó; còn lại cho Gemini đọc. Trả tóm tắt + các mục. */
-export async function readMail(m: MailInput): Promise<{ summary: string | null; items: ItemDraft[] }> {
+export async function readMail(m: MailInput, opts: AiOptions = {}): Promise<{ summary: string | null; items: ItemDraft[] }> {
   const fromIcs = m.ics?.length ? icsToItems(m.ics) : [];
   if (fromIcs.length) return { summary: m.subject ? `Lời mời: ${m.subject}` : "Lời mời lịch", items: fromIcs };
   const text = [`Người gửi: ${m.from ?? ""}`, `Tiêu đề: ${m.subject ?? ""}`, `Ngày gửi: ${m.date ?? ""}`, "", (m.text ?? "").slice(0, 20000)].join("\n");
   const sent = m.date ? new Date(m.date) : null;
   const sentText = sent && !isNaN(+sent) ? new Date(+sent + 7 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : null;
-  const d = await extractMail([{ kind: "text", text }], todayVNText(), sentText);
+  const d = await extractMail([{ kind: "text", text }], todayVNText(), sentText, { fast: true, ...opts });
   return { summary: d.summary, items: draftToItems(d) };
 }
