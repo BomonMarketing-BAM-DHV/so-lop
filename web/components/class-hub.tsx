@@ -178,23 +178,15 @@ export function ClassHub() {
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/len-lop" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10">
-            <Presentation size={16} aria-hidden /> Lên lớp hôm nay
-          </Link>
-          {sem && classes && classes.length > 0 && (
-            <Button variant="secondary" onClick={() => setProgress(true)}><ListChecks size={16} /> Tiến trình học kỳ</Button>
-          )}
-          <Button variant="ghost" onClick={makeDemo} disabled={demoBusy}>
-            <FlaskConical size={16} /> {demoBusy ? "Đang tạo…" : "Lớp mẫu để thử"}
-          </Button>
-          <Button variant="secondary" onClick={() => setNewSem(true)}>
-            <CalendarPlus size={16} /> Năm học / Học kỳ mới
-          </Button>
-          <Button onClick={() => setCreating(true)}>
-            <Plus size={16} /> Tạo lớp mới
-          </Button>
-        </div>
+        <HubActions
+          showProgress={!!(sem && classes && classes.length > 0)}
+          hasClasses={semesters.length > 0}
+          demoBusy={demoBusy}
+          onProgress={() => setProgress(true)}
+          onDemo={makeDemo}
+          onNewSemester={() => setNewSem(true)}
+          onCreate={() => setCreating(true)}
+        />
       </div>
 
       <ErrorText>{err}</ErrorText>
@@ -313,6 +305,39 @@ export function ClassHub() {
           onCreated={(id) => localStorage.setItem(SEM_KEY, id)}
         />
       )}
+    </div>
+  );
+}
+
+type HubActionsProps = {
+  showProgress: boolean;
+  hasClasses: boolean;
+  demoBusy: boolean;
+  onProgress: () => void;
+  onDemo: () => void;
+  onNewSemester: () => void;
+  onCreate: () => void;
+};
+
+/** Các nút ở đầu trang Lớp học. */
+export function HubActions({ showProgress, demoBusy, onProgress, onDemo, onNewSemester, onCreate }: HubActionsProps) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Link href="/len-lop" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10">
+        <Presentation size={16} aria-hidden /> Lên lớp hôm nay
+      </Link>
+      {showProgress && (
+        <Button variant="secondary" onClick={onProgress}><ListChecks size={16} /> Tiến trình học kỳ</Button>
+      )}
+      <Button variant="ghost" onClick={onDemo} disabled={demoBusy}>
+        <FlaskConical size={16} /> {demoBusy ? "Đang tạo…" : "Lớp mẫu để thử"}
+      </Button>
+      <Button variant="secondary" onClick={onNewSemester}>
+        <CalendarPlus size={16} /> Năm học / Học kỳ mới
+      </Button>
+      <Button onClick={onCreate}>
+        <Plus size={16} /> Tạo lớp mới
+      </Button>
     </div>
   );
 }

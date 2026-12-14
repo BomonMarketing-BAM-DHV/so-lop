@@ -10,7 +10,7 @@ import { LoginForm } from "./login-form";
 import { NotificationBell } from "./notification-bell";
 import { Button, Card, cx, Spinner } from "./ui";
 
-const NAV = [
+export const TEACHER_NAV = [
   { href: "/", label: "Lớp học", icon: LayoutGrid },
   { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
   { href: "/viec", label: "Việc của tôi", icon: ListTodo },
@@ -54,7 +54,7 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
     );
   }
 
-  const nav = isAdmin ? [...NAV, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : NAV;
+  const nav = isAdmin ? [...TEACHER_NAV, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : TEACHER_NAV;
   return <ShellFrame nav={nav} fullName={profile.full_name}>{children}</ShellFrame>;
 }
 
@@ -101,7 +101,7 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
 }
 
 
-export type NavItem = (typeof NAV)[number] | { href: string; label: string; icon: typeof ShieldCheck };
+export type NavItem = (typeof TEACHER_NAV)[number] | { href: string; label: string; icon: typeof ShieldCheck };
 
 function ActiveNav({ nav }: { nav: NavItem[] }) {
   return <NavLinks nav={nav} path={usePathname()} />;
