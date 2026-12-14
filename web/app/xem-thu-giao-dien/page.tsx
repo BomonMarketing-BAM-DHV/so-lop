@@ -3,7 +3,7 @@
 import { ShieldCheck } from "lucide-react";
 import { ShellFrame, TEACHER_NAV } from "@/components/app-shell";
 import { HubActions } from "@/components/class-hub";
-import { Card, ErrorText, Spinner } from "@/components/ui";
+import { Card, LoadError, Spinner } from "@/components/ui";
 
 const noop = () => {};
 
@@ -16,7 +16,7 @@ export default function Page() {
           <HubActions showProgress hasClasses demoBusy={false} onProgress={noop} onDemo={noop} onNewSemester={noop} onCreate={noop} />
         </div>
         <Card className="p-4"><h2 className="mb-2 font-semibold">Đang tải</h2><Spinner /></Card>
-        <Card className="p-4"><h2 className="mb-2 font-semibold">Lỗi khi tải</h2><ErrorText>Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.</ErrorText></Card>
+        <Card className="p-4"><h2 className="mb-2 font-semibold">Lỗi khi tải</h2><LoadError>Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.</LoadError></Card>
       </div>
     </ShellFrame>
   );
