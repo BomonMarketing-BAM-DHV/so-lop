@@ -1,6 +1,6 @@
 "use client";
 // Việc của tôi (0023): loại việc riêng, trạng thái, tick "đưa vào báo cáo", việc bộ môn giao cho tôi.
-import { Building2, FileText, Plus, Tags, Trash2 } from "lucide-react";
+import { Building2, ChevronDown, FileText, Plus, Tags, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CAT_COLORS } from "@/lib/dept";
@@ -18,21 +18,38 @@ export function ReportToggle({ on, title, onChange, disabled }: { on: boolean; t
     <button type="button" disabled={disabled} aria-pressed={on} onClick={() => onChange(!on)}
       title={on ? "Đang đưa vào báo cáo tháng (bấm để bỏ)" : "Đưa vào báo cáo tháng"}
       aria-label={`${on ? "Bỏ khỏi" : "Đưa vào"} báo cáo tháng: ${title}`}
-      className={cx("grid h-9 w-9 shrink-0 place-items-center rounded-lg disabled:opacity-40",
+      className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-lg disabled:opacity-40",
         on ? "bg-cyan-400/15 text-cyan-200 ring-1 ring-cyan-300/40" : "text-slate-500 hover:bg-white/10 hover:text-slate-200")}>
       <FileText size={16} aria-hidden />
     </button>
   );
 }
 
+const PILL: Record<string, string> = {
+  todo: "bg-white/[0.06] text-slate-200 ring-white/15",
+  doing: "bg-amber-400/15 text-amber-100 ring-amber-300/40",
+  review: "bg-violet-400/15 text-violet-100 ring-violet-300/40",
+  done: "bg-emerald-400/15 text-emerald-100 ring-emerald-300/40",
+};
+
+/** Nhãn trạng thái nhỏ (bấm để đổi): dùng select gốc để điện thoại hiện bảng chọn quen thuộc. */
+export function StatusPill<T extends string>({ value, options, label, onChange }: {
+  value: T; options: { v: T; label: string }[]; label: string; onChange: (v: T) => void;
+}) {
+  return (
+    <span className="relative inline-flex shrink-0">
+      <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}
+        className={cx("cursor-pointer appearance-none rounded-full py-0.5 pr-6 pl-2.5 text-[11px] font-medium ring-1 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 [&>option]:bg-galaxy-panel [&>option]:text-slate-50", PILL[value] ?? PILL.todo)}>
+        {options.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
+      </select>
+      <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 opacity-70" aria-hidden />
+    </span>
+  );
+}
+
 /** Chọn trạng thái Chưa làm / Đang làm / Xong. */
 export function StatusSelect({ value, title, onChange }: { value: ItemStatus; title: string; onChange: (s: ItemStatus) => void }) {
-  return (
-    <Select value={value} onChange={(e) => onChange(e.target.value as ItemStatus)} aria-label={`Trạng thái: ${title}`}
-      className={cx("w-auto py-1 text-xs", value === "doing" && "text-amber-200", value === "done" && "text-emerald-200")}>
-      {ITEM_STATUS.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
-    </Select>
-  );
+  return <StatusPill value={value} options={ITEM_STATUS} label={`Trạng thái: ${title}`} onChange={onChange} />;
 }
 
 export function TypeBadge({ type }: { type: ItemType | undefined }) {
@@ -65,7 +82,7 @@ export function TypeManager({ open, types, onClose, onChanged }: { open: boolean
               <li key={t.id} className="flex flex-wrap items-center gap-2 py-2">
                 <Input defaultValue={t.name} aria-label="Tên loại" className="min-w-0 flex-1"
                   onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== t.name && run(() => saveType({ ...t, name: e.target.value }))} />
-                <Select value={t.color} aria-label="Màu" className="w-auto" onChange={(e) => run(() => saveType({ ...t, color: e.target.value as TypeColor }))}>
+                <Select value={t.color} aria-label="Màu" className="w-auto!" onChange={(e) => run(() => saveType({ ...t, color: e.target.value as TypeColor }))}>
                   {Object.entries(CAT_COLORS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </Select>
                 <label className="flex items-center gap-1.5 text-xs text-slate-300">
@@ -82,7 +99,7 @@ export function TypeManager({ open, types, onClose, onChanged }: { open: boolean
         )}
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 p-3">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên loại mới, vd Học cá nhân" aria-label="Tên loại mới" className="min-w-0 flex-1" />
-          <Select value={color} onChange={(e) => setColor(e.target.value as TypeColor)} aria-label="Màu" className="w-auto">
+          <Select value={color} onChange={(e) => setColor(e.target.value as TypeColor)} aria-label="Màu" className="w-auto!">
             {Object.entries(CAT_COLORS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </Select>
           <label className="flex items-center gap-1.5 text-xs text-slate-300">
@@ -115,20 +132,18 @@ export function DeptTasksCard({ tasks, canReport, onChange }: { tasks: MyDeptTas
   const row = (t: MyDeptTask) => {
     const due = t.status !== "done" ? dueIn(t.due_at) : null;
     return (
-      <li key={t.id} className="flex items-start gap-2 py-2">
-        <div className="min-w-0 flex-1">
-          <Link href={`/bo-mon?task=${t.id}`} className={cx("text-sm font-medium hover:underline", t.status === "done" ? "text-slate-400 line-through" : "text-slate-50")}>{t.title}</Link>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
-            <span>{t.department}</span>
-            {due && <span className={due.late ? "font-medium text-rose-300" : "text-slate-300"}>{due.text}</span>}
-            {t.priority !== "normal" && <Badge tone={t.priority === "urgent" ? "rose" : "amber"}>{t.priority === "urgent" ? "Gấp" : "Quan trọng"}</Badge>}
-          </div>
+      <li key={t.id} className="py-2.5">
+        <div className="flex items-start gap-2">
+          <Link href={`/bo-mon?task=${t.id}`} className={cx("min-w-0 flex-1 text-sm leading-snug font-medium break-words hover:underline", t.status === "done" ? "text-slate-400 line-through" : "text-slate-50")}>{t.title}</Link>
+          <ReportToggle on={t.in_report} title={t.title} disabled={!canReport} onChange={(on) => onChange(() => setDeptTaskReport(t.id, on))} />
         </div>
-        <Select value={t.status} aria-label={`Trạng thái: ${t.title}`} className="w-auto py-1 text-xs"
-          onChange={(e) => onChange(() => setDeptTaskStatus(t.id, e.target.value as MyDeptTask["status"]))}>
-          {DEPT_STATUS.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
-        </Select>
-        <ReportToggle on={t.in_report} title={t.title} disabled={!canReport} onChange={(on) => onChange(() => setDeptTaskReport(t.id, on))} />
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+          <StatusPill value={t.status} options={DEPT_STATUS} label={`Trạng thái: ${t.title}`}
+            onChange={(v) => onChange(() => setDeptTaskStatus(t.id, v))} />
+          <span>{t.department}</span>
+          {due && <span className={due.late ? "font-medium text-rose-300" : "text-slate-300"}>{due.text}</span>}
+          {t.priority !== "normal" && <Badge tone={t.priority === "urgent" ? "rose" : "amber"}>{t.priority === "urgent" ? "Gấp" : "Quan trọng"}</Badge>}
+        </div>
       </li>
     );
   };

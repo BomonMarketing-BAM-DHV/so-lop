@@ -72,7 +72,7 @@ export function MonthlyReport() {
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-sm text-slate-300">
           Tháng
-          <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="mt-1 w-auto" />
+          <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="mt-1 w-auto!" />
         </label>
         <Button variant="secondary" onClick={regenerate} disabled={busy}><RefreshCw size={15} className={busy ? "animate-spin" : ""} aria-hidden /> Tạo lại bản nháp</Button>
         <span className="flex-1" />
@@ -82,7 +82,7 @@ export function MonthlyReport() {
       {!data && busy && <Spinner label="Đang gom dữ liệu tháng…" />}
 
       {data && (
-        <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <Card className="space-y-3 p-4 text-sm">
             <h2 className="flex items-center gap-2 font-semibold"><FileText size={18} className="text-cyan-300" aria-hidden /> Dữ liệu tháng {Number(m)}/{y}</h2>
             <div className="flex flex-wrap gap-2">
@@ -102,7 +102,7 @@ export function MonthlyReport() {
           </Card>
 
           <Card className="space-y-2 p-4">
-            <Textarea rows={22} value={text} onChange={(e) => edit(e.target.value)} aria-label="Bản nháp báo cáo tháng" className="font-mono text-[13px] leading-relaxed" />
+            <Textarea rows={22} value={text} onChange={(e) => edit(e.target.value)} aria-label="Bản nháp báo cáo tháng" className="text-sm leading-relaxed" />
             <div className="flex flex-wrap gap-2">
               <Button onClick={async () => { if (await copyText(text)) { setCopied(true); setTimeout(() => setCopied(false), 2000); } }}>
                 <Copy size={15} aria-hidden /> {copied ? "Đã chép" : "Chép bản nháp"}

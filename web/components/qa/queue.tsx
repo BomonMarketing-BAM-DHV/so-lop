@@ -146,7 +146,7 @@ function QuestionCard({ r, scope, focus, onDone }: { r: Row; scope: "pending" | 
               <span>Lưu thành câu hỏi thường gặp, để lần sau máy tự trả lời câu tương tự (mọi sinh viên có link đều xem được).</span>
             </label>
             {save && (
-              <div className="grid gap-2 sm:grid-cols-[1fr_12rem]">
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">
                 <Field label="Câu hỏi thường gặp (viết lại chung, bỏ chi tiết riêng)">
                   <Input value={faqQ} onChange={(e) => setFaqQ(e.target.value)} maxLength={500} />
                 </Field>
