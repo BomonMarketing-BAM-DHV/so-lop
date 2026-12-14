@@ -100,7 +100,6 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
   );
 }
 
-export const TEACHER_NAV = NAV;
 
 export type NavItem = (typeof NAV)[number] | { href: string; label: string; icon: typeof ShieldCheck };
 
