@@ -120,9 +120,17 @@ export function MyWork() {
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className={cx("grid gap-4", events.length > 0 && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
         <Card className="p-4">
-          <h2 className="mb-2 flex items-center gap-2 font-semibold"><ListTodo size={18} className="text-cyan-300" aria-hidden /> Việc cần làm <Badge tone="cyan">{tasks.length}</Badge></h2>
+          <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="flex items-center gap-2 font-semibold"><ListTodo size={18} className="text-cyan-300" aria-hidden /> Việc cần làm <Badge tone="cyan">{tasks.length}</Badge></h2>
+            {events.length === 0 && (
+              <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-400">
+                <CalendarDays size={14} className="text-violet-300" aria-hidden /> Chưa có lịch họp sắp tới ·
+                <Link href="/lich" className="text-cyan-300 hover:underline">Thời khoá biểu</Link>
+              </span>
+            )}
+          </div>
           {tasks.length === 0 ? (
             <p className="text-sm text-slate-400">Chưa có việc nào. Bấm “Thêm việc / lịch”, hoặc bật tự động đọc email ở dưới.</p>
           ) : (
@@ -135,14 +143,12 @@ export function MyWork() {
             </details>
           )}
         </Card>
-        <Card className="p-4">
-          <h2 className="mb-2 flex items-center gap-2 font-semibold"><CalendarDays size={18} className="text-violet-300" aria-hidden /> Lịch sắp tới <Badge tone="violet">{events.length}</Badge></h2>
-          {events.length === 0 ? (
-            <p className="text-sm text-slate-400">Chưa có lịch họp / sự kiện. Lịch Outlook, Google đã kết nối hiện ở <Link href="/lich" className="text-cyan-300 hover:underline">Thời khoá biểu</Link>.</p>
-          ) : (
+        {events.length > 0 && (
+          <Card className="p-4">
+            <h2 className="mb-1 flex items-center gap-2 font-semibold"><CalendarDays size={18} className="text-violet-300" aria-hidden /> Lịch sắp tới <Badge tone="violet">{events.length}</Badge></h2>
             <ul className="divide-y divide-white/10">{events.map((t) => <ItemRow key={t.id} it={t} {...rowProps} />)}</ul>
-          )}
-        </Card>
+          </Card>
+        )}
       </div>
 
       <DeptTasksCard tasks={dept} canReport={v23} onChange={act} />
@@ -180,37 +186,39 @@ type RowProps = {
   v23: boolean;
 };
 
-function ItemRow({ it, onChange, onDone, onStatus, onReport, typeOf, v23 }: RowProps) {
+export function ItemRow({ it, onChange, onDone, onStatus, onReport, typeOf, v23 }: RowProps) {
   const due = it.kind === "task" && !it.done_at ? dueIn(it.starts_at) : null;
   return (
-    <li className="flex items-start gap-3 py-2">
+    <li className="flex items-start gap-2.5 py-2.5">
       {it.kind === "task" ? (
-        <label className="mt-0.5 grid min-h-8 min-w-8 place-items-center">
+        <label className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center">
           <input type="checkbox" className="h-5 w-5 accent-emerald-400" checked={!!it.done_at} aria-label={`Xong: ${it.title}`}
             onChange={(e) => onDone(it, e.target.checked)} />
         </label>
       ) : (
-        <CalendarClock size={18} className="mt-1.5 shrink-0 text-violet-300" aria-hidden />
+        <span className="grid h-8 w-8 shrink-0 place-items-center"><CalendarClock size={18} className="text-violet-300" aria-hidden /></span>
       )}
       <div className="min-w-0 flex-1">
-        <div className={cx("text-sm font-medium", it.done_at ? "text-slate-400 line-through" : "text-slate-50")}>{it.title}</div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+        <div className="flex items-start gap-1">
+          <p className={cx("min-w-0 flex-1 pt-1.5 text-sm leading-snug font-medium break-words", it.done_at ? "text-slate-400 line-through" : "text-slate-50")}>{it.title}</p>
+          {v23 && <ReportToggle on={it.in_report} title={it.title} onChange={(on) => onReport(it, on)} />}
+          <button className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white/10 hover:text-rose-300" aria-label={`Xoá ${it.title}`}
+            onClick={() => confirm(`Xoá “${it.title}”?`) && onChange(() => deleteItem(it.id))}>
+            <Trash2 size={15} aria-hidden />
+          </button>
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+          {v23 && it.kind === "task" && <StatusSelect value={it.status} title={it.title} onChange={(s) => onStatus(it, s)} />}
           <span className="tabular-nums">{whenText(it)}</span>
           {due && <span className={due.late ? "font-medium text-rose-300" : "text-slate-300"}>{due.text}</span>}
           {PRIO[it.priority] && <Badge tone={it.priority === "urgent" ? "rose" : "amber"}>{PRIO[it.priority]}</Badge>}
           {it.type_id && <TypeBadge type={typeOf.get(it.type_id)} />}
-          {it.kind === "task" && it.status === "doing" && <Badge tone="amber">Đang làm</Badge>}
+          {!v23 && it.kind === "task" && it.status === "doing" && <Badge tone="amber">Đang làm</Badge>}
           {it.source !== "manual" && <Badge tone="slate"><Mail size={11} aria-hidden /> {it.source === "ics" ? "Lời mời" : "Từ email"}</Badge>}
-          {it.location && <span className="inline-flex items-center gap-1"><MapPin size={11} aria-hidden /> {it.location}</span>}
+          {it.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin size={11} className="shrink-0" aria-hidden /> <span className="break-words">{it.location}</span></span>}
         </div>
-        {it.notes && <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-xs text-slate-400">{it.notes}</p>}
+        {it.notes && <p className="mt-1 line-clamp-2 text-xs whitespace-pre-wrap text-slate-400">{it.notes}</p>}
       </div>
-      {v23 && it.kind === "task" && <StatusSelect value={it.status} title={it.title} onChange={(s) => onStatus(it, s)} />}
-      {v23 && <ReportToggle on={it.in_report} title={it.title} onChange={(on) => onReport(it, on)} />}
-      <button className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-rose-300" aria-label={`Xoá ${it.title}`}
-        onClick={() => confirm(`Xoá “${it.title}”?`) && onChange(() => deleteItem(it.id))}>
-        <Trash2 size={16} aria-hidden />
-      </button>
     </li>
   );
 }
@@ -305,7 +313,7 @@ function ItemDialog({ drafts, title, types, onClose, onSave }: {
           <div key={i} className={cx("space-y-2 rounded-xl border border-white/10 p-3", !r.on && "opacity-50")}>
             <div className="flex flex-wrap items-center gap-2">
               {rows.length > 1 && <input type="checkbox" className="h-5 w-5 accent-cyan-400" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} aria-label={`Chọn mục ${i + 1}`} />}
-              <Select value={r.kind} onChange={(e) => set(i, { kind: e.target.value as ItemDraft["kind"] })} aria-label="Loại" className="w-auto">
+              <Select value={r.kind} onChange={(e) => set(i, { kind: e.target.value as ItemDraft["kind"] })} aria-label="Loại" className="w-auto!">
                 <option value="task">Việc (có hạn)</option>
                 <option value="event">Lịch họp / sự kiện</option>
               </Select>
@@ -335,7 +343,7 @@ function ItemDialog({ drafts, title, types, onClose, onSave }: {
             <Textarea rows={2} value={r.notes ?? ""} onChange={(e) => set(i, { notes: e.target.value || null })} placeholder="Ghi chú" aria-label="Ghi chú" />
             {types && (
               <div className="flex flex-wrap items-center gap-3">
-                <Select value={r.type_id ?? ""} aria-label="Loại việc" className="w-auto"
+                <Select value={r.type_id ?? ""} aria-label="Loại việc" className="w-auto!"
                   onChange={(e) => {
                     const t = types.find((x) => x.id === e.target.value);
                     set(i, { type_id: t?.id ?? null, in_report: t ? t.in_report || !!r.in_report : r.in_report });
