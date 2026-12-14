@@ -1,7 +1,7 @@
 // Trung tâm thông báo (bảng notifications, 0011). Không gửi email.
 import { sb } from "./supabase/client";
 
-export type NotifKind = "task" | "task_due" | "event" | "outlook" | "teaching" | "deadline";
+export type NotifKind = "task" | "task_due" | "event" | "outlook" | "teaching" | "deadline" | "qa";
 export type Notif = {
   id: string;
   kind: NotifKind;
@@ -12,12 +12,13 @@ export type Notif = {
   read_at: string | null;
 };
 
-export type NotifGroup = "all" | "work" | "meeting" | "teaching";
+export type NotifGroup = "all" | "work" | "meeting" | "teaching" | "qa";
 export const NOTIF_GROUPS: { k: NotifGroup; label: string; kinds: NotifKind[] }[] = [
-  { k: "all", label: "Tất cả", kinds: ["task", "task_due", "event", "outlook", "teaching", "deadline"] },
+  { k: "all", label: "Tất cả", kinds: ["task", "task_due", "event", "outlook", "teaching", "deadline", "qa"] },
   { k: "work", label: "Công việc", kinds: ["task", "task_due"] },
   { k: "meeting", label: "Lịch họp", kinds: ["event", "outlook"] },
   { k: "teaching", label: "Giảng dạy", kinds: ["teaching", "deadline"] },
+  { k: "qa", label: "Hỏi đáp", kinds: ["qa"] },
 ];
 
 export async function fetchNotifications(limit = 60): Promise<Notif[]> {

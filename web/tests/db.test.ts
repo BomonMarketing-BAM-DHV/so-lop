@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -1255,5 +1255,107 @@ describe("0020: email tự đọc lại khi Gemini lỗi", () => {
   it("chạy lại file 0020 vẫn được", async () => {
     await db.exec(sql("0020_email_tu_doc_lai.sql"));
     expect(await as(A9, `select count(*)::int n from mail_items where attempts = 8`)).toEqual([{ n: 1 }]);
+  });
+});
+
+describe("0021: hỏi đáp tự động cho sinh viên cố vấn", () => {
+  const Q2 = "00000000-0000-0000-0000-0000000000e2"; // giảng viên trong bộ môn
+  const Q3 = "00000000-0000-0000-0000-0000000000e3"; // giảng viên ngoài bộ môn
+  let D = "";
+  let C = "";
+  let code = "";
+  let F = "";
+  beforeAll(async () => {
+    await as(T1, `select admin_invite_lecturer('q2@example.com'), admin_invite_lecturer('q3@example.com')`);
+    await signUp(Q2, "q2@example.com");
+    await signUp(Q3, "q3@example.com");
+    D = (await as<{ id: string }>(T1, `select create_department('BM Hỏi đáp') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2)`, [D, Q2]);
+    C = (await as<{ id: string }>(T1, `select qa_create_channel('Cố vấn K25', $1, 'Hỏi về học vụ') id`, [D]))[0].id;
+    code = (await as<{ code: string }>(T1, `select code from qa_channels where id = $1`, [C]))[0].code;
+    F = (await as<{ id: string }>(T1, `insert into qa_faqs (channel_id, question, answer, topic)
+      values ($1, 'Bao nhiêu tín chỉ thì tốt nghiệp?', '122 tín chỉ', 'Tốt nghiệp') returning id`, [C]))[0].id;
+  });
+
+  it("chỉ giảng viên của trang (chủ trang, thành viên bộ môn) thấy trang; sinh viên chỉ thấy câu hỏi thường gặp đã đăng", async () => {
+    expect(code).toMatch(/^[0-9a-f]{10}$/);
+    expect(await as(Q2, `select name, can_manage, pending from qa_my_channels()`)).toEqual([{ name: "Cố vấn K25", can_manage: false, pending: 0 }]);
+    expect(await as(Q3, `select * from qa_my_channels()`)).toHaveLength(0);
+    expect(await as(Q3, `select * from qa_faqs`)).toHaveLength(0);
+    await expect(as(Q3, `insert into qa_faqs (channel_id, question, answer) values ($1, 'abc?', 'x')`, [C])).rejects.toThrow(/row-level security/);
+    await expect(as(Q3, `select * from qa_list($1)`, [C])).rejects.toThrow(/không phải giảng viên/);
+    await expect(as(Q2, `select qa_update_channel($1, 'x', null, true, true, $2)`, [C, D])).rejects.toThrow(/trưởng bộ môn/);
+    await as(T1, `insert into qa_faqs (channel_id, question, answer, published) values ($1, 'Nháp?', 'chưa đăng', false)`, [C]);
+    const pub = await as<{ p: { faqs: { question: string }[] } }>(null, `select qa_channel_public($1) p`, [code]);
+    expect(pub[0].p.faqs.map((f) => f.question)).toEqual(["Bao nhiêu tín chỉ thì tốt nghiệp?"]);
+    expect(await as(null, `select qa_channel_public('khongco') p`)).toEqual([{ p: null }]);
+    await expect(as(null, `select * from qa_questions`)).rejects.toThrow(/permission denied/);
+    await expect(as(null, `select * from qa_list($1)`, [C])).rejects.toThrow(/permission denied/);
+  });
+
+  it("AI trả lời được → tự động; không trả lời được → hàng chờ + báo chuông giảng viên của trang", async () => {
+    const a = (await as<{ id: string; token: string; status: string }>(null, `select * from qa_ask($1, 'Em cần bao nhiêu tín chỉ để tốt nghiệp ạ?', 'Lớp 25MAR1')`, [code]))[0];
+    expect(a.status).toBe("ai_wait");
+    const kb = await as<{ kb: { faqs: { id: string }[]; sources: unknown[] } }>(null, `select qa_kb($1) kb`, [a.token]);
+    expect(kb[0].kb.faqs.map((f) => f.id)).toEqual([F]);
+    expect(await as(null, `select qa_store_ai($1, true, 'Bạn cần 122 tín chỉ.', array[$2]::uuid[]) s`, [a.token, F])).toEqual([{ s: "auto" }]);
+    expect(await as(null, `select qa_store_ai($1, false) s`, [a.token])).toEqual([{ s: "auto" }]); // lưu 1 lần
+    expect(await as(null, `select qa_kb($1) kb`, [a.token])).toEqual([{ kb: null }]);
+    expect(await as(T1, `select hits from qa_faqs where id = $1`, [F])).toEqual([{ hits: 1 }]);
+    expect(await as(null, `select status, ai_answer from qa_tickets(array[$1])`, [a.token])).toEqual([{ status: "auto", ai_answer: "Bạn cần 122 tín chỉ." }]);
+
+    const b = (await as<{ id: string; token: string }>(null, `select * from qa_ask($1, 'Điểm giữa kỳ của em bị sai, thầy xem giúp', null)`, [code]))[0];
+    expect(await as(null, `select qa_store_ai($1, false, null, '{}', 'hỏi điểm cá nhân') s`, [b.token])).toEqual([{ s: "pending" }]);
+    const n = await db.query<{ user_id: string; body: string }>(`select user_id, body from notifications where kind = 'qa' order by user_id`);
+    expect(n.rows).toEqual([
+      { user_id: T1, body: "Cố vấn K25 · AI: hỏi điểm cá nhân" },
+      { user_id: Q2, body: "Cố vấn K25 · AI: hỏi điểm cá nhân" },
+    ]);
+    expect(await as(Q2, `select question, status from qa_list($1, 'pending')`, [C])).toEqual([{ question: "Điểm giữa kỳ của em bị sai, thầy xem giúp", status: "pending" }]);
+
+    // Q2 nhận trả lời (giữ chỗ 30 phút) → giảng viên khác không nhận trùng
+    await as(Q2, `select qa_claim($1)`, [b.id]);
+    await expect(as(T1, `select qa_claim($1)`, [b.id])).rejects.toThrow(/đang trả lời/);
+    const faq = await as<{ f: string }>(Q2, `select qa_answer($1, 'Bạn gửi đơn phúc khảo ở phòng đào tạo.', true, 'Điểm bị sai thì làm sao?', 'Điểm') f`, [b.id]);
+    expect(faq[0].f).toBeTruthy();
+    expect(await as(T1, `select question, source, published from qa_faqs where id = $1`, [faq[0].f]))
+      .toEqual([{ question: "Điểm bị sai thì làm sao?", source: "answer", published: true }]);
+    expect((await db.query(`select 1 from notifications where kind = 'qa' and read_at is null`)).rows).toHaveLength(0);
+    expect(await as(null, `select status, answer from qa_tickets(array[$1])`, [b.token]))
+      .toEqual([{ status: "answered", answer: "Bạn gửi đơn phúc khảo ở phòng đào tạo." }]);
+
+    // "Chưa rõ" → quay lại hàng chờ, báo lại; "Đã rõ" → đóng
+    expect(await as(null, `select qa_feedback($1, false, 'Phòng đào tạo ở đâu ạ?') s`, [b.token])).toEqual([{ s: "pending" }]);
+    expect(await as(null, `select qa_feedback($1, true) s`, [a.token])).toEqual([{ s: "closed" }]);
+    const q = await as<{ question: string; followups: number }>(Q2, `select question, followups from qa_list($1, 'pending')`, [C]);
+    expect(q).toEqual([{ question: "Điểm giữa kỳ của em bị sai, thầy xem giúp\n\nHỏi thêm: Phòng đào tạo ở đâu ạ?", followups: 1 }]);
+    expect((await db.query(`select 1 from notifications where kind = 'qa' and read_at is null`)).rows).toHaveLength(2);
+  });
+
+  it("tắt chuông, tắt AI, câu kẹt quá 3 phút chuyển hàng chờ, đổi link, sai mã", async () => {
+    await as(Q2, `select qa_set_notify($1, false)`, [C]);
+    expect(await as(Q2, `select notify from qa_my_channels()`)).toEqual([{ notify: false }]);
+    await as(T1, `select qa_update_channel($1, 'Cố vấn K25', null, true, false, $2)`, [C, D]);
+    const c = (await as<{ id: string; status: string }>(null, `select * from qa_ask($1, 'Không có AI thì sao ạ?')`, [code]))[0];
+    expect(c.status).toBe("pending");
+    expect((await db.query(`select user_id from notifications where kind = 'qa' and ref_id like 'qa:' || $1 || '%'`, [c.id])).rows)
+      .toEqual([{ user_id: T1 }]);
+
+    await as(T1, `select qa_update_channel($1, 'Cố vấn K25', null, true, true, $2)`, [C, D]);
+    const d = (await as<{ id: string; token: string }>(null, `select * from qa_ask($1, 'Câu hỏi bị kẹt nè')`, [code]))[0];
+    await db.query(`update qa_questions set created_at = now() - interval '4 minutes' where id = $1`, [d.id]);
+    expect(await as(null, `select status from qa_tickets(array[$1])`, [d.token])).toEqual([{ status: "pending" }]);
+
+    await expect(as(null, `select * from qa_ask($1, 'abc')`, [code])).rejects.toThrow(/quá ngắn/);
+    const neo = (await as<{ c: string }>(T1, `select qa_regen_code($1) c`, [C]))[0].c;
+    expect(neo).not.toBe(code);
+    await expect(as(null, `select * from qa_ask($1, 'Link cũ còn hỏi được không?')`, [code])).rejects.toThrow(/Không tìm thấy/);
+    expect(await as(null, `select status from qa_tickets(array[$1])`, [d.token])).toEqual([{ status: "pending" }]); // mã câu hỏi vẫn xem được
+    await expect(as(Q3, `select qa_regen_code($1)`, [C])).rejects.toThrow(/trưởng bộ môn/);
+  });
+
+  it("chạy lại file 0021 vẫn được", async () => {
+    await db.exec(sql("0021_hoi_dap.sql"));
+    expect(await as(T1, `select count(*)::int n from qa_faqs where channel_id = $1`, [C])).toEqual([{ n: 3 }]);
   });
 });

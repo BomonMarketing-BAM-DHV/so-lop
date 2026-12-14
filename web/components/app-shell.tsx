@@ -1,5 +1,5 @@
 "use client";
-import { Building2, CalendarDays, LayoutGrid, LogOut, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
+import { Building2, CalendarDays, LayoutGrid, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
@@ -15,6 +15,7 @@ const NAV = [
   { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
   { href: "/viec", label: "Việc của tôi", icon: ListTodo },
   { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
+  { href: "/hoi-dap", label: "Hỏi đáp", icon: MessageCircle },
 ];
 
 /** Khung trang giảng viên: kiểm tra đăng nhập + vai trò, thanh tiêu đề kính. */

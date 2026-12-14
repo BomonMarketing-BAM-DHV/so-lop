@@ -1,8 +1,8 @@
 "use client";
 // Chuông thông báo ở thanh tiêu đề: huy hiệu số chưa đọc phát sáng, danh sách theo nhóm
-// (Công việc · Lịch họp · Giảng dạy). Nhận thông báo mới ngay qua Realtime (dự phòng: hỏi mỗi phút) và khi quay lại tab; tạo nhắc 24 giờ tới mỗi 5 phút.
+// (Công việc · Lịch họp · Giảng dạy · Hỏi đáp). Nhận thông báo mới ngay qua Realtime (dự phòng: hỏi mỗi phút) và khi quay lại tab; tạo nhắc 24 giờ tới mỗi 5 phút.
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BookOpen, CalendarRange, CheckCheck, ClipboardList, Clock, ListTodo, Users } from "lucide-react";
+import { Bell, BookOpen, CalendarRange, CheckCheck, ClipboardList, Clock, ListTodo, MessageCircle, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -19,6 +19,7 @@ const ICON: Record<NotifKind, { icon: typeof Bell; cls: string }> = {
   outlook: { icon: CalendarRange, cls: "text-sky-300 bg-sky-400/10" },
   teaching: { icon: BookOpen, cls: "text-cyan-300 bg-cyan-400/10" },
   deadline: { icon: ClipboardList, cls: "text-amber-300 bg-amber-400/10" },
+  qa: { icon: MessageCircle, cls: "text-emerald-300 bg-emerald-400/10" },
 };
 
 export function NotificationBell() {
