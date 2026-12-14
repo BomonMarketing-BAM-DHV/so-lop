@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-14 · Claude B — Bước 18: sửa giao diện Việc của tôi (1 PR, không có SQL)
+Thầy báo trang Việc của tôi khó đọc: ô trạng thái chiếm cả hàng, tiêu đề bị ép mỗi dòng một chữ.
+- Nguyên nhân: `MirrorSelect` có sẵn `w-full`; `cx` chỉ nối chuỗi nên `w-auto` không thắng. Ô chọn cần độ rộng riêng phải dùng `w-auto!` (như các trang Bộ môn).
+- Hàng việc mới: tiêu đề một dòng rộng, nút báo cáo + xoá bên phải; hàng phụ có nhãn trạng thái nhỏ (`StatusPill`), hạn, ưu tiên, loại, nguồn, địa điểm. Việc bộ môn giao cho tôi dùng cùng bố cục.
+- Lịch sắp tới trống thì không chiếm cột, chỉ còn một dòng nhỏ cạnh tiêu đề Việc cần làm.
+- Báo cáo tháng, Hỏi đáp: lưới dùng `minmax(0,…)`; ô tháng `w-auto!`; bản nháp báo cáo dùng chữ thường thay chữ đều.
+
+Cần A: không có.
+
 ## 2026-12-14 · Claude B — Bước 17: việc kiểu Notion + báo cáo tháng (1 PR, 1 file SQL)
 Thầy chọn: một app thay Notion, GV tự tạo loại việc, tick việc nào vào báo cáo tháng.
 - `0023_viec_bao_cao.sql` (+ kiểm thử PGlite): loại việc riêng, trạng thái việc, tick báo cáo cho việc cá nhân và việc bộ môn, hàm `my_report`. File chạy một lần: `supabase/nang-cap/2026-12-14-viec-bao-cao.sql` (sau file 0022).
