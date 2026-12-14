@@ -108,7 +108,8 @@ export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiP
       { text: prompt },
     ],
   }];
-  const thinking = opts.fast ? { thinkingConfig: { thinkingBudget: 512 } } : {};
+  // Việc đơn giản (đọc email): tắt "suy nghĩ" để tiết kiệm token
+  const thinking = opts.fast ? { thinkingConfig: { thinkingBudget: 0 } } : {};
   let withSchema: Record<string, unknown> = {
     contents,
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseJsonSchema: jsonSchema(schema), ...thinking },

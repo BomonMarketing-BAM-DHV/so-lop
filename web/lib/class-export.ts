@@ -1,6 +1,6 @@
 // Xuất cả lớp ra 1 file Excel nhiều trang (0016 / đợt cải tiến): Danh sách, Điểm danh, Bài nộp, Điểm, Nhóm, Đơn từ.
 // Không xuất email / số điện thoại sinh viên (CLAUDE.md §5.1). Chỉ đọc dữ liệu của 1 lớp, theo quyền RLS của người bấm.
-import * as XLSX from "xlsx";
+import type { WorkBook } from "xlsx";
 import { sb } from "./supabase/client";
 import type { ClassRow, Enrollment } from "./types";
 
@@ -18,7 +18,9 @@ async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<
   return (data ?? []) as T[];
 }
 
-function sheet(wb: XLSX.WorkBook, name: string, aoa: Cell[][], widths: number[]) {
+type X = typeof import("xlsx");
+
+function sheet(XLSX: X, wb: WorkBook, name: string, aoa: Cell[][], widths: number[]) {
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"] = widths.map((wch) => ({ wch }));
   ws["!freeze"] = { xSplit: 3, ySplit: 1 };
@@ -26,6 +28,7 @@ function sheet(wb: XLSX.WorkBook, name: string, aoa: Cell[][], widths: number[])
 }
 
 export async function exportWholeClass(cls: ClassRow, enrollments: Enrollment[]) {
+  const XLSX = await import("xlsx"); // chỉ tải khi bấm xuất
   const c = sb();
   type S = { id: string; no: number; date: string | null; counted: boolean };
   type A = { session_id: string; enrollment_id: string; present: boolean; source: string };
@@ -54,13 +57,13 @@ export async function exportWholeClass(cls: ClassRow, enrollments: Enrollment[])
   };
   const wb = XLSX.utils.book_new();
 
-  sheet(wb, "Danh sách", [
+  sheet(XLSX, wb, "Danh sách", [
     ["STT", "MSSV", "Họ tên", "Nhóm TT", "Nhóm CK", "%TT", "%CK", "Ghi chú"],
     ...roster.map((e, i) => [i + 1, e.students.student_code, e.students.full_name, groupName.get(e.tt_group_id ?? "") ?? "", groupName.get(e.ck_group_id ?? "") ?? "", num(e.tt_pct), num(e.ck_pct), e.note ?? ""]),
   ], [5, 13, 28, 12, 12, 6, 6, 30]);
 
   const mark = new Map(att.map((a) => [`${a.session_id}|${a.enrollment_id}`, a]));
-  sheet(wb, "Điểm danh", [
+  sheet(XLSX, wb, "Điểm danh", [
     ["STT", "MSSV", "Họ tên", ...sessions.map((s) => `B${s.no}${s.date ? ` ${dmy(s.date).slice(0, 5)}` : ""}${s.counted ? "" : " (không tính)"}`), "Có mặt"],
     ...roster.map((e, i) => {
       const cells = sessions.map((s) => {
@@ -74,7 +77,7 @@ export async function exportWholeClass(cls: ClassRow, enrollments: Enrollment[])
   ], [5, 13, 28, ...sessions.map(() => 9), 8]);
 
   const sub = new Map(subs.map((s) => [`${s.assignment_id}|${s.enrollment_id}`, s]));
-  sheet(wb, "Bài nộp", [
+  sheet(XLSX, wb, "Bài nộp", [
     ["STT", "MSSV", "Họ tên", ...asg.flatMap((a) => [`BT${a.no}: ${a.title}`, `BT${a.no} điểm`])],
     ...roster.map((e, i) => [i + 1, e.students.student_code, e.students.full_name, ...asg.flatMap((a): Cell[] => {
       const s = sub.get(`${a.id}|${e.id}`);
@@ -84,7 +87,7 @@ export async function exportWholeClass(cls: ClassRow, enrollments: Enrollment[])
   ], [5, 13, 28, ...asg.flatMap(() => [24, 8])]);
 
   const g = new Map(grades.map((x) => [x.enrollment_id, x]));
-  sheet(wb, "Điểm", [
+  sheet(XLSX, wb, "Điểm", [
     ["STT", "MSSV", "Họ tên", "Có mặt", "Vắng P", "Vắng KP", "TX", "TT", "BT", "GK", "CK", "Chuyên cần"],
     ...roster.map((e, i) => {
       const r = g.get(e.id);
@@ -93,7 +96,7 @@ export async function exportWholeClass(cls: ClassRow, enrollments: Enrollment[])
     }),
   ], [5, 13, 28, 8, 8, 8, 7, 7, 7, 7, 7, 22]);
 
-  sheet(wb, "Nhóm", [
+  sheet(XLSX, wb, "Nhóm", [
     ["Loại", "Nhóm", "Đề tài", "Điểm nhóm", "Trưởng nhóm", "Thành viên"],
     ...groups.map((gr) => {
       const mem = roster.filter((e) => (gr.kind === "TT" ? e.tt_group_id : e.ck_group_id) === gr.id);
@@ -103,7 +106,7 @@ export async function exportWholeClass(cls: ClassRow, enrollments: Enrollment[])
     }),
   ], [12, 12, 30, 10, 22, 80]);
 
-  sheet(wb, "Đơn từ", [
+  sheet(XLSX, wb, "Đơn từ", [
     ["MSSV", "Họ tên", "Loại", "Ngày", "Số điểm", "Lý do", "Trạng thái", "Gửi lúc"],
     ...reqs.map((r) => [...who(r.enrollment_id), REQ[r.type] ?? r.type, dmy(r.for_date), num(r.points), r.reason ?? "", ST[r.status] ?? r.status, vnDT(r.created_at)]),
   ], [13, 28, 14, 11, 8, 40, 11, 20]);

@@ -4,6 +4,11 @@ import { sb } from "./supabase/client";
 
 export type SqlStep = { v: number; file: string; label: string; probe: () => PromiseLike<{ error: { message: string; code?: string } | null }> };
 
+/** File chỉ đổi hàm / chính sách (không có bảng mới để dò): đọc số phiên bản app_schema_version(). */
+const atLeast = (v: number) =>
+  sb().rpc("app_schema_version").then(({ data, error }) =>
+    error ? { error } : { error: typeof data === "number" && data >= v ? null : { message: `schema version ${data} does not exist`, code: "42883" } });
+
 /** Các file SQL nâng cấp gần đây (supabase/nang-cap/), mỗi file dò bằng một bảng / cột / hàm nó tạo ra. */
 export const SQL_STEPS: SqlStep[] = [
   { v: 16, file: "2026-12-11-dot-cai-tien.sql", label: "Hạn nộp điểm, lịch dạy chung, Hôm nay", probe: () => sb().from("grade_rules").select("id").limit(0) },
@@ -14,6 +19,7 @@ export const SQL_STEPS: SqlStep[] = [
   { v: 21, file: "2026-12-14-hoi-dap.sql", label: "Hỏi đáp sinh viên cố vấn", probe: () => sb().from("qa_channels").select("id").limit(0) },
   { v: 22, file: "2026-12-14-an-toan-hieu-nang.sql", label: "Dọn cảnh báo an toàn / hiệu năng", probe: () => sb().rpc("app_schema_version") },
   { v: 23, file: "2026-12-14-viec-bao-cao.sql", label: "Loại việc, trạng thái, báo cáo tháng", probe: () => sb().from("my_item_types").select("id").limit(0) },
+  { v: 24, file: "2026-12-15-rls-nhanh-hon.sql", label: "Chính sách bảo mật chạy nhanh hơn", probe: () => atLeast(24) },
 ];
 
 /** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */

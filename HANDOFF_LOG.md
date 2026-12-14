@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 20: tối ưu tốc độ + tiết kiệm lượt AI (1 PR, 1 file SQL)
+Thầy giao tối ưu toàn bộ trong đêm 14→15/12 (được merge và chạy SQL an toàn).
+- `0024_rls_nhanh_hon.sql` (+ kiểm thử PGlite): viết lại mọi chính sách RLS trong public, bọc `auth.uid()`, `is_teacher()`, `is_admin()`, `my_student_id()`, `can_edit_grade_rules()` thành `(select …)` (cảnh báo Auth RLS Initialization Plan, 29 chỗ). Dùng ALTER POLICY, không xoá gì. File chạy một lần: `supabase/nang-cap/2026-12-15-rls-nhanh-hon.sql`. `app_schema_version()` = 24; Tình trạng hệ thống dò bằng số phiên bản (`atLeast`).
+- `xlsx` chỉ tải khi bấm xuất / nhập (export.ts, class-export.ts, parse-xlsx.ts, programs.tsx): trang lớp nhẹ hơn.
+- Email → AI: `compactMailText` (link thành tên miền, bỏ trích dẫn thư cũ khi thư mới đủ dài, tối đa 8000 ký tự); `fast` = thinkingBudget 0.
+- Vercel: thêm biến `GEMINI_MODEL=gemini-flash-lite-latest` (production + preview), không đụng khoá.
+
+Cần A: không có.
+
 ## 2026-12-14 · Claude B — Bước 19: giao diện iPhone + lỗi hết lượt Gemini (1 PR, không có SQL)
 Thầy dùng iPhone Pro Max, thấy giao diện điện thoại chưa ổn; email lỗi "hết lượt AI" lặp dài.
 - `viewportFit: cover` + chừa vùng tai thỏ / thanh home (`env(safe-area-inset-*)`) cho header, nội dung, thanh điều hướng dưới, chuông, hộp thoại (cả trang sinh viên).
