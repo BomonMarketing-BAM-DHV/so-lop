@@ -2,6 +2,17 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-14 · Claude B — Bước 19: giao diện iPhone + lỗi hết lượt Gemini (1 PR, không có SQL)
+Thầy dùng iPhone Pro Max, thấy giao diện điện thoại chưa ổn; email lỗi "hết lượt AI" lặp dài.
+- `viewportFit: cover` + chừa vùng tai thỏ / thanh home (`env(safe-area-inset-*)`) cho header, nội dung, thanh điều hướng dưới, chuông, hộp thoại (cả trang sinh viên).
+- Màn cảm ứng (`pointer: coarse`): ô nhập ≥16px để Safari không tự phóng to (thêm `IosViewport` đặt maximum-scale=1 chỉ trên iOS); nút chỉ có biểu tượng tối thiểu 44px. Ô chọn nhỏ cố ý dùng `data-compact`.
+- Hộp thoại trên điện thoại bám phía trên để bàn phím không che ô nhập.
+- Bảng rộng cuộn ngang (min-w) thay vì ép chữ.
+- Email: tách `ShellFrame` khỏi TeacherShell; email lỗi / đang chờ gom vào một khối thu gọn, lỗi chung ghi một lần, nút nhỏ; tiêu đề chiếm hết hàng; chỉ hiện 6 email, có nút Xem thêm.
+- Gemini 429: đọc `details` để phân biệt hết lượt theo ngày / theo phút, ghi log `gemini 429` (không có khoá); hết lượt ngày thì không thử lại cùng model, cron dừng lấy email mới trong lượt chạy đó.
+
+Cần A: không có.
+
 ## 2026-12-14 · Claude B — Bước 18: sửa giao diện Việc của tôi (1 PR, không có SQL)
 Thầy báo trang Việc của tôi khó đọc: ô trạng thái chiếm cả hàng, tiêu đề bị ép mỗi dòng một chữ.
 - Nguyên nhân: `MirrorSelect` có sẵn `w-full`; `cx` chỉ nối chuỗi nên `w-auto` không thắng. Ô chọn cần độ rộng riêng phải dùng `w-auto!` (như các trang Bộ môn).

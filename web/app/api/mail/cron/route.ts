@@ -28,11 +28,12 @@ export async function POST(req: Request) {
   let ok = 0;
   let failed = 0;
   let created = 0;
+  let quotaHit = false;
   // 3 email song song; gần hết giờ thì thôi nhận email mới (giữ chỗ hết hạn sau 15 phút, lần sau đọc tiếp)
   const queue = [...mails];
   await Promise.all(
     Array.from({ length: 3 }, async () => {
-      for (let m = queue.shift(); m && Date.now() < deadline; m = queue.shift()) {
+      for (let m = queue.shift(); m && Date.now() < deadline && !quotaHit; m = queue.shift()) {
         try {
           const r = await readMail({ from: m.sender, subject: m.subject, date: m.received_at, text: m.body }, { timeoutMs: 90_000 });
           const { data: n, error: e2 } = await sb.rpc("mail_cron_store", { p_secret: secret, p_mail: m.id, p_summary: r.summary, p_items: r.items });
@@ -41,11 +42,13 @@ export async function POST(req: Request) {
           ok++;
         } catch (e) {
           failed++;
+          // Google báo hết lượt: dừng cả lượt chạy này (đọc tiếp chỉ tốn lượt và thêm lỗi); email còn lại đọc ở lần sau
+          if (e instanceof AiError && e.quota) quotaHit = true;
           const msg = e instanceof AiError ? e.message : "Không đọc được email này.";
           await sb.rpc("mail_cron_store", { p_secret: secret, p_mail: m.id, p_summary: null, p_items: null, p_error: msg });
         }
       }
     }),
   );
-  return json({ mails: mails.length, ok, failed, created });
+  return json({ mails: mails.length, ok, failed, created, quotaHit });
 }

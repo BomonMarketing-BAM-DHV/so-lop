@@ -86,6 +86,14 @@ describe("Gemini", () => {
   it("báo lỗi dễ hiểu: hết lượt miễn phí, bị chặn, kết quả hỏng", async () => {
     reply({ status: 429, body: { error: { message: "quota" } } }, { status: 429, body: { error: { message: "quota" } } }, { status: 429, body: { error: { message: "quota" } } }); // thử, thử lại, model dự phòng
     await expect(extractTask([{ kind: "text", text: "x" }], "")).rejects.toThrow(/hết lượt dùng AI miễn phí/);
+    // Google ghi rõ hết lượt trong ngày của gói miễn phí: không thử lại cùng model, chuyển ngay model dự phòng
+    const day = { status: 429, body: { error: { code: 429, message: "quota", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaMetric: "generativelanguage.googleapis.com/generate_content_free_tier_requests", quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaDimensions: { model: "gemini-2.5-flash" } }] }] } } };
+    reply(day, day);
+    const err = await extractTask([{ kind: "text", text: "x" }], "").catch((x) => x);
+    expect(calls.map((c) => c.url.split("/models/")[1])).toEqual(["gemini-flash-latest:generateContent", "gemini-2.5-flash:generateContent"]);
+    expect(err).toBeInstanceOf(AiError);
+    expect(err.quota).toBe("day");
+    expect(err.message).toMatch(/hết lượt AI trong ngày của gói miễn phí/);
     reply({ body: { promptFeedback: { blockReason: "SAFETY" } } });
     await expect(extractTask([{ kind: "text", text: "x" }], "")).rejects.toBeInstanceOf(AiError);
     reply({ body: { candidates: [{ content: { parts: [{ text: "không phải JSON" }] }, finishReason: "STOP" }] } });

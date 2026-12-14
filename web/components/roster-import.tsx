@@ -132,7 +132,7 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
             {bad.length > 0 && <Badge tone="amber">{bad.length} dòng bỏ qua</Badge>}
           </div>
           <div className="max-h-72 overflow-auto rounded-xl border border-white/10 bg-galaxy-panel/80">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[26rem] text-sm">
               <thead className="sticky top-0 bg-galaxy-panel text-left text-xs text-slate-300">
                 <tr>
                   <th className="px-2 py-1.5">Dòng</th>

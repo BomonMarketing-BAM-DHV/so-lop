@@ -49,8 +49,8 @@ export function StudentShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2">
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/95 pt-[env(safe-area-inset-top)] md:bg-[#0B0F29]/85 md:backdrop-blur-xl">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-2">
           <Link href="/sv" className="flex items-center gap-2 font-semibold text-slate-50">
             <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white shadow-glow-cyan">
               <GraduationCap size={16} />
@@ -62,13 +62,13 @@ export function StudentShell({ children }: { children: ReactNode }) {
               {profile.full_name}
               {profile.student_code && <span className="block font-mono text-slate-400">{profile.student_code}</span>}
             </span>
-            <Button variant="ghost" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất">
-              <LogOut size={16} />
+            <Button variant="ghost" className="h-11 min-w-11 px-2.5 md:h-auto md:min-w-0 md:px-3.5" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất">
+              <LogOut size={17} />
             </Button>
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-3xl px-4 py-5">
+      <div className="mx-auto max-w-3xl pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-5">
         {profile.student_code ? (
           children
         ) : (

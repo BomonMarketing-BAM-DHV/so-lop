@@ -1,6 +1,6 @@
 "use client";
 // Việc của tôi (0019): việc / lịch cá nhân, email tự thành việc + hạn chót, thiết lập tự động (lịch + email).
-import { CalendarClock, CalendarDays, Check, Copy, FileText, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { CalendarClock, CalendarDays, Check, ChevronDown, Copy, FileText, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiEnabled, prepareFile } from "@/lib/ai-client";
@@ -19,14 +19,7 @@ import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeM
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
 
 const PRIO: Record<string, string> = { high: "Quan trọng", urgent: "Gấp" };
-// Email chưa đọc được: lịch nền tự đọc lại (0020) — giãn cách khi lỗi, thôi sau 8 lần hoặc khi email quá 7 ngày.
-function retryNote(m: MailItem) {
-  if ((m.attempts ?? 0) >= 8 || Date.now() - Date.parse(m.created_at) > 7 * 86400e3) return "Đã thôi tự đọc lại. Bấm Đọc lại khi cần.";
-  if (m.next_try_at && Date.parse(m.next_try_at) > Date.now()) {
-    return `Tự đọc lại lúc ${new Date(m.next_try_at).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" })}.`;
-  }
-  return "Sẽ tự đọc lại trong ít phút.";
-}
+// Email chưa đọc được: lịch nền tự đọc lại (0020) — giãn cách khi lỗi, thôi sau 8 lần hoặc khi email quá 7 ngày (xem StuckMails).
 const vnDate = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "short", day: "2-digit", month: "2-digit" });
 const whenText = (i: Pick<MyItem, "starts_at" | "ends_at" | "all_day" | "kind">) => {
   if (!i.starts_at) return "Chưa có hạn";
@@ -161,7 +154,7 @@ export function MyWork() {
         {mails.length === 0 ? (
           <p className="text-sm text-slate-400">Chưa có email nào. Bật “Tự động lấy email” ở dưới, hoặc bấm “Đọc email (AI)” để dán một email.</p>
         ) : (
-          <ul className="divide-y divide-white/10">{mails.map((m) => <MailRow key={m.id} m={m} ai={ai} onChange={act} />)}</ul>
+          <MailList mails={mails} ai={ai} onChange={act} />
         )}
       </Card>
 
@@ -231,43 +224,139 @@ const STATUS: Record<MailItem["status"], { t: string; tone: "slate" | "amber" | 
   error: { t: "Lỗi", tone: "rose" },
 };
 
-function MailRow({ m, ai, onChange }: { m: MailItem; ai: boolean; onChange: (fn: () => Promise<unknown>) => void }) {
-  const [review, setReview] = useState(false);
+const isStuck = (m: MailItem) => m.status === "error" || m.status === "queued";
+const SHOW = 6;
+
+/** Danh sách "Email đã đọc": email chưa đọc được gom thành 1 khối thu gọn ở đầu, các email còn lại mỗi email 1 dòng. */
+export function MailList({ mails, ai, onChange }: { mails: MailItem[]; ai: boolean; onChange: (fn: () => Promise<unknown>) => void }) {
+  const [more, setMore] = useState(false);
+  const stuck = mails.filter(isStuck);
+  const rest = mails.filter((m) => !isStuck(m));
+  const shown = more ? rest : rest.slice(0, SHOW);
+  return (
+    <div className="space-y-2">
+      {stuck.length > 0 && <StuckMails mails={stuck} ai={ai} onChange={onChange} />}
+      {shown.length > 0 && <ul className="divide-y divide-white/10">{shown.map((m) => <MailRow key={m.id} m={m} onChange={onChange} />)}</ul>}
+      {rest.length > SHOW && (
+        <button type="button" onClick={() => setMore((v) => !v)} className="min-h-11 w-full rounded-xl text-sm text-cyan-300 hover:bg-white/5">
+          {more ? "Thu gọn" : `Xem thêm ${rest.length - SHOW} email`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function stuckNote(mails: MailItem[]) {
+  const now = Date.now();
+  if (mails.every((m) => (m.attempts ?? 0) >= 8 || now - Date.parse(m.created_at) > 7 * 86400e3)) return "Đã thôi tự đọc lại.";
+  const next = mails.map((m) => m.next_try_at).filter((t): t is string => !!t && Date.parse(t) > now).sort()[0];
+  return next ? `Tự đọc lại từ ${new Date(next).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" })}.` : "Sẽ tự đọc lại trong ít phút.";
+}
+
+/** Email lỗi / chờ đọc: 1 khối, lỗi chung chỉ ghi 1 lần, bấm mở mới thấy từng email. */
+function StuckMails({ mails, ai, onChange }: { mails: MailItem[]; ai: boolean; onChange: (fn: () => Promise<unknown>) => void }) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Lỗi gặp nhiều nhất: ghi 1 lần ở đầu khối; email nào lỗi khác mới ghi riêng
+  const count = new Map<string, number>();
+  for (const m of mails) if (m.error) count.set(m.error, (count.get(m.error) ?? 0) + 1);
+  const common = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const note = stuckNote(mails);
+  // Đọc lại lần lượt từng email (không song song, đỡ chạm giới hạn lượt của Google); lỗi thì dừng
+  const readAll = () => {
+    setBusy(true);
+    onChange(async () => {
+      try {
+        for (const m of mails) await processMail(m.id);
+      } finally {
+        setBusy(false);
+      }
+    });
+  };
+  return (
+    <div className="rounded-xl border border-rose-300/20 bg-rose-400/[0.06]">
+      <div className="flex items-center gap-1 p-1">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-white/5">
+          <ChevronDown size={16} className={cx("shrink-0 text-rose-200 transition-transform", open && "rotate-180")} aria-hidden />
+          <span className="min-w-0">
+            <span className="font-medium text-rose-100">{mails.length} email chưa đọc được</span>
+            <span className="block text-xs text-slate-400">{ai ? note : "Chưa bật AI trên máy chủ."}</span>
+          </span>
+        </button>
+        {ai && (
+          <Button variant="secondary" className="min-h-11 shrink-0 px-3 text-xs md:min-h-0 md:py-1.5" disabled={busy} onClick={readAll}>
+            <RefreshCw size={13} className={busy ? "animate-spin" : ""} aria-hidden /> Đọc lại hết
+          </Button>
+        )}
+      </div>
+      {common && <p className="px-3 pb-2 text-xs text-rose-200/90">{common}</p>}
+      {open && (
+        <ul className="divide-y divide-white/10 border-t border-white/10">
+          {mails.map((m) => (
+            <li key={m.id} className="flex items-start gap-1 py-1.5 pr-1 pl-3">
+              <div className="min-w-0 flex-1 py-1">
+                <p className="line-clamp-2 text-sm text-slate-100">{m.subject || "(Không tiêu đề)"}</p>
+                <p className="truncate text-xs text-slate-400">
+                  {m.status === "queued" ? "Chờ đọc · " : ""}{senderName(m.sender)}{m.received_at ? ` · ${vnDateTime(m.received_at)}` : ""}
+                </p>
+                {m.error && m.error !== common && <p className="text-xs text-rose-300">{m.error}</p>}
+              </div>
+              {ai && <MailRetry id={m.id} onChange={onChange} />}
+              <MailDelete id={m.id} onChange={onChange} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** "Phòng Đào tạo <daotao@…>" → "Phòng Đào tạo" (địa chỉ đầy đủ vẫn ở title khi rê chuột). */
+const senderName = (s: string | null) => (s ? s.replace(/\s*<[^>]*>\s*$/, "").replace(/^"|"$/g, "") || s : "");
+
+function MailRetry({ id, onChange }: { id: string; onChange: (fn: () => Promise<unknown>) => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button type="button" disabled={busy} aria-label="Đọc lại email này" title="Đọc lại"
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-50"
+      onClick={() => { setBusy(true); onChange(async () => { try { await processMail(id); } finally { setBusy(false); } }); }}>
+      <RefreshCw size={15} className={busy ? "animate-spin" : ""} aria-hidden />
+    </button>
+  );
+}
+
+function MailDelete({ id, onChange }: { id: string; onChange: (fn: () => Promise<unknown>) => void }) {
+  return (
+    <button type="button" aria-label="Xoá email khỏi danh sách" title="Xoá"
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-rose-300"
+      onClick={() => onChange(() => deleteMail(id))}>
+      <Trash2 size={15} aria-hidden />
+    </button>
+  );
+}
+
+function MailRow({ m, onChange }: { m: MailItem; onChange: (fn: () => Promise<unknown>) => void }) {
+  const [review, setReview] = useState(false);
   const st = STATUS[m.status];
   return (
-    <li className="py-2">
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone={st.tone}>{st.t}</Badge>
-            <span className="font-medium text-slate-100">{m.subject || "(Không tiêu đề)"}</span>
-          </div>
-          <div className="text-xs text-slate-400">
-            {m.sender ? `${m.sender} · ` : ""}{m.received_at ? vnDateTime(m.received_at) : ""}
-            {m.status === "done" && ` · ${m.created_count ? `đã thêm ${m.created_count} mục` : "không có việc cần làm"}`}
-          </div>
-          {m.summary && <p className="text-xs text-slate-300">{m.summary}</p>}
-          {m.error && <p className="text-xs text-rose-300">{m.error}</p>}
-          {(m.status === "queued" || m.status === "error") && ai && <p className="text-xs text-slate-400">{retryNote(m)}</p>}
+    <li className="flex items-start gap-1 py-2">
+      <div className="min-w-0 flex-1 space-y-0.5 py-0.5">
+        <p className="text-sm font-medium break-words text-slate-100">{m.subject || "(Không tiêu đề)"}</p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+          <Badge tone={st.tone}>{st.t}</Badge>
+          <span className="min-w-0 truncate" title={m.sender ?? undefined}>{senderName(m.sender)}{m.received_at ? ` · ${vnDateTime(m.received_at)}` : ""}</span>
+          {m.status === "done" && <span>{m.created_count ? `đã thêm ${m.created_count} mục` : "không có việc cần làm"}</span>}
         </div>
-        <div className="flex shrink-0 flex-wrap gap-1">
-          {m.status === "pending" && <Button className="px-2.5 py-1.5 text-xs" onClick={() => setReview(true)}>Xem {m.suggestions.length} mục</Button>}
-          {(m.status === "queued" || m.status === "error") && ai && (
-            <Button variant="secondary" className="px-2.5 py-1.5 text-xs" disabled={busy}
-              onClick={() => { setBusy(true); onChange(async () => { try { await processMail(m.id); } finally { setBusy(false); } }); }}>
-              <RefreshCw size={13} className={busy ? "animate-spin" : ""} aria-hidden /> Đọc lại
-            </Button>
-          )}
-          {(m.status === "pending" || m.status === "queued") && (
-            <Button variant="ghost" className="px-2.5 py-1.5 text-xs" onClick={() => onChange(() => setMailStatus(m.id, "ignored"))}>Bỏ qua</Button>
-          )}
-          <button className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-rose-300" aria-label="Xoá email khỏi danh sách"
-            onClick={() => onChange(() => deleteMail(m.id))}>
-            <Trash2 size={14} aria-hidden />
-          </button>
-        </div>
+        {m.summary && <p className="line-clamp-3 text-xs text-slate-300">{m.summary}</p>}
+        {m.status === "pending" && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            <Button className="min-h-9 px-3 py-1 text-xs" onClick={() => setReview(true)}>Xem {m.suggestions.length} mục</Button>
+            <Button variant="ghost" className="min-h-9 px-3 py-1 text-xs" onClick={() => onChange(() => setMailStatus(m.id, "ignored"))}>Bỏ qua</Button>
+          </div>
+        )}
       </div>
+      <MailDelete id={m.id} onChange={onChange} />
       <ItemDialog drafts={review ? m.suggestions : null} title={`Từ email: ${m.subject ?? ""}`} onClose={() => setReview(false)}
         onSave={async (d) => { await acceptMail(m, d); setReview(false); onChange(async () => {}); }} />
     </li>

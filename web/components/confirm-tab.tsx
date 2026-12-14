@@ -75,7 +75,7 @@ export function ConfirmTab({ cls, enrollments, grades }: { cls: ClassRow; enroll
       <ErrorText>{err}</ErrorText>
       <Card dense className="overflow-hidden">
         <div className="max-h-[65dvh] overflow-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[52rem] text-sm">
             <thead className="sticky top-0 z-10 bg-galaxy-panel text-left text-xs text-slate-300">
               <tr>
                 <th className="px-3 py-2">Sinh viên</th>

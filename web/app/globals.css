@@ -123,6 +123,23 @@ dialog::backdrop { background: rgb(3 5 16 / 0.6); backdrop-filter: blur(4px); }
   }
 }
 
+/* Điện thoại / máy tính bảng (rà soát iPhone Pro Max 14/12):
+   - Chữ trong ô nhập ≥ 16px: Safari trên iPhone tự phóng to trang khi chạm vào ô chữ nhỏ hơn 16px.
+     Bỏ qua ô trong bảng dày đặc (bảng điểm) và ô nhãn nhỏ (data-compact): những ô này nhờ maximum-scale ở ios-viewport.tsx.
+   - Nút biểu tượng có aria-label (thùng rác, đóng, sửa…) tối thiểu 44 × 44px cho dễ chạm (ngoài bảng; bảng đã có luật riêng ở trên). */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [data-compact]):not(table *),
+  textarea:not([data-compact]):not(table *),
+  select:not([data-compact]):not(table *) {
+    font-size: max(16px, 1em);
+  }
+  button[aria-label]:has(> svg):not(table *, [role="tab"]),
+  a[aria-label]:has(> svg):not(table *) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
   .sheen::after { display: none; }

@@ -1,6 +1,7 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { cx } from "./cx";
 
+// Điện thoại: globals.css nâng chữ trong ô nhập lên 16px để Safari không tự phóng to khi chạm vào ô.
 const FIELD =
   "w-full rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-sm text-slate-50 placeholder:text-slate-500 outline-none transition-colors focus:border-cyan-400/70 focus:bg-white/[0.08] focus:ring-2 focus:ring-cyan-400/25";
 

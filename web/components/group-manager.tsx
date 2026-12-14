@@ -130,7 +130,7 @@ export function GroupManager({ onClose, classId, enrollments, groupsOf, setGroup
           <p className="text-sm text-slate-300">Chưa có nhóm {kind}. Bấm <b>Thêm nhóm</b> hoặc <b>Chia nhóm tự động</b>.</p>
         ) : (
           <div className="max-h-[50dvh] overflow-auto rounded-xl border border-white/10">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[38rem] text-sm">
               <thead className="sticky top-0 z-10 bg-galaxy-panel text-left text-xs text-slate-300">
                 <tr>
                   <th className="px-2 py-2">Nhóm</th>
@@ -227,7 +227,8 @@ function PeerPanel({ group, members, kind, afterApply }: { group: Group; members
       {!rows ? (
         <p className="text-xs text-slate-400">Đang tải…</p>
       ) : (
-        <table className="w-full text-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[30rem] text-xs">
           <thead className="text-left text-slate-300">
             <tr>
               <th className="py-1">Thành viên</th>
@@ -256,7 +257,8 @@ function PeerPanel({ group, members, kind, afterApply }: { group: Group; members
               );
             })}
           </tbody>
-        </table>
+          </table>
+        </div>
       )}
       <p className="text-[11px] text-slate-400">Sinh viên chấm khi lớp bật “Mở đánh giá % đóng góp” ở Cài đặt. “Lệch” = tự chấm hoặc nhóm trưởng chấm khác trung bình quá ngưỡng.</p>
     </div>
