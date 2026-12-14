@@ -10,7 +10,7 @@ import {
   type Category, type CheckItem, type Comment, type Priority, type Task, type TaskStatus,
 } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
-import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "../ui";
+import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, LoadError, Select, Spinner, Textarea } from "../ui";
 import { CategoryBadge, CategoryManager } from "./categories";
 import { Attachments, removeTaskFiles } from "./attachments";
 import { CopyZaloButton } from "../copy-zalo";
@@ -100,7 +100,7 @@ export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null
     localStorage.setItem(VIEW_KEY, v);
   }
 
-  if (!tasks) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!tasks) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   const overdue = tasks.filter((t) => isOverdue(t)).length;
 
   return (

@@ -6,7 +6,7 @@ import { vnDateTime } from "@/lib/datetime";
 import { displayName, dueState, EVENT_KIND, isOverdue, sortTasks, STATUS, type DeptEvent, type Doc, type Task } from "@/lib/dept";
 import { addDays, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
-import { Badge, Card, cx, ErrorText, Spinner } from "../ui";
+import { Badge, Card, cx, LoadError, Spinner } from "../ui";
 import { fetchEvents } from "./calendar";
 import { AvatarStack, useDept } from "./shared";
 import { fetchTasks } from "./tasks";
@@ -38,7 +38,7 @@ export function DeptOverview({ go }: { go: (t: DeptTab) => void }) {
     Promise.resolve().then(load);
   }, [load]);
 
-  if (!data) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!data) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   const open = data.tasks.filter((t) => t.status !== "done");
   const overdue = open.filter((t) => isOverdue(t));
   const mine = open.filter((t) => t.assignees.includes(meId)).sort(sortTasks);

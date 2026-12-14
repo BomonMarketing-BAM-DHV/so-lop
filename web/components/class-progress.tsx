@@ -7,7 +7,7 @@ import { dmy } from "@/lib/schedule";
 import { CLOSE_STEPS, fetchProgress, markCloseout, START_STEPS, type CloseStep, type ProgressData } from "@/lib/progress";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, Enrollment, GradeRow } from "@/lib/types";
-import { Badge, Button, Card, cx, ErrorText, Notice, Spinner } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, LoadError, Notice, Spinner } from "./ui";
 
 const vnTime = (ts: string) => new Date(ts).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" });
 
@@ -75,7 +75,7 @@ export function ProgressTab({ cls, enrollments, grades, go, onPortalOpen }: {
     }
   }
 
-  if (!d) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!d) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   const noGk = enrollments.filter((e) => grades.get(e.id)?.gk == null).length;
   const noCk = enrollments.filter((e) => grades.get(e.id)?.ck == null).length;
   const startDone = START_STEPS.filter((s) => s.done(d)).length;

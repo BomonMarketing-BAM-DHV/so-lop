@@ -6,7 +6,7 @@ import { MessageCircle, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
-import { Badge, Button, Card, cx, ErrorText, Field, Input, ScrollTabs, Select, Spinner } from "../ui";
+import { Badge, Button, Card, cx, ErrorText, Field, Input, LoadError, ScrollTabs, Select, Spinner } from "../ui";
 import { QaKnowledge } from "./knowledge";
 import { QaQueue } from "./queue";
 import { QaSettings } from "./settings";
@@ -83,7 +83,7 @@ export function QaHub() {
   }, [sel]);
 
   const ch = list?.find((c) => c.id === sel);
-  if (!list) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!list) return err ? <LoadError>{err}</LoadError> : <Spinner />;
 
   if (!list.length || creating)
     return (

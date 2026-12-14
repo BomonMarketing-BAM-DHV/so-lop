@@ -8,7 +8,7 @@ import { readSheetRows } from "@/lib/import/parse-xlsx";
 import { KIND_LABEL, parseProgramSheet, TEMPLATE_HEADER, TEMPLATE_ROWS, type CourseKind, type ProgramRow } from "@/lib/import/program";
 import { sb, viError } from "@/lib/supabase/client";
 import { aiEnabled, postAi, prepareFile } from "@/lib/ai-client";
-import { Badge, Button, Card, Dialog, ErrorText, Field, Input, Notice, Select, Spinner, Textarea } from "../ui";
+import { Badge, Button, Card, Dialog, ErrorText, Field, Input, LoadError, Notice, Select, Spinner, Textarea } from "../ui";
 import { useDept } from "./shared";
 
 export type Program = { id: string; department_id: string; code: string | null; name: string; cohort: string | null; level: string | null; note: string | null };
@@ -82,7 +82,7 @@ export function ProgramsPanel() {
     loadPrograms("");
   }
 
-  if (!programs) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!programs) return err ? <LoadError>{err}</LoadError> : <Spinner />;
 
   return (
     <div className="space-y-3">

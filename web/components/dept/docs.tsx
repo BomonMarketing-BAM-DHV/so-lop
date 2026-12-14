@@ -7,7 +7,7 @@ import { DEPT_MAX_MB, deptFilePath, displayName, normalizeUrl, type Doc, type Fo
 import { dmy } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { mb } from "../assignments-tab";
-import { Button, Card, Dialog, ErrorText, Field, GlowDropzone, Input, Notice, Select, Spinner, Textarea } from "../ui";
+import { Button, Card, Dialog, ErrorText, Field, GlowDropzone, Input, LoadError, Notice, Select, Spinner, Textarea } from "../ui";
 import { openDeptFile } from "./attachments";
 import { removeStored, storeFile, type Store } from "@/lib/files";
 import { useDept } from "./shared";
@@ -110,7 +110,7 @@ export function DocsLibrary() {
     }
   }
 
-  if (!folders) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!folders) return err ? <LoadError>{err}</LoadError> : <Spinner />;
 
   return (
     <div className="space-y-3">

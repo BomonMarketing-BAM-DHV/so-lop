@@ -8,7 +8,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow } from "@/lib/types";
 import { NoticeAiButton } from "./notice-ai";
 import { SyllabusAiDialog, type Sess } from "./syllabus-ai";
-import { Button, Card, cx, ErrorText, Input, Notice, Spinner } from "./ui";
+import { Button, Card, cx, ErrorText, Input, LoadError, Notice, Spinner } from "./ui";
 
 type Row = Sess & { room: string | null; start_time: string | null; end_time: string | null; note: string | null };
 const hm = (t: string | null) => t?.slice(0, 5) ?? "";
@@ -51,7 +51,7 @@ export function SessionsTab({ cls }: { cls: ClassRow }) {
     setTimeout(() => setFlash((f) => (f === s.id ? null : f)), 800);
   }
 
-  if (!rows) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!rows) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">

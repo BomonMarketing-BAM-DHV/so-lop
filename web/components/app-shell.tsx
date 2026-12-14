@@ -8,7 +8,7 @@ import { APP_NAME } from "@/lib/brand";
 import { useAuth } from "./auth";
 import { LoginForm } from "./login-form";
 import { NotificationBell } from "./notification-bell";
-import { Button, Card, cx, Spinner } from "./ui";
+import { Button, Card, cx, Skeleton } from "./ui";
 
 export const TEACHER_NAV = [
   { href: "/", label: "Lớp học", icon: LayoutGrid },
@@ -17,6 +17,30 @@ export const TEACHER_NAV = [
   { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
   { href: "/hoi-dap", label: "Hỏi đáp", icon: MessageCircle },
 ];
+
+/** Khung trang giữ chỗ khi đang kiểm tra đăng nhập: đúng bố cục thật (thanh trên, vài thẻ, thanh dưới) để trang không nhảy. */
+function ShellSkeleton({ label = "Đang mở sổ lớp…" }: { label?: string }) {
+  return (
+    <div className="min-h-dvh" role="status" aria-live="polite">
+      <span className="sr-only">{label}</span>
+      <div className="sticky top-0 z-30 border-b border-white/10 bg-[#07091a]/70 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 py-2.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4">
+          <Skeleton className="h-8 w-8 rounded-xl" />
+          <Skeleton className="h-4 w-20" />
+          <Skeleton className="ml-auto h-8 w-24 rounded-xl" />
+        </div>
+      </div>
+      <div className="mx-auto max-w-7xl space-y-4 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:pt-5">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Khung trang giảng viên: kiểm tra đăng nhập + vai trò, thanh tiêu đề kính. */
 export function TeacherShell({ children, adminOnly }: { children: ReactNode; adminOnly?: boolean }) {
@@ -32,9 +56,9 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
       </main>
     );
   }
-  if (!ready) return <Spinner />;
+  if (!ready) return <ShellSkeleton />;
   if (!session) return <LoginForm />;
-  if (!profile) return <Spinner label="Đang tải hồ sơ…" />;
+  if (!profile) return <ShellSkeleton label="Đang tải hồ sơ…" />;
   const isAdmin = profile.role === "admin";
   if (profile.role === "student") return <GoStudent />;
   if ((profile.role !== "lecturer" && !isAdmin) || (adminOnly && !isAdmin)) {
