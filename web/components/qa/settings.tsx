@@ -1,9 +1,9 @@
 "use client";
 // Link chia sẻ (+ mã QR) và cài đặt của một trang hỏi đáp.
 import { Bell, BellOff, Copy, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
-import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { publicOrigin } from "@/lib/brand";
+import { qrSvg } from "@/lib/qr";
 import { sb, viError } from "@/lib/supabase/client";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Textarea } from "../ui";
 import type { QaChannel } from "./hub";
@@ -22,7 +22,7 @@ export function QaSettings({ channel, depts, onChanged }: { channel: QaChannel; 
   const [ok, setOk] = useState("");
 
   useEffect(() => {
-    QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#060818", light: "#ffffff" } }).then(setSvg).catch(() => setSvg(""));
+    qrSvg(link).then(setSvg).catch(() => setSvg(""));
   }, [link]);
 
   async function call(fn: () => PromiseLike<{ error: unknown }>, msg: string) {

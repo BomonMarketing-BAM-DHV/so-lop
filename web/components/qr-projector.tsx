@@ -2,8 +2,8 @@
 // Màn chiếu QR điểm danh: mã đổi mỗi phút (hàm qr_token), SV quét bằng điện thoại →
 // trang /sv/qr gọi qr_checkin. Mã của phút trước vẫn nhận, nên trễ vài giây không sao.
 import { Copy, Maximize2 } from "lucide-react";
-import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
+import { qrSvg } from "@/lib/qr";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow } from "@/lib/types";
 import type { SessionRow } from "./attendance-tab";
@@ -35,7 +35,7 @@ export function QrProjector({ cls, session, total, onClose, onPortal }: {
       const link = `${location.origin}/sv/qr?c=${cls.id}&n=${session.no}&s=${t.slot}&g=${encodeURIComponent(t.sig)}`;
       setUrl(link);
       setPresent(t.present);
-      setSvg(await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#060818", light: "#ffffff" } }));
+      setSvg(await qrSvg(link));
       setErr("");
     }
     tick();
