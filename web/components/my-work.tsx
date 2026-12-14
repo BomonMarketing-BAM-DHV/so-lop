@@ -1,0 +1,476 @@
+"use client";
+// Việc của tôi (0019): việc / lịch cá nhân, email tự thành việc + hạn chót, thiết lập tự động (lịch + email).
+import { CalendarClock, CalendarDays, Check, Copy, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, Sparkles, Trash2, Wand2 } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { aiEnabled, prepareFile } from "@/lib/ai-client";
+import { publicOrigin } from "@/lib/brand";
+import { dueIn, fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
+import { DEFAULT_QUERY, gmailScript } from "@/lib/mail-script";
+import {
+  acceptMail, addItems, calendarCronOn, deleteItem, deleteMail, disableInbox, enableInbox, fetchInbox, fetchMails, fetchMyItems,
+  processMail, readMailAi, setInboxAuto, setMailStatus, updateItem, type Inbox as InboxRow, type ItemDraft, type MailItem, type MyItem,
+} from "@/lib/my-items";
+import { viError } from "@/lib/supabase/client";
+import { copyText } from "@/lib/zalo";
+import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
+
+const PRIO: Record<string, string> = { high: "Quan trọng", urgent: "Gấp" };
+const vnDate = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "short", day: "2-digit", month: "2-digit" });
+const whenText = (i: Pick<MyItem, "starts_at" | "ends_at" | "all_day" | "kind">) => {
+  if (!i.starts_at) return "Chưa có hạn";
+  if (i.all_day) return `${vnDate(i.starts_at)} · cả ngày`;
+  const end = i.kind === "event" && i.ends_at ? `–${vnDateTime(i.ends_at).slice(0, 5)}` : "";
+  return `${vnDate(i.starts_at)} · ${vnDateTime(i.starts_at).slice(0, 5)}${end}`;
+};
+
+export function MyWork() {
+  const [items, setItems] = useState<MyItem[] | null>(null);
+  const [mails, setMails] = useState<MailItem[]>([]);
+  const [ai, setAi] = useState(false);
+  const [err, setErr] = useState("");
+  const [adding, setAdding] = useState<ItemDraft[] | null>(null);
+  const [reading, setReading] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [it, ms] = await Promise.all([fetchMyItems(), fetchMails()]);
+      setItems(it);
+      setMails(ms);
+      setErr("");
+    } catch (e) {
+      setErr(viError(e));
+      setItems((x) => x ?? []);
+    }
+  }, []);
+  useEffect(() => {
+    Promise.resolve().then(load);
+    aiEnabled().then(setAi);
+  }, [load]);
+
+  const tasks = useMemo(() => (items ?? []).filter((i) => i.kind === "task" && !i.done_at), [items]);
+  const doneTasks = useMemo(() => (items ?? []).filter((i) => i.kind === "task" && i.done_at), [items]);
+  const events = useMemo(() => (items ?? []).filter((i) => i.kind === "event"), [items]);
+  const pending = mails.filter((m) => m.status === "pending").length;
+
+  async function act(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+      await load();
+    } catch (e) {
+      setErr(viError(e));
+    }
+  }
+
+  function toggleDone(it: MyItem, done: boolean) {
+    const at = done ? new Date().toISOString() : null;
+    setItems((x) => x?.map((i) => (i.id === it.id ? { ...i, done_at: at } : i)) ?? x); // hiện ngay, lỗi thì tải lại
+    act(() => updateItem(it.id, { done_at: at }));
+  }
+
+  if (!items) return <Spinner label="Đang tải việc của tôi…" />;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={() => setAdding([blank("task")])}><Plus size={16} aria-hidden /> Thêm việc / lịch</Button>
+        {ai && <Button variant="secondary" onClick={() => setReading(true)}><Sparkles size={16} aria-hidden /> Đọc email (AI)</Button>}
+        <a href="#tu-dong" className="rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5">Tự động lấy lịch + email →</a>
+      </div>
+      <ErrorText>{err}</ErrorText>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="p-4">
+          <h2 className="mb-2 flex items-center gap-2 font-semibold"><ListTodo size={18} className="text-cyan-300" aria-hidden /> Việc cần làm <Badge tone="cyan">{tasks.length}</Badge></h2>
+          {tasks.length === 0 ? (
+            <p className="text-sm text-slate-400">Chưa có việc nào. Bấm “Thêm việc / lịch”, hoặc bật tự động đọc email ở dưới.</p>
+          ) : (
+            <ul className="divide-y divide-white/10">{tasks.map((t) => <ItemRow key={t.id} it={t} onChange={act} onDone={toggleDone} />)}</ul>
+          )}
+          {doneTasks.length > 0 && (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer text-slate-400">Đã xong trong 7 ngày ({doneTasks.length})</summary>
+              <ul className="divide-y divide-white/10">{doneTasks.map((t) => <ItemRow key={t.id} it={t} onChange={act} onDone={toggleDone} />)}</ul>
+            </details>
+          )}
+        </Card>
+        <Card className="p-4">
+          <h2 className="mb-2 flex items-center gap-2 font-semibold"><CalendarDays size={18} className="text-violet-300" aria-hidden /> Lịch sắp tới <Badge tone="violet">{events.length}</Badge></h2>
+          {events.length === 0 ? (
+            <p className="text-sm text-slate-400">Chưa có lịch họp / sự kiện. Lịch Outlook, Google đã kết nối hiện ở <Link href="/lich" className="text-cyan-300 hover:underline">Thời khoá biểu</Link>.</p>
+          ) : (
+            <ul className="divide-y divide-white/10">{events.map((t) => <ItemRow key={t.id} it={t} onChange={act} onDone={toggleDone} />)}</ul>
+          )}
+        </Card>
+      </div>
+
+      <Card className="p-4">
+        <h2 className="mb-2 flex items-center gap-2 font-semibold">
+          <Inbox size={18} className="text-emerald-300" aria-hidden /> Email đã đọc
+          {pending > 0 && <Badge tone="amber">{pending} chờ duyệt</Badge>}
+        </h2>
+        {mails.length === 0 ? (
+          <p className="text-sm text-slate-400">Chưa có email nào. Bật “Tự động lấy email” ở dưới, hoặc bấm “Đọc email (AI)” để dán một email.</p>
+        ) : (
+          <ul className="divide-y divide-white/10">{mails.map((m) => <MailRow key={m.id} m={m} ai={ai} onChange={act} />)}</ul>
+        )}
+      </Card>
+
+      <AutoSetup />
+
+      <ItemDialog drafts={adding} title="Thêm việc / lịch" onClose={() => setAdding(null)} onSave={async (d) => { await addItems(d); setAdding(null); await load(); }} />
+      <ReadMailDialog open={reading} onClose={() => setReading(false)} onSaved={async () => { setReading(false); await load(); }} />
+    </div>
+  );
+}
+
+const blank = (kind: "task" | "event"): ItemDraft => ({ kind, title: "", notes: null, starts_at: null, ends_at: null, all_day: false, location: null, priority: "normal" });
+
+function ItemRow({ it, onChange, onDone }: { it: MyItem; onChange: (fn: () => Promise<unknown>) => void; onDone: (it: MyItem, done: boolean) => void }) {
+  const due = it.kind === "task" && !it.done_at ? dueIn(it.starts_at) : null;
+  return (
+    <li className="flex items-start gap-3 py-2">
+      {it.kind === "task" ? (
+        <label className="mt-0.5 grid min-h-8 min-w-8 place-items-center">
+          <input type="checkbox" className="h-5 w-5 accent-emerald-400" checked={!!it.done_at} aria-label={`Xong: ${it.title}`}
+            onChange={(e) => onDone(it, e.target.checked)} />
+        </label>
+      ) : (
+        <CalendarClock size={18} className="mt-1.5 shrink-0 text-violet-300" aria-hidden />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className={cx("text-sm font-medium", it.done_at ? "text-slate-400 line-through" : "text-slate-50")}>{it.title}</div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+          <span className="tabular-nums">{whenText(it)}</span>
+          {due && <span className={due.late ? "font-medium text-rose-300" : "text-slate-300"}>{due.text}</span>}
+          {PRIO[it.priority] && <Badge tone={it.priority === "urgent" ? "rose" : "amber"}>{PRIO[it.priority]}</Badge>}
+          {it.source !== "manual" && <Badge tone="slate"><Mail size={11} aria-hidden /> {it.source === "ics" ? "Lời mời" : "Từ email"}</Badge>}
+          {it.location && <span className="inline-flex items-center gap-1"><MapPin size={11} aria-hidden /> {it.location}</span>}
+        </div>
+        {it.notes && <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-xs text-slate-400">{it.notes}</p>}
+      </div>
+      <button className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-rose-300" aria-label={`Xoá ${it.title}`}
+        onClick={() => confirm(`Xoá “${it.title}”?`) && onChange(() => deleteItem(it.id))}>
+        <Trash2 size={16} aria-hidden />
+      </button>
+    </li>
+  );
+}
+
+const STATUS: Record<MailItem["status"], { t: string; tone: "slate" | "amber" | "emerald" | "rose" | "cyan" }> = {
+  queued: { t: "Chờ đọc", tone: "cyan" },
+  pending: { t: "Chờ duyệt", tone: "amber" },
+  done: { t: "Đã xong", tone: "emerald" },
+  ignored: { t: "Bỏ qua", tone: "slate" },
+  error: { t: "Lỗi", tone: "rose" },
+};
+
+function MailRow({ m, ai, onChange }: { m: MailItem; ai: boolean; onChange: (fn: () => Promise<unknown>) => void }) {
+  const [review, setReview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const st = STATUS[m.status];
+  return (
+    <li className="py-2">
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge tone={st.tone}>{st.t}</Badge>
+            <span className="font-medium text-slate-100">{m.subject || "(Không tiêu đề)"}</span>
+          </div>
+          <div className="text-xs text-slate-400">
+            {m.sender ? `${m.sender} · ` : ""}{m.received_at ? vnDateTime(m.received_at) : ""}
+            {m.status === "done" && ` · ${m.created_count ? `đã thêm ${m.created_count} mục` : "không có việc cần làm"}`}
+          </div>
+          {m.summary && <p className="text-xs text-slate-300">{m.summary}</p>}
+          {m.error && <p className="text-xs text-rose-300">{m.error}</p>}
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-1">
+          {m.status === "pending" && <Button className="px-2.5 py-1.5 text-xs" onClick={() => setReview(true)}>Xem {m.suggestions.length} mục</Button>}
+          {(m.status === "queued" || m.status === "error") && ai && (
+            <Button variant="secondary" className="px-2.5 py-1.5 text-xs" disabled={busy}
+              onClick={() => { setBusy(true); onChange(async () => { try { await processMail(m.id); } finally { setBusy(false); } }); }}>
+              <RefreshCw size={13} className={busy ? "animate-spin" : ""} aria-hidden /> Đọc lại
+            </Button>
+          )}
+          {(m.status === "pending" || m.status === "queued") && (
+            <Button variant="ghost" className="px-2.5 py-1.5 text-xs" onClick={() => onChange(() => setMailStatus(m.id, "ignored"))}>Bỏ qua</Button>
+          )}
+          <button className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-rose-300" aria-label="Xoá email khỏi danh sách"
+            onClick={() => onChange(() => deleteMail(m.id))}>
+            <Trash2 size={14} aria-hidden />
+          </button>
+        </div>
+      </div>
+      <ItemDialog drafts={review ? m.suggestions : null} title={`Từ email: ${m.subject ?? ""}`} onClose={() => setReview(false)}
+        onSave={async (d) => { await acceptMail(m, d); setReview(false); onChange(async () => {}); }} />
+    </li>
+  );
+}
+
+/** Xem / sửa các mục trước khi lưu (thêm tay, AI đọc email, duyệt email chờ). */
+function ItemDialog({ drafts, title, onClose, onSave }: { drafts: ItemDraft[] | null; title: string; onClose: () => void; onSave: (d: ItemDraft[]) => Promise<void> }) {
+  const [rows, setRows] = useState<(ItemDraft & { on: boolean })[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [seen, setSeen] = useState<ItemDraft[] | null>(null);
+  if (seen !== drafts) {
+    // mở hộp thoại với danh sách mới → nạp lại các dòng (cách React khuyên: cập nhật trong lúc render)
+    setSeen(drafts);
+    setRows((drafts ?? []).map((d) => ({ ...d, on: true })));
+    setErr("");
+  }
+  const set = (i: number, p: Partial<ItemDraft & { on: boolean }>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...p } : x)));
+
+  async function save() {
+    const pick = rows.filter((r) => r.on).map(({ on: _on, ...d }) => d); // eslint-disable-line @typescript-eslint/no-unused-vars
+    if (pick.some((d) => !d.title.trim())) return setErr("Nhập tên cho mọi mục đã chọn.");
+    if (pick.some((d) => d.kind === "event" && !d.starts_at)) return setErr("Lịch họp / sự kiện cần ngày giờ bắt đầu.");
+    setBusy(true);
+    setErr("");
+    try {
+      await onSave(pick);
+    } catch (e) {
+      setErr(viError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={drafts != null} onClose={onClose} title={title} wide>
+      <div className="space-y-3">
+        {rows.length === 0 && <p className="text-sm text-slate-400">Không có việc hay lịch nào trong email này.</p>}
+        {rows.map((r, i) => (
+          <div key={i} className={cx("space-y-2 rounded-xl border border-white/10 p-3", !r.on && "opacity-50")}>
+            <div className="flex flex-wrap items-center gap-2">
+              {rows.length > 1 && <input type="checkbox" className="h-5 w-5 accent-cyan-400" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} aria-label={`Chọn mục ${i + 1}`} />}
+              <Select value={r.kind} onChange={(e) => set(i, { kind: e.target.value as ItemDraft["kind"] })} aria-label="Loại" className="w-auto">
+                <option value="task">Việc (có hạn)</option>
+                <option value="event">Lịch họp / sự kiện</option>
+              </Select>
+              <Input value={r.title} onChange={(e) => set(i, { title: e.target.value })} placeholder="Tên việc / sự kiện" aria-label="Tên" className="min-w-0 flex-1" />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Field label={r.kind === "event" ? "Bắt đầu" : "Hạn chót"}>
+                <Input type="datetime-local" value={toVNInput(r.starts_at)} onChange={(e) => set(i, { starts_at: fromVNInput(e.target.value), all_day: false })} />
+              </Field>
+              {r.kind === "event" ? (
+                <Field label="Kết thúc">
+                  <Input type="datetime-local" value={r.all_day ? "" : toVNInput(r.ends_at)} onChange={(e) => set(i, { ends_at: fromVNInput(e.target.value), all_day: false })} />
+                </Field>
+              ) : (
+                <Field label="Mức độ">
+                  <Select value={r.priority} onChange={(e) => set(i, { priority: e.target.value as ItemDraft["priority"] })}>
+                    <option value="normal">Bình thường</option>
+                    <option value="high">Quan trọng</option>
+                    <option value="urgent">Gấp</option>
+                  </Select>
+                </Field>
+              )}
+              <Field label="Địa điểm / link">
+                <Input value={r.location ?? ""} onChange={(e) => set(i, { location: e.target.value || null })} />
+              </Field>
+            </div>
+            <Textarea rows={2} value={r.notes ?? ""} onChange={(e) => set(i, { notes: e.target.value || null })} placeholder="Ghi chú" aria-label="Ghi chú" />
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" onClick={() => setRows((x) => [...x, { ...blank("task"), on: true }])}><Plus size={14} aria-hidden /> Thêm mục</Button>
+          <span className="flex-1" />
+          <ErrorText>{err}</ErrorText>
+          <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+          <Button onClick={save} disabled={busy || !rows.some((r) => r.on)}><Check size={16} aria-hidden /> Lưu {rows.filter((r) => r.on).length} mục</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Dán email / chọn ảnh chụp, PDF, file .eml / .txt / .ics → AI đọc → xem trước. */
+function ReadMailDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<{ mime: string; base64: string; name: string } | null>(null);
+  const [ics, setIcs] = useState<{ name: string; body: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [drafts, setDrafts] = useState<ItemDraft[] | null>(null);
+
+  async function take(f: File | undefined) {
+    if (!f) return;
+    setErr("");
+    try {
+      if (/\.ics$/i.test(f.name) || f.type === "text/calendar") {
+        setFile(null);
+        return setIcs({ name: f.name, body: await f.text() });
+      }
+      if (/\.(eml|txt)$/i.test(f.name) || f.type.startsWith("text/")) {
+        setIcs(null);
+        setFile(null);
+        return setText((await f.text()).slice(0, 55_000));
+      }
+      setIcs(null);
+      setFile(await prepareFile(f));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function run() {
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await readMailAi(ics ? { ics: ics.body } : { text, file });
+      setDrafts(r.items.length ? r.items : []);
+    } catch (e) {
+      setErr(viError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const reset = () => {
+    setText("");
+    setFile(null);
+    setIcs(null);
+    setDrafts(null);
+    setErr("");
+  };
+
+  return (
+    <>
+      <Dialog open={open && drafts == null} title="Đọc email bằng AI"
+        onClose={() => {
+          if (drafts != null) return; // hộp thoại tự đóng để mở bảng xem trước: giữ kết quả
+          reset();
+          onClose();
+        }}>
+        <div className="space-y-3">
+          <p className="text-sm text-slate-300">
+            Dán nội dung email (hoặc chụp màn hình, chọn file .eml / PDF). AI tìm việc phải làm, hạn chót, lịch họp → thầy/cô xem lại rồi mới lưu.
+            File lời mời họp <b>.ics</b> đọc thẳng, không gửi AI.
+          </p>
+          <Textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Dán email vào đây…" aria-label="Nội dung email"
+            onPaste={(e) => {
+              const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/"));
+              if (f) {
+                e.preventDefault();
+                take(f);
+              }
+            }} />
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-slate-200 ring-1 ring-white/15 hover:bg-white/10">
+              <Mail size={15} aria-hidden /> Chọn file (ảnh, PDF, .eml, .ics)
+              <input type="file" className="sr-only" accept="image/*,application/pdf,.eml,.txt,.ics,text/calendar" onChange={(e) => take(e.target.files?.[0])} />
+            </label>
+            {(file || ics) && <Badge tone="cyan">{(file ?? ics)!.name}</Badge>}
+          </div>
+          <p className="text-xs text-amber-200/90">Nội dung được gửi lên Gemini (Google). Khoá Gemini miễn phí: Google có thể dùng dữ liệu để cải tiến. Chỉ dán email công việc, không dán thư có điểm / danh sách sinh viên.</p>
+          <ErrorText>{err}</ErrorText>
+          <div className="flex justify-end">
+            <Button onClick={run} disabled={busy || (!text.trim() && !file && !ics)}>
+              <Wand2 size={16} aria-hidden /> {busy ? "Đang đọc…" : "Tìm việc + lịch"}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+      <ItemDialog drafts={drafts} title="Việc + lịch AI tìm được" onClose={() => setDrafts(null)}
+        onSave={async (d) => { await addItems(d.map((x) => ({ ...x, source: x.source ?? "mail" }))); reset(); onSaved(); }} />
+    </>
+  );
+}
+
+/** Thiết lập tự động: lịch Outlook / Google / lịch trường + email → việc. */
+function AutoSetup() {
+  const [box, setBox] = useState<InboxRow | null | undefined>(undefined);
+  const [cron, setCron] = useState<boolean | null>(null);
+  const [query, setQuery] = useState(DEFAULT_QUERY);
+  const [copied, setCopied] = useState(false);
+  const [err, setErr] = useState("");
+  const load = useCallback(() => fetchInbox().then(setBox, (e) => { setErr(viError(e)); setBox(null); }), []);
+  useEffect(() => {
+    Promise.resolve().then(load);
+    calendarCronOn().then(setCron, () => setCron(false));
+  }, [load]);
+  const script = box ? gmailScript(publicOrigin(), box.token, query) : "";
+  const run = (fn: () => Promise<unknown>) => fn().then(load, (e) => setErr(viError(e)));
+
+  return (
+    <div id="tu-dong" className="scroll-mt-20 space-y-4">
+      <FoldCard icon={CalendarDays} title="Tự động lấy lịch (Outlook trường, Google, lịch sự kiện của trường)" defaultOpen
+        summary={cron ? "Đồng bộ nền 30 phút / lần: đang chạy" : "Đồng bộ khi mở Thời khoá biểu"}>
+        <div className="space-y-2 text-sm text-slate-300">
+          <div className="flex flex-wrap gap-2">
+            {cron ? <Badge tone="emerald">Đồng bộ nền 30 phút / lần, kể cả khi tắt app</Badge> : <Badge tone="amber">Chưa có lịch chạy nền (quản trị chạy file SQL mới + bật pg_cron)</Badge>}
+          </div>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li><b>Outlook của trường (Microsoft 365):</b> Outlook web → Cài đặt → Lịch → Lịch được chia sẻ → <i>Phát hành lịch</i> → chọn “Có thể xem mọi chi tiết” → chép link <b>ICS</b>. Lời mời họp của trường, khoa (đã chấp nhận) nằm sẵn trong lịch này.</li>
+            <li><b>Google / Gmail cá nhân:</b> Google Calendar → Cài đặt của lịch → <i>Địa chỉ bí mật ở định dạng iCal</i>.</li>
+            <li><b>Lịch sự kiện của trường / khoa:</b> nếu trang của trường có nút “Đăng ký lịch / iCal / .ics” thì chép link đó. Lịch nhóm Microsoft 365 của khoa: nhờ người quản lý nhóm phát hành link ICS. Sự kiện chỉ gửi qua email thì bật “Tự động lấy email” bên dưới: AI tự ghi thành lịch.</li>
+            <li>Dán từng link vào <Link href="/cai-dat" className="text-cyan-300 hover:underline">Cài đặt → Lịch ngoài</Link> (tối đa 10 lịch). App tự cập nhật, nhắc trước 24 giờ qua chuông và thông báo trên điện thoại.</li>
+          </ol>
+          <p className="text-xs text-slate-400">Nếu trường tắt “Phát hành lịch”, Outlook báo không có mục này: cần IT cấp quyền Microsoft Graph (xem báo cáo trong PR).</p>
+        </div>
+      </FoldCard>
+
+      <FoldCard icon={Mail} title="Tự động lấy email → việc + hạn chót + lịch họp" defaultOpen={!box}
+        summary={box ? `Đang bật · đã nhận ${box.received} email${box.last_received_at ? ` · lần cuối ${vnDateTime(box.last_received_at)}` : ""}` : "Chưa bật"}>
+        <div className="space-y-3 text-sm text-slate-300">
+          <ErrorText>{err}</ErrorText>
+          <p className="rounded-xl bg-amber-400/10 p-3 text-xs text-amber-100 ring-1 ring-amber-300/30">
+            Email được gửi lên Gemini (Google) để đọc. Khoá Gemini <b>miễn phí</b>: Google có thể dùng dữ liệu để cải tiến sản phẩm. Hãy lọc chỉ email công việc
+            (ô “Email nào được gửi” bên dưới), không chuyển thư có điểm / danh sách sinh viên. Sổ lớp chỉ giữ người gửi, tiêu đề, tóm tắt; nội dung email xoá ngay sau khi đọc.
+          </p>
+          {box === undefined ? <Spinner label="Đang tải…" /> : !box ? (
+            <Button onClick={() => run(enableInbox)}><Mail size={16} aria-hidden /> Bật: tạo mã nhận email</Button>
+          ) : (
+            <>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 accent-emerald-400" checked={box.auto_create} onChange={(e) => run(() => setInboxAuto(e.target.checked))} />
+                <span><b>Tự tạo việc / lịch luôn</b> (bỏ chọn: AI chỉ đề xuất, thầy/cô bấm duyệt ở “Email đã đọc”)</span>
+              </label>
+
+              <div className="space-y-2 rounded-xl border border-white/10 p-3">
+                <h3 className="font-semibold text-slate-100">Gmail (cá nhân hoặc Google Workspace), làm 1 lần, khoảng 3 phút</h3>
+                <Field label="Email nào được gửi (cú pháp tìm kiếm của Gmail)" hint="Ví dụ chỉ email của trường: in:inbox newer_than:2d from:(vhu.edu.vn OR dhv.edu.vn)">
+                  <Input value={query} onChange={(e) => setQuery(e.target.value)} />
+                </Field>
+                <ol className="list-decimal space-y-1 pl-5">
+                  <li>Bấm <b>Chép script</b>.</li>
+                  <li>Mở <a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">script.google.com → Dự án mới</a> (đăng nhập đúng Gmail nhận email công việc). Xoá hết chữ có sẵn, dán script, bấm 💾 Lưu.</li>
+                  <li>Ở thanh trên chọn hàm <b>caiDat</b> → bấm <b>Chạy</b>. Google hỏi quyền: chọn tài khoản → <i>Nâng cao</i> → <i>Đi tới … (không an toàn)</i> → <i>Cho phép</i>. (Đây là script của chính thầy/cô nên Google báo “chưa xác minh”.)</li>
+                  <li>Xong. Cứ 15 phút script gửi email mới sang đây; việc + lịch hiện ở trang này và Thời khoá biểu.</li>
+                </ol>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={async () => { if (await copyText(script)) { setCopied(true); setTimeout(() => setCopied(false), 2000); } }}>
+                    <Copy size={15} aria-hidden /> {copied ? "Đã chép" : "Chép script"}
+                  </Button>
+                  <Button variant="ghost" onClick={() => confirm("Tạo mã mới? Script đang chạy sẽ ngừng nhận cho tới khi dán script mới.") && run(enableInbox)}>Tạo mã mới</Button>
+                  <Button variant="ghost" onClick={() => confirm("Tắt nhận email? Script trong Gmail sẽ bị từ chối.") && run(disableInbox)}>Tắt</Button>
+                </div>
+                <details>
+                  <summary className="cursor-pointer text-xs text-slate-400">Xem script</summary>
+                  <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-black/40 p-2 text-[11px] leading-snug text-slate-300">{script}</pre>
+                </details>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-white/10 p-3">
+                <h3 className="font-semibold text-slate-100">Outlook của trường (Microsoft 365)</h3>
+                <ol className="list-decimal space-y-1 pl-5">
+                  <li>
+                    Chuyển email công việc sang Gmail ở trên: <a href="https://outlook.office.com/mail/options/mail/rules" target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">Outlook → Cài đặt → Thư → Quy tắc</a> → <i>Thêm quy tắc mới</i> →
+                    điều kiện (vd “Từ” chứa tên miền của trường) → hành động <b>Chuyển tiếp tới</b> Gmail của thầy/cô → Lưu.
+                  </li>
+                  <li>
+                    Nếu Outlook gửi lại thư báo lỗi <b>5.7.520</b> (“does not allow external forwarding”): trường chặn tự chuyển tiếp ra ngoài. Khi đó:
+                    bấm <b>Chuyển tiếp</b> tay những thư quan trọng sang Gmail (không bị chặn), hoặc dùng nút <b>Đọc email (AI)</b> ở đầu trang để dán nội dung,
+                    hoặc nhờ IT của trường cho phép chuyển tiếp / cấp quyền Microsoft Graph.
+                  </li>
+                  <li>Lời mời họp gửi qua Outlook: bấm Chấp nhận → nằm trong lịch Outlook → tự về Sổ lớp qua link ICS ở mục trên.</li>
+                </ol>
+              </div>
+            </>
+          )}
+        </div>
+      </FoldCard>
+    </div>
+  );
+}

@@ -112,7 +112,27 @@ function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   );
 }
 
+function MineChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
+  const done = it.status === "done";
+  const ev = it.mine_kind === "event";
+  const at = it.all_day ? "cả ngày" : vnTime(it.due_at);
+  return (
+    <Link
+      href="/viec"
+      title={`${ev ? "Lịch" : "Việc của tôi"}: ${it.title} · ${at}${it.location ? ` · ${it.location}` : ""}`}
+      className={cx("block rounded-lg border px-2 py-1 text-xs", ev ? "border-violet-300/30 bg-violet-400/[0.09] hover:bg-violet-400/[0.17]" : "border-emerald-300/30 bg-emerald-400/[0.08] hover:bg-emerald-400/[0.16]", done && "opacity-60")}
+    >
+      <div className={cx("flex items-center gap-1", ev ? "text-violet-100" : "text-emerald-100")}>
+        {ev ? <CalendarClock size={11} aria-hidden /> : <ListTodo size={11} aria-hidden />}
+        <span className={cx("truncate font-medium", done && "line-through")}>{ev ? "" : "Việc: "}{it.title}</span>
+      </div>
+      {!compact && <div className="truncate text-slate-300 tabular-nums">{at}{it.location ? ` · ${it.location}` : ""}{done ? " · Xong" : ""}</div>}
+    </Link>
+  );
+}
+
 function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
+  if (it.kind === "mine") return <MineChip it={it} compact={compact} />;
   if (it.kind === "session") return <SessionChip it={it} compact={compact} />;
   if (it.kind === "task") return <TaskChip it={it} compact={compact} />;
   if (it.kind === "grade") return <GradeChip it={it} compact={compact} />;
@@ -202,7 +222,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     const add = (d: string, e: Entry) => m.set(d, [...(m.get(d) ?? []), e]);
     if (data?.key === key) {
       for (const it of data.items) {
-        const t = it.kind === "session" ? (it.start_time ?? "") : vnTime(it.due_at);
+        const t = it.kind === "session" ? (it.start_time ?? "") : it.all_day ? "00" : vnTime(it.due_at);
         add(it.at_date, { key: chipKey(it), sort: t || "99", it });
       }
     }
@@ -463,7 +483,7 @@ export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   }, [today, refreshKey]);
   const week = addDays(today, 6);
   const sessions = items?.filter((x) => x.kind === "session" && x.at_date <= week) ?? [];
-  const deadlines = items?.filter((x) => x.kind === "deadline" || x.kind === "grade" || (x.kind === "task" && x.status !== "done")) ?? [];
+  const deadlines = items?.filter((x) => x.kind === "deadline" || x.kind === "grade" || ((x.kind === "task" || x.kind === "mine") && x.status !== "done")) ?? [];
   const label = (iso: string) => (iso === today ? "Hôm nay" : iso === addDays(today, 1) ? "Ngày mai" : `${DOW[(new Date(iso + "T00:00:00Z").getUTCDay() + 6) % 7]} ${dm(iso)}`);
 
   return (
@@ -486,7 +506,10 @@ export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
         </ul>
       </div>
       <div>
-        <h2 className="mb-2 font-semibold">Hạn chót sắp tới</h2>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="font-semibold">Hạn chót & lịch họp sắp tới</h2>
+          <Link href="/viec" className="text-xs text-cyan-300 hover:underline">Việc của tôi →</Link>
+        </div>
         {items && deadlines.length === 0 && <p className="text-sm text-slate-400">Chưa có hạn chót nào trong 2 tuần tới.</p>}
         <ul className="space-y-1.5">
           {deadlines.map((it) => (

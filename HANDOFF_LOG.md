@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-14 · Claude B — Bước 14: lịch + email tự động (1 PR, 1 file SQL)
+Thầy yêu cầu tự triển khai luôn: đồng bộ lịch tốt nhất từ Outlook trường, mail / lịch cá nhân, lịch sự kiện của trường; email hằng ngày → việc + hạn tự động.
+- `0019_lich_mail_tu_dong.sql` (+ kiểm thử PGlite): lịch pg_cron `so-lop-calendar` đồng bộ link .ics 30 phút / lần (không cần mở app); `my_items` (Việc của tôi); `mail_inboxes` / `mail_items` + `mail_ingest` / `mail_store`. File chạy một lần: `supabase/nang-cap/2026-12-14-lich-mail-tu-dong.sql`.
+- Trang `/viec` "Việc của tôi"; mục trên Thời khoá biểu + Dashboard; chuông / Web Push nhắc 24 giờ.
+- Email: script Gmail (Apps Script của chính GV) → `/api/mail/inbound` → Gemini → việc + lịch. Outlook trường: quy tắc chuyển tiếp sang Gmail (trường có thể chặn, lỗi 5.7.520).
+- Playwright trên Supabase local: `smoke-lich-mail.cjs` đạt; 4 script cũ vẫn đạt.
+
+Cần A: không có.
+
 ## 2026-12-11 (khuya) · Claude B — Bước 13: hoàn thiện đợt 2 (1 PR, 1 file SQL)
 Thầy duyệt rà soát lần 2: toàn bộ danh sách A (11 sửa lỗi / giao diện) + B 1, 2, 3, 4, 5, 7, 10, 11; bỏ B6, B8; B9 chờ file mẫu.
 - `0018_hoan_thien.sql` (+ kiểm thử PGlite): bảng tin lớp, bước kết thúc học kỳ (tự tick việc bộ môn), Web Push (đăng ký thiết bị, lịch pg_cron 10 phút, không cần service_role). File chạy một lần: `supabase/nang-cap/2026-12-11-hoan-thien-dot-2.sql`.

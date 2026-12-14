@@ -74,7 +74,7 @@ function OutlookSection() {
   const [feeds, setFeeds] = useState<CalendarFeed[] | null>(null);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
-  const [src, setSrc] = useState<"outlook" | "google">("outlook");
+  const [src, setSrc] = useState<"outlook" | "google" | "school">("outlook");
   const [name, setName] = useState("Lịch Outlook");
   const [url, setUrl] = useState("");
   const [color, setColor] = useState<CatColor>("sky");
@@ -152,19 +152,19 @@ function OutlookSection() {
     <Card dense className="space-y-4 p-5">
       <div>
         <h2 className="flex items-center gap-2 font-semibold"><CalendarRange size={18} className="text-sky-300" aria-hidden /> Thêm lịch từ Outlook / Google (Gmail)</h2>
-        <p className="mt-1 text-sm text-slate-300">Lịch họp trong Outlook hoặc Google Calendar sẽ hiện trên Thời khoá biểu cùng lịch dạy và hạn công việc, kèm nhắc trước 24 giờ ở chuông thông báo.</p>
+        <p className="mt-1 text-sm text-slate-300">Lịch họp trong Outlook, Google Calendar hoặc lịch sự kiện của trường hiện trên Thời khoá biểu cùng lịch dạy và hạn công việc, tự cập nhật 30 phút / lần, nhắc trước 24 giờ ở chuông và thông báo trên điện thoại. Email công việc → việc + hạn chót: xem <a href="/viec#tu-dong" className="text-cyan-300 underline">Việc của tôi</a>.</p>
       </div>
 
       <div className="mirror flex w-fit rounded-xl p-0.5" role="tablist" aria-label="Lấy lịch từ">
-        {([["outlook", "Outlook (email trường)"], ["google", "Google (Gmail)"]] as const).map(([k, label]) => (
+        {([["outlook", "Outlook (email trường)"], ["google", "Google (Gmail)"], ["school", "Lịch sự kiện của trường"]] as const).map(([k, label]) => (
           <button
             key={k}
             role="tab"
             aria-selected={src === k}
             onClick={() => {
               setSrc(k);
-              setName((n) => (n === "Lịch Outlook" || n === "Lịch Google" ? (k === "google" ? "Lịch Google" : "Lịch Outlook") : n));
-              setColor((c) => (c === "sky" || c === "emerald" ? (k === "google" ? "emerald" : "sky") : c));
+              setName((n) => (["Lịch Outlook", "Lịch Google", "Lịch của trường"].includes(n) ? ({ outlook: "Lịch Outlook", google: "Lịch Google", school: "Lịch của trường" } as const)[k] : n));
+              setColor((c) => (["sky", "emerald", "amber"].includes(c) ? ({ outlook: "sky", google: "emerald", school: "amber" } as const)[k] : c));
             }}
             className={cx("rounded-lg px-3 py-1 text-sm", src === k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}
           >
@@ -196,9 +196,19 @@ function OutlookSection() {
           <li>Không thấy mục “Xuất bản lịch”: phòng IT của trường đã tắt tính năng này. Thầy/cô nhờ IT bật “Calendar publishing”.</li>
           <li>Chọn “Chỉ xem rảnh/bận” thì lịch chỉ hiện chữ “Busy”, không có tên cuộc họp.</li>
           <li>Link ICS giống chìa khoá: ai có link đều xem được lịch. App chỉ cho chính thầy/cô thấy link này. Muốn thu hồi: vào lại chỗ trên bấm <b>Huỷ xuất bản (Unpublish)</b>.</li>
-          <li>Outlook cập nhật bản xuất bản sau vài phút (đôi khi lâu hơn). App tự đồng bộ khi mở Thời khoá biểu (nếu đã quá 30 phút) và khi bấm “Đồng bộ ngay”.</li>
+          <li>Outlook cập nhật bản xuất bản sau vài phút (đôi khi lâu hơn). App tự đồng bộ 30 phút / lần kể cả khi đã tắt app (nếu quản trị đã chạy file SQL 0019), khi mở Thời khoá biểu và khi bấm “Đồng bộ ngay”.</li>
         </ul>
       </details>
+      ) : src === "school" ? (
+        <details className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm" open>
+          <summary className="cursor-pointer font-medium text-sky-200">Lịch sự kiện do trường / khoa tạo</summary>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-slate-300">
+            <li><b>Trường mời họp qua Outlook</b> (lời mời gửi tới email trường): bấm <b>Chấp nhận</b> trong Outlook là đủ. Sự kiện nằm trong lịch Outlook của thầy/cô và tự về Sổ lớp qua link ở tab “Outlook”.</li>
+            <li><b>Trang web / cổng thông tin của trường có lịch sự kiện</b>: tìm nút “Đăng ký lịch”, “iCal”, “.ics”, “Thêm vào lịch” (Subscribe). Chép link đó, dán vào ô bên dưới.</li>
+            <li><b>Lịch nhóm Microsoft 365 / Teams của khoa</b>: người quản lý nhóm vào Outlook → lịch nhóm → <b>Xuất bản lịch</b> → gửi link ICS cho các thầy cô dán vào đây.</li>
+            <li><b>Sự kiện chỉ gửi bằng email</b> (thông báo hội thảo, lịch coi thi…): bật “Tự động lấy email” ở trang <a href="/viec#tu-dong" className="text-cyan-300 underline">Việc của tôi</a>. AI tự ghi thành lịch họp.</li>
+          </ol>
+        </details>
       ) : (
         <details className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm" open>
           <summary className="cursor-pointer font-medium text-sky-200">Cách lấy link lịch .ics từ Google Calendar (Gmail), khoảng 1 phút</summary>
@@ -219,7 +229,7 @@ function OutlookSection() {
             <li>Không dùng “Địa chỉ công khai” hay link “Nhúng” (embed): hai link đó không có chi tiết cuộc họp nếu lịch không công khai.</li>
             <li>Gmail của trường (Google Workspace) không có ô “Địa chỉ bí mật”: quản trị của trường đã tắt; thầy/cô dùng Gmail cá nhân hoặc nhờ IT bật.</li>
             <li>Link bí mật giống chìa khoá: ai có link đều xem được lịch. Muốn thu hồi: cũng ở chỗ đó bấm <b>Đặt lại</b> (Reset), rồi dán link mới vào app.</li>
-            <li>Muốn lấy nhiều lịch Google (lịch cá nhân, lịch lớp…): lặp lại cho từng lịch, tối đa 5 lịch.</li>
+            <li>Muốn lấy nhiều lịch Google (lịch cá nhân, lịch lớp…): lặp lại cho từng lịch, tối đa 10 lịch.</li>
           </ul>
         </details>
       )}
