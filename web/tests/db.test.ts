@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql", "0022_an_toan_hieu_nang.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql", "0022_an_toan_hieu_nang.sql", "0023_viec_bao_cao.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -1398,5 +1398,80 @@ describe("0022: dọn cảnh báo an toàn / hiệu năng", () => {
   it("chạy lại file 0022 vẫn được, và chạy được trên database chưa có 0021", async () => {
     await db.exec(sql("0022_an_toan_hieu_nang.sql"));
     expect(sql("0022_an_toan_hieu_nang.sql")).not.toMatch(/qa_/);
+  });
+});
+
+describe("0023: việc kiểu Notion + báo cáo tháng", () => {
+  const G1 = "00000000-0000-0000-0000-000000002301"; // GV làm báo cáo
+  const G2 = "00000000-0000-0000-0000-000000002302"; // GV khác cùng bộ môn
+  let D = "";
+  // Phần trước chạy lại file cũ (0019 tạo lại bảng / hàm): chạy lại 0023 như thứ tự thật.
+  beforeAll(async () => {
+    await db.exec(sql("0023_viec_bao_cao.sql"));
+    await as(T1, `select admin_invite_lecturer('gv2301@example.com'), admin_invite_lecturer('gv2302@example.com')`);
+    await signUp(G1, "gv2301@example.com");
+    await signUp(G2, "gv2302@example.com");
+    D = (await as<{ id: string }>(T1, `select create_department('BM 0023') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2), dept_set_member($1, $3)`, [D, G1, G2]);
+  });
+
+  it("loại việc riêng: chỉ người tạo thấy, không gắn được loại của người khác", async () => {
+    const ty = (await as<{ id: string }>(G1, `insert into my_item_types (name, in_report) values ('Học cá nhân', true) returning id`))[0].id;
+    expect(await as(G2, `select * from my_item_types`)).toHaveLength(0);
+    await expect(as(G2, `insert into my_items (kind, title, type_id) values ('task', 'x', $1)`, [ty])).rejects.toThrow(/Loại việc/);
+    await expect(as(S1, `insert into my_item_types (name) values ('x')`)).rejects.toThrow(/row-level security/);
+    const it = (await as<{ status: string }>(G1, `insert into my_items (kind, title, type_id) values ('task', 'Đọc tài liệu NCS', $1) returning status`, [ty]))[0];
+    expect(it.status).toBe("todo");
+  });
+
+  it("trạng thái và done_at luôn khớp, kể cả khi app cũ chỉ đổi done_at", async () => {
+    const id = (await as<{ id: string }>(G1, `insert into my_items (kind, title) values ('task', 'Viết đề cương') returning id`))[0].id;
+    expect(await as(G1, `update my_items set status = 'doing' where id = $1 returning status, done_at`, [id])).toEqual([{ status: "doing", done_at: null }]);
+    const r = await as<{ status: string; done_at: string | null }>(G1, `update my_items set done_at = now() where id = $1 returning status, done_at`, [id]);
+    expect(r[0].status).toBe("done");
+    expect(await as(G1, `update my_items set done_at = null where id = $1 returning status`, [id])).toEqual([{ status: "todo" }]);
+    const d = await as<{ done_at: string | null }>(G1, `update my_items set status = 'done' where id = $1 returning done_at`, [id]);
+    expect(d[0].done_at).not.toBeNull();
+    await expect(as(G1, `update my_items set status = 'xong' where id = $1`, [id])).rejects.toThrow(/check/);
+  });
+
+  it("việc bộ môn: chỉ người phụ trách tự tick vào báo cáo của mình", async () => {
+    const t = (await as<{ id: string }>(G1, `insert into dept_tasks (department_id, title) values ($1, 'Rà đề cương học phần') returning id`, [D]))[0].id;
+    await as(G1, `insert into dept_task_assignees (task_id, user_id) values ($1, $2), ($1, $3)`, [t, G1, G2]);
+    await as(G1, `select dept_task_set_report($1, true)`, [t]);
+    await expect(as(T2, `select dept_task_set_report($1, true)`, [t])).rejects.toThrow(/người phụ trách/);
+    await expect(as(null, `select dept_task_set_report($1, true)`, [t])).rejects.toThrow(/permission/);
+    // sửa thẳng bảng không được (không có chính sách update)
+    await as(G2, `update dept_task_assignees set in_report = true where task_id = $1`, [t]);
+    expect(await as(G1, `select user_id, in_report from dept_task_assignees where task_id = $1 order by user_id`, [t]))
+      .toEqual([{ user_id: G1, in_report: true }, { user_id: G2, in_report: false }]);
+  });
+
+  it("báo cáo tháng: buổi đã dạy (bỏ buổi nghỉ, buổi chưa tới) + chỉ việc đã tick", async () => {
+    const sem = (await as<{ id: string }>(G1, `select ensure_semester('2026-2027 HK1') id`))[0].id;
+    const C = (await as<{ id: string }>(G1, `select create_class($1, 'MKT201', 'Marketing dịch vụ', 'BC2301', null, 'ĐH Hùng Vương', 15::smallint) id`, [sem]))[0].id;
+    await as(G1, `update sessions set date = current_date - 3, topic = 'Chương 1' where class_id = $1 and no = 1`, [C]);
+    await as(G1, `update sessions set date = current_date - 2, note = 'Nghỉ (chưa có lịch bù)' where class_id = $1 and no = 2`, [C]);
+    await as(G1, `update sessions set date = current_date + 2 where class_id = $1 and no = 3`, [C]);
+    await as(G1, `insert into my_items (kind, title, in_report, status) values ('task', 'Báo cáo hội thảo', true, 'done'), ('task', 'Việc không tick', false, 'done'),
+      ('task', 'Đang viết bài báo', true, 'doing')`);
+    const from = "2026-01-01";
+    const to = "2099-12-31";
+    await expect(as(G1, `select my_report($1, $2)`, [from, to])).rejects.toThrow(/tối đa 3 tháng/);
+    const r = (await as<{ r: { sessions: { topic: string | null }[]; dept_tasks: { title: string }[]; items: { title: string }[] } }>(G1,
+      `select my_report(current_date - 30, current_date + 30) r`))[0].r;
+    expect(r.sessions.map((s) => s.topic)).toEqual(["Chương 1"]);
+    expect(r.dept_tasks.map((t) => t.title)).toEqual(["Rà đề cương học phần"]);
+    expect(r.items.map((i) => i.title).sort()).toEqual(["Báo cáo hội thảo", "Đang viết bài báo"]);
+    // người khác không thấy gì của G1; sinh viên / khách không gọi được
+    const other = (await as<{ r: { sessions: unknown[]; dept_tasks: unknown[]; items: unknown[] } }>(G2, `select my_report(current_date - 30, current_date) r`))[0].r;
+    expect(other).toEqual({ sessions: [], dept_tasks: [], items: [] });
+    await expect(as(S1, `select my_report(current_date - 30, current_date)`)).rejects.toThrow(/giảng viên/);
+    await expect(as(null, `select my_report(current_date - 30, current_date)`)).rejects.toThrow(/permission/);
+  });
+
+  it("phiên bản database = 23; chạy lại file vẫn được", async () => {
+    await db.exec(sql("0023_viec_bao_cao.sql"));
+    expect(await as(G1, `select app_schema_version() v`)).toEqual([{ v: 23 }]);
   });
 });
