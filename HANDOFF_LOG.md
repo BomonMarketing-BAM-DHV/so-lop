@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-14 · Claude B — Bước 16: tình trạng hệ thống + dọn cảnh báo Supabase (1 PR, 1 file SQL)
+Thầy yêu cầu rà toàn app, hoàn thiện phần còn dở và đề xuất tính năng.
+- Rà: lint / build / kiểm thử sạch; lỗi Vercel 7 ngày chỉ ở phần email (Gemini 503). Vercel thiếu `VAPID_PRIVATE_KEY` nên nhắc khi tắt app chưa chạy; chưa có quy định hạn nộp điểm; file hỏi đáp chưa chạy.
+- `0022_an_toan_hieu_nang.sql` (+ kiểm thử PGlite): search_path, chỉ mục khoá ngoại, thu quyền hàm trigger, `app_schema_version()`. File chạy một lần: `supabase/nang-cap/2026-12-14-an-toan-hieu-nang.sql`.
+- Quản trị: thẻ Tình trạng hệ thống; thẻ Web Push báo đúng biến còn thiếu; Quy định hạn nộp điểm có nút "Điền mẫu ĐH Văn Hiến".
+- Cảnh báo `v_grades` SECURITY DEFINER là cố ý (lọc trong view, 0002). Leaked password protection cần gói Pro: bỏ qua.
+
+Cần A: không có.
+
 ## 2026-12-14 · Claude B — Bước 15: hỏi đáp tự động cho sinh viên cố vấn (1 PR, 1 file SQL)
 Thầy yêu cầu: nơi sinh viên cố vấn tự hỏi, nhận trả lời tự động; câu không trả lời được thì giảng viên rảnh vào trả lời.
 - `0021_hoi_dap.sql` (+ kiểm thử PGlite; đã chạy thử trên Postgres 16): trang hỏi đáp gắn bộ môn, câu hỏi thường gặp, tài liệu nguồn, hàng chờ, chuông loại `qa`. File chạy một lần: `supabase/nang-cap/2026-12-14-hoi-dap.sql`.

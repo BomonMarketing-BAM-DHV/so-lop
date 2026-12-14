@@ -101,6 +101,19 @@ export function GradeRulesPanel() {
     setDraft((d) => ({ ...d, note: "" }));
     load();
   }
+  /** Mẫu ĐH Văn Hiến theo thư văn phòng khoa (12/2026): GV kiểm lại rồi sửa trong bảng nếu khác. */
+  async function fillVanHien() {
+    setErr("");
+    const school = SCHOOLS[0];
+    const note = "Mẫu theo thư văn phòng khoa 12/2026, kiểm lại";
+    const { error } = await sb().from("grade_rules").insert([
+      { school, exam_form: "tieu_luan", days: 10, business_days: true, note },
+      { school, exam_form: "tap_trung", days: 15, business_days: true, note },
+      { school, exam_form: "van_dap", days: 0, business_days: true, note },
+    ]);
+    if (error) return setErr(/grade_rules_unique/.test(error.message) ? "Đã có quy định cho Văn Hiến. Sửa trong bảng." : viError(error));
+    load();
+  }
   async function update(r: GradeRule, patch: Partial<GradeRule>) {
     setRules((l) => l?.map((x) => (x.id === r.id ? { ...x, ...patch } : x)) ?? l);
     const { error } = await sb().from("grade_rules").update(patch).eq("id", r.id);
@@ -127,7 +140,15 @@ export function GradeRulesPanel() {
         </p>
       </div>
       {!rules ? <p className="text-sm text-slate-400">Đang tải…</p> : rules.length === 0 ? (
-        <p className="text-sm text-amber-200">Chưa có quy định nào, nên app chưa tự tính được hạn nộp điểm.</p>
+        <div className="space-y-2">
+          <p className="text-sm text-amber-200">Chưa có quy định nào, nên app chưa tự tính được hạn nộp điểm.</p>
+          {canEdit && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" onClick={fillVanHien}><Plus size={15} /> Điền mẫu ĐH Văn Hiến</Button>
+              <span className="text-xs text-slate-400">Tiểu luận 10, thi tập trung 15 ngày làm việc, vấn đáp nộp ngay (theo thư văn phòng khoa). Hùng Vương thêm khi có quy định.</span>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">

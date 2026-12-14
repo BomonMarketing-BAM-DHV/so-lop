@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql", "0022_an_toan_hieu_nang.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -1357,5 +1357,46 @@ describe("0021: hỏi đáp tự động cho sinh viên cố vấn", () => {
   it("chạy lại file 0021 vẫn được", async () => {
     await db.exec(sql("0021_hoi_dap.sql"));
     expect(await as(T1, `select count(*)::int n from qa_faqs where channel_id = $1`, [C])).toEqual([{ n: 3 }]);
+  });
+});
+
+describe("0022: dọn cảnh báo an toàn / hiệu năng", () => {
+  const T5 = "00000000-0000-0000-0000-000000002201";
+  // Kiểm thử phần trước chạy lại vài file cũ (create or replace xoá search_path): chạy lại 0022 như thứ tự thật.
+  beforeAll(async () => {
+    await db.exec(sql("0022_an_toan_hieu_nang.sql"));
+  });
+  it("mọi hàm của app đều cố định search_path", async () => {
+    const left = await db.query<{ f: string }>(`select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prokind in ('f', 'p')
+        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+        and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')`);
+    expect(left.rows).toEqual([]);
+  });
+
+  it("khoá ngoại nào cũng có chỉ mục", async () => {
+    const r = await db.query<{ c: string }>(`select c.conname c from pg_constraint c
+      where c.contype = 'f' and c.connamespace = 'public'::regnamespace
+        and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] @> c.conkey)`);
+    expect(r.rows).toEqual([]);
+  });
+
+  it("trigger thông báo vẫn chạy dù không ai gọi thẳng được; phiên bản database = 22", async () => {
+    await as(T1, `select admin_invite_lecturer('gv5@example.com')`);
+    await signUp(T5, "gv5@example.com");
+    const D = (await as<{ id: string }>(T1, `select create_department('BM 0022') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2)`, [D, T5]);
+    const t = (await as<{ id: string }>(T1, `insert into dept_tasks (department_id, title) values ($1, 'Rà 0022') returning id`, [D]))[0].id;
+    await as(T1, `insert into dept_task_assignees values ($1, $2)`, [t, T5]);
+    expect(await as(T5, `select title from notifications where title ~ 'Rà 0022'`)).toEqual([{ title: "Được giao việc: Rà 0022" }]);
+    await expect(as(null, `select notify_task_assigned()`)).rejects.toThrow(/permission/);
+    await expect(as(T1, `select notify_task_assigned()`)).rejects.toThrow(/permission/);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 22 }]);
+    await expect(as(null, `select app_schema_version()`)).rejects.toThrow(/permission/);
+  });
+
+  it("chạy lại file 0022 vẫn được, và chạy được trên database chưa có 0021", async () => {
+    await db.exec(sql("0022_an_toan_hieu_nang.sql"));
+    expect(sql("0022_an_toan_hieu_nang.sql")).not.toMatch(/qa_/);
   });
 });

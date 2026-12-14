@@ -3,7 +3,7 @@
 // Khoá tạo ngay trên trình duyệt này, không gửi đi đâu; quản trị tự dán vào Vercel (không dán vào chat).
 import { BellRing, Check, Copy, KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
-import { generateVapidKeys, pushPublicKey } from "@/lib/push-client";
+import { generateVapidKeys, pushMissingVars } from "@/lib/push-client";
 import { sb } from "@/lib/supabase/client";
 import { copyText } from "@/lib/zalo";
 import { Badge, Button, Card, ErrorText } from "./ui";
@@ -14,6 +14,7 @@ export function PushAdminCard() {
   const [st, setSt] = useState<Status | null>(null);
   const [err, setErr] = useState("");
   const [server, setServer] = useState<boolean | null>(null);
+  const [missing, setMissing] = useState<string[]>([]);
   const [keys, setKeys] = useState<{ publicKey: string; privateKey: string } | null>(null);
   const [copied, setCopied] = useState("");
 
@@ -22,7 +23,10 @@ export function PushAdminCard() {
       if (error) setErr(/push|schema cache|does not exist/i.test(error.message) ? "Chưa chạy file SQL đợt 11/12 (hoàn thiện đợt 2) trên Supabase." : error.message);
       else setSt((Array.isArray(data) ? data[0] : data) as Status);
     });
-    pushPublicKey().then((k) => setServer(!!k));
+    pushMissingVars().then((m) => {
+      setServer(m ? m.length === 0 : false);
+      setMissing(m ?? []);
+    });
   }, []);
 
   async function copy(name: string, v: string) {
@@ -38,7 +42,7 @@ export function PushAdminCard() {
       <h2 className="flex items-center gap-2 font-semibold"><BellRing size={18} className="text-cyan-300" aria-hidden /> Nhắc việc khi đã tắt app (Web Push)</h2>
       <ErrorText>{err}</ErrorText>
       <div className="flex flex-wrap gap-2">
-        <Badge tone={server ? "emerald" : "amber"}>{server === null ? "Đang kiểm tra máy chủ…" : server ? "Vercel: đã có khoá VAPID" : "Vercel: chưa có khoá VAPID"}</Badge>
+        <Badge tone={server ? "emerald" : "amber"}>{server === null ? "Đang kiểm tra máy chủ…" : server ? "Vercel: đã có khoá VAPID" : missing.length === 1 ? `Vercel: còn thiếu ${missing[0]}` : "Vercel: chưa có khoá VAPID"}</Badge>
         {st && <Badge tone={st.cron ? "emerald" : "amber"}>{st.cron ? "Supabase: lịch 10 phút đang chạy" : "Supabase: chưa có lịch chạy (pg_cron)"}</Badge>}
         {st && <Badge>{st.devices} thiết bị đã bật{st.my_devices ? ` (của thầy/cô: ${st.my_devices})` : ""}</Badge>}
         {ran && <Badge>Lần chạy gần nhất {ran} · gửi {st?.last_sent ?? 0}</Badge>}
@@ -46,6 +50,12 @@ export function PushAdminCard() {
       {!server && (
         <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
           <p className="font-medium">Bật tính năng (làm 1 lần)</p>
+          {missing.length === 1 && (
+            <p className="text-xs text-amber-200">
+              Vercel mới có {missing[0] === "VAPID_PRIVATE_KEY" ? "khoá công khai" : "khoá riêng"}, thiếu <code>{missing[0]}</code>. Hai khoá phải cùng một cặp:
+              nếu không còn giữ khoá kia của cặp cũ, bấm Tạo khoá rồi <b>thay cả 2 biến</b> bằng cặp mới.
+            </p>
+          )}
           <ol className="list-decimal space-y-1 pl-5 text-slate-300">
             <li>Bấm <b>Tạo khoá</b> bên dưới (khoá tạo ngay trên máy này, không gửi đi đâu).</li>
             <li>Mở <a className="text-cyan-300 underline" href="https://vercel.com/kien-d288/so-lop/settings/environment-variables" target="_blank" rel="noreferrer">Vercel → so-lop → Settings → Environment Variables</a>.</li>
