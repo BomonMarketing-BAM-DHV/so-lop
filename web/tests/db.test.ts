@@ -1381,6 +1381,12 @@ describe("0022: dọn cảnh báo an toàn / hiệu năng", () => {
     expect(r.rows).toEqual([]);
   });
 
+  it("không tạo chỉ mục trùng (hai chỉ mục cùng bảng, cùng cột)", async () => {
+    const r = await db.query<{ t: string }>(`select indrelid::regclass::text t from pg_index i join pg_class c on c.oid = i.indrelid
+      where c.relnamespace = 'public'::regnamespace group by indrelid, indkey::text, indexprs::text, indpred::text having count(*) > 1`);
+    expect(r.rows).toEqual([]);
+  });
+
   it("trigger thông báo vẫn chạy dù không ai gọi thẳng được; phiên bản database = 22", async () => {
     await as(T1, `select admin_invite_lecturer('gv5@example.com')`);
     await signUp(T5, "gv5@example.com");
