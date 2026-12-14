@@ -62,8 +62,8 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
 export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullName?: string | null; children: ReactNode }) {
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/95 md:bg-[#0B0F29]/85 md:backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2">
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/95 pt-[env(safe-area-inset-top)] md:bg-[#0B0F29]/85 md:backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-2">
           <div className="flex items-center gap-1 sm:gap-4">
             <Link href="/" className="flex items-center gap-2 font-semibold text-slate-50">
               <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white shadow-glow-cyan">
@@ -77,21 +77,21 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
               </Suspense>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-0.5 md:gap-2">
             {/* Tên của chính người đang đăng nhập (họ tên lúc đăng ký), không ghi học hàm */}
             {fullName && <span className="hidden max-w-56 truncate text-sm text-slate-300 lg:inline">{fullName}</span>}
             <NotificationBell />
-            <Link href="/cai-dat" aria-label="Cài đặt cá nhân" title="Cài đặt cá nhân" className="grid h-9 w-9 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.07] hover:text-white">
-              <Settings size={17} aria-hidden />
+            <Link href="/cai-dat" aria-label="Cài đặt cá nhân" title="Cài đặt cá nhân" className="grid h-11 w-11 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.07] hover:text-white md:h-9 md:w-9">
+              <Settings size={18} aria-hidden />
             </Link>
-            <Button variant="ghost" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất">
-              <LogOut size={16} />
+            <Button variant="ghost" className="h-11 min-w-11 px-2.5 md:h-auto md:min-w-0 md:px-3.5" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất">
+              <LogOut size={17} />
               <span className="hidden sm:inline">Đăng xuất</span>
             </Button>
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-[1400px] px-4 pt-5 pb-24 md:pb-5">{children}</div>
+      <div className="mx-auto max-w-[1400px] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:pt-5 md:pb-5">{children}</div>
       {/* Điện thoại: thanh điều hướng dưới đáy, có chữ (dễ bấm bằng ngón cái) */}
       <Suspense fallback={<BottomNav nav={nav} path={null} />}>
         <ActiveBottomNav nav={nav} />
@@ -116,7 +116,7 @@ const isActive = (href: string, path: string | null) => path != null && (href ==
 
 function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
   return (
-    <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0B0F29]/95 pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0B0F29]/95 pr-[env(safe-area-inset-right)] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:hidden">
       <div className="mx-auto flex max-w-lg">
         {nav.map(({ href, label, icon: Icon }) => {
           const active = isActive(href, path);
@@ -125,9 +125,9 @@ function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={cx("flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium", active ? "text-violet-100" : "text-slate-400 active:text-white")}
+              className={cx("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-[11px] leading-4 font-medium whitespace-nowrap", active ? "text-violet-100" : "text-slate-400 active:text-white")}
             >
-              <span className={cx("grid h-7 w-12 place-items-center rounded-full transition-colors", active && "bg-violet-500/30 ring-1 ring-inset ring-violet-300/30")}>
+              <span className={cx("grid h-7 w-11 place-items-center rounded-full transition-colors", active && "bg-violet-500/30 ring-1 ring-inset ring-violet-300/30")}>
                 <Icon size={18} aria-hidden />
               </span>
               {label === "Thời khoá biểu" ? "Lịch dạy" : label === "Việc của tôi" ? "Việc" : label}

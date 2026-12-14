@@ -12,15 +12,35 @@ const API = process.env.GEMINI_API_BASE || "https://generativelanguage.googleapi
 const FALLBACK_MODEL = "gemini-2.5-flash";
 const model = () => process.env.GEMINI_MODEL || "gemini-flash-latest";
 
-export class AiError extends Error {}
+export class AiError extends Error {
+  /** Lỗi hết lượt của Google (429): "day" = hết lượt trong ngày, "minute" = hết lượt trong phút. */
+  quota?: "day" | "minute";
+}
 
 export type AiPart = { kind: "file"; mime: string; base64: string } | { kind: "text"; text: string };
 
 type GeminiResponse = {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
   promptFeedback?: { blockReason?: string };
-  error?: { code?: number; message?: string; status?: string };
+  error?: {
+    code?: number; message?: string; status?: string;
+    details?: { "@type"?: string; retryDelay?: string; violations?: { quotaMetric?: string; quotaId?: string; quotaDimensions?: Record<string, string> }[] }[];
+  };
 };
+
+/** Đọc chi tiết lỗi 429 của Google: hết lượt theo ngày hay theo phút, gói miễn phí hay trả phí, model nào. */
+export function quotaInfo(j: GeminiResponse) {
+  const v = (j.error?.details ?? []).flatMap((d) => d.violations ?? []);
+  const ids = v.map((x) => `${x.quotaId ?? ""} ${x.quotaMetric ?? ""}`).join(" ");
+  return {
+    known: v.length > 0,
+    perDay: /PerDay/i.test(ids),
+    freeTier: /free_?tier/i.test(ids),
+    model: v.map((x) => x.quotaDimensions?.model).find(Boolean) ?? null,
+    quotaIds: [...new Set(v.map((x) => x.quotaId).filter(Boolean))],
+    retryDelay: (j.error?.details ?? []).map((d) => d.retryDelay).find(Boolean) ?? null,
+  };
+}
 
 function jsonSchema(schema: z.ZodType) {
   const s = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
@@ -50,7 +70,19 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function explain(status: number, j: GeminiResponse): never {
   const msg = j.error?.message ?? "";
-  if (status === 429) throw new AiError("Đã hết lượt dùng AI miễn phí trong lúc này (giới hạn của Google). Đợi vài phút rồi thử lại.");
+  if (status === 429) {
+    const q = quotaInfo(j);
+    // Ghi log để biết khoá đang ở gói nào và hết lượt loại gì (không ghi khoá)
+    console.warn("gemini 429", JSON.stringify({ model: q.model, freeTier: q.freeTier, perDay: q.perDay, quotaIds: q.quotaIds, retryDelay: q.retryDelay }));
+    const tier = q.freeTier ? " của gói miễn phí" : "";
+    const e = !q.known
+      ? new AiError("Đã hết lượt dùng AI miễn phí trong lúc này (giới hạn của Google). Đợi vài phút rồi thử lại.")
+      : q.perDay
+        ? new AiError(`Đã hết lượt AI trong ngày${tier} (giới hạn của Google). Lượt mới có lại khoảng 15 giờ chiều (giờ Việt Nam); sổ lớp tự đọc lại sau.`)
+        : new AiError(`Đã hết lượt AI trong phút này${tier} (giới hạn của Google). Đợi khoảng 1 phút rồi thử lại.`);
+    e.quota = q.known && q.perDay ? "day" : "minute";
+    throw e;
+  }
   if (status === 400 && /api key/i.test(msg)) throw new AiError("Khoá Gemini không hợp lệ. Kiểm tra lại biến GEMINI_API_KEY trên Vercel.");
   if (status === 403) throw new AiError("Khoá Gemini chưa được phép dùng Gemini API. Tạo lại khoá ở aistudio.google.com/apikey.");
   console.error("gemini", status, msg);
@@ -85,7 +117,8 @@ export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiP
   // Quá tải / hết lượt trong phút: đợi rồi thử lại cùng model (giãn cách tăng dần)
   const sendRetry = async (m: string, body: unknown) => {
     let r = await send(m, body);
-    for (let i = 0; i < (opts.retries ?? 1) && TRANSIENT.has(r.status); i++) {
+    // Hết lượt trong NGÀY thì thử lại cùng model vô ích (chỉ tốn lượt): bỏ qua, chuyển sang model dự phòng
+    for (let i = 0; i < (opts.retries ?? 1) && TRANSIENT.has(r.status) && !(r.status === 429 && quotaInfo(r.j).perDay); i++) {
       await sleep(retryMs() * (i + 1));
       r = await send(m, body);
     }

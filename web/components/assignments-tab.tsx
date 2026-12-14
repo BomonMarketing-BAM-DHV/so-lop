@@ -436,7 +436,7 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
       </div>
       {err && <div className="px-4 pt-3"><ErrorText>{err}</ErrorText></div>}
       <div className="max-h-[65dvh] overflow-auto">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[44rem] text-sm">
           <thead className="sticky top-0 z-10 bg-galaxy-panel text-left text-xs text-slate-300">
             <tr>
               <th className="px-3 py-2">MSSV</th>

@@ -127,11 +127,11 @@ export function NotificationBell() {
         aria-expanded={open}
         data-testid="bell"
         className={cx(
-          "relative grid h-9 w-9 place-items-center rounded-xl transition-colors",
+          "relative grid h-11 w-11 place-items-center rounded-xl transition-colors md:h-9 md:w-9",
           n ? "text-cyan-100 hover:bg-white/[0.07]" : "text-slate-300 hover:bg-white/[0.07] hover:text-white",
         )}
       >
-        <Bell size={17} aria-hidden />
+        <Bell size={18} aria-hidden />
         {n > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[1.15rem] rounded-full bg-rose-500 px-1 text-center text-[10px] leading-[1.15rem] font-bold text-white tabular-nums shadow-[0_0_10px_rgba(244,63,94,0.7)]">
             {n > 9 ? "9+" : n}
@@ -147,7 +147,7 @@ export function NotificationBell() {
             transition={{ duration: 0.18 }}
             role="dialog"
             aria-label="Thông báo"
-            className="mirror-dense bg-[#0D122B]! fixed inset-x-2 top-14 z-50 flex max-h-[75dvh] flex-col rounded-2xl sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:w-96"
+            className="mirror-dense bg-[#0D122B]! fixed inset-x-2 top-[calc(3.75rem+env(safe-area-inset-top))] z-50 flex max-h-[calc(100dvh-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col rounded-2xl sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:max-h-[75dvh] sm:w-96"
           >
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
               <h2 className="font-semibold">Thông báo</h2>

@@ -38,8 +38,8 @@ export function StatusPill<T extends string>({ value, options, label, onChange }
 }) {
   return (
     <span className="relative inline-flex shrink-0">
-      <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}
-        className={cx("cursor-pointer appearance-none rounded-full py-0.5 pr-6 pl-2.5 text-[11px] font-medium ring-1 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 [&>option]:bg-galaxy-panel [&>option]:text-slate-50", PILL[value] ?? PILL.todo)}>
+      <select data-compact value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}
+        className={cx("cursor-pointer appearance-none rounded-full py-1.5 pr-6 pl-2.5 text-xs font-medium md:py-0.5 md:text-[11px] ring-1 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 [&>option]:bg-galaxy-panel [&>option]:text-slate-50", PILL[value] ?? PILL.todo)}>
         {options.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
       </select>
       <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 opacity-70" aria-hidden />

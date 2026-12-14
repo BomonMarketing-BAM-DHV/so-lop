@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/components/auth";
+import { IosViewport } from "@/components/ios-viewport";
 import { SwRegister } from "@/components/sw-register";
 import { GalaxyBackground } from "@/components/ui";
 import "./globals.css";
@@ -15,6 +16,8 @@ export const viewport: Viewport = {
   themeColor: "#060818",
   width: "device-width",
   initialScale: 1,
+  // Phủ cả vùng tai thỏ / Dynamic Island và thanh home trên iPhone; đầu trang và thanh dưới tự chừa chỗ bằng env(safe-area-inset-*)
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -24,6 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <GalaxyBackground />
         <AuthProvider>{children}</AuthProvider>
         <SwRegister />
+        <IosViewport />
       </body>
     </html>
   );

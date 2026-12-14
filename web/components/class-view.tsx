@@ -178,7 +178,7 @@ export function ClassView({ classId }: { classId: string }) {
         <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
           <Card dense className="overflow-hidden">
             <div className="max-h-[70dvh] overflow-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[34rem] text-sm">
                 <thead className="sticky top-0 bg-galaxy-panel text-left text-xs text-slate-300">
                   <tr>
                     <th className="px-3 py-2">#</th>
