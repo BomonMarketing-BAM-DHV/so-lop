@@ -1,10 +1,10 @@
 // Xuất "Phiếu điểm GK–CK" ra Excel (LEGACY_LOGIC §8, bản rút gọn).
-import * as XLSX from "xlsx";
+// xlsx (~400 KB) chỉ tải khi bấm xuất, không nằm sẵn trong trang lớp.
 import { scoreInWords } from "./grading/words";
 
 export type ExportRow = { mssv: string; name: string; ckGroup: string; gk: number | null; ck: number | null; note: string };
 
-export function exportGradeSheet(opts: { courseName: string; sectionCode: string; semester: string; school: string; lecturer?: string; rows: ExportRow[] }) {
+export async function exportGradeSheet(opts: { courseName: string; sectionCode: string; semester: string; school: string; lecturer?: string; rows: ExportRow[] }) {
   const aoa: (string | number | null)[][] = [
     [opts.school.toUpperCase()],
     ["PHIẾU ĐIỂM GIỮA KỲ – CUỐI KỲ"],
@@ -31,6 +31,7 @@ export function exportGradeSheet(opts: { courseName: string; sectionCode: string
     [],
     ["", "", "", "", "", "", opts.lecturer ?? ""],
   ];
+  const XLSX = await import("xlsx");
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"] = [{ wch: 5 }, { wch: 13 }, { wch: 28 }, { wch: 14 }, { wch: 8 }, { wch: 14 }, { wch: 8 }, { wch: 14 }, { wch: 22 }];
   // Định dạng 1 chữ số thập phân cho cột điểm
@@ -52,7 +53,8 @@ function detailFileName(sectionCode: string, ext: string) {
   return `Bang-diem-${sectionCode}-${new Date().toISOString().slice(0, 10)}.${ext}`;
 }
 
-export function exportDetailXlsx(sectionCode: string, rows: DetailRow[]) {
+export async function exportDetailXlsx(sectionCode: string, rows: DetailRow[]) {
+  const XLSX = await import("xlsx");
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Bảng điểm");

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { draftToItems, icsToItems } from "@/lib/mail";
+import { compactMailText, draftToItems, icsToItems } from "@/lib/mail";
 
 describe("email → Việc của tôi (0019)", () => {
   it("đổi ngày giờ VN sang ISO; việc chỉ có ngày → 17:00; sự kiện chỉ có ngày → cả ngày; sự kiện thiếu ngày → việc", () => {
@@ -27,5 +27,22 @@ describe("email → Việc của tôi (0019)", () => {
     const out = icsToItems([ics, "không phải lịch"]);
     expect(out.map((x) => x.title)).toEqual(["sap-toi"]);
     expect(out[0]).toMatchObject({ kind: "event", source: "ics" });
+  });
+});
+
+describe("compactMailText: gọn email trước khi gửi AI", () => {
+  it("rút link thành tên miền, gộp khoảng trắng, giữ nội dung", () => {
+    const t = "Kính gửi   quý thầy cô,\r\n\r\n\r\n\r\nHạn nộp điểm: 26/12.\nXem: https://lms.example.edu.vn/course/view.php?id=123&abc=xyz\n";
+    expect(compactMailText(t)).toBe("Kính gửi quý thầy cô,\n\nHạn nộp điểm: 26/12.\nXem: [link lms.example.edu.vn]");
+  });
+  it("bỏ phần trích dẫn thư cũ khi thư mới đủ dài; thư mới ngắn thì giữ trích dẫn", () => {
+    const own = "Nội dung mới ".repeat(40);
+    expect(compactMailText(`${own}\n> thư cũ dòng 1\n> thư cũ dòng 2`)).not.toContain("thư cũ");
+    expect(compactMailText("Thầy xem bên dưới ạ\n> Hạn nộp điểm 26/12")).toContain("Hạn nộp điểm 26/12");
+  });
+  it("tối đa 8000 ký tự", () => {
+    const r = compactMailText("a".repeat(20000));
+    expect(r.length).toBeLessThan(8100);
+    expect(r).toContain("đã cắt bớt");
   });
 });

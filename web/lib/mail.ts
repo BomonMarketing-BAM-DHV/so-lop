@@ -59,11 +59,22 @@ export function icsToItems(ics: string[]): ItemDraft[] {
   return out;
 }
 
+/** Gọn nội dung email trước khi gửi AI (bớt lượt / token): bỏ link dài, dòng trống thừa, khoảng trắng lặp;
+ *  cắt bớt phần trích dẫn thư cũ (dòng "> ...") khi thư mới đã đủ dài; tối đa 8000 ký tự. */
+export function compactMailText(t: string): string {
+  let s = t.replace(/\r\n?/g, "\n").replace(/https?:\/\/([^\s/<>"]+)[^\s<>"]*/g, (_, host: string) => `[link ${host}]`);
+  const lines = s.split("\n");
+  const own = lines.filter((l) => !/^\s*>/.test(l));
+  if (own.join("").replace(/\s/g, "").length > 300) s = own.join("\n");
+  s = s.replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return s.length > 8000 ? `${s.slice(0, 8000)}\n[...đã cắt bớt]` : s;
+}
+
 /** Đọc 1 email: có .ics thì lấy lịch trong đó; còn lại cho Gemini đọc. Trả tóm tắt + các mục. */
 export async function readMail(m: MailInput, opts: AiOptions = {}): Promise<{ summary: string | null; items: ItemDraft[] }> {
   const fromIcs = m.ics?.length ? icsToItems(m.ics) : [];
   if (fromIcs.length) return { summary: m.subject ? `Lời mời: ${m.subject}` : "Lời mời lịch", items: fromIcs };
-  const text = [`Người gửi: ${m.from ?? ""}`, `Tiêu đề: ${m.subject ?? ""}`, `Ngày gửi: ${m.date ?? ""}`, "", (m.text ?? "").slice(0, 20000)].join("\n");
+  const text = [`Người gửi: ${m.from ?? ""}`, `Tiêu đề: ${m.subject ?? ""}`, `Ngày gửi: ${m.date ?? ""}`, "", compactMailText(m.text ?? "")].join("\n");
   const sent = m.date ? new Date(m.date) : null;
   const sentText = sent && !isNaN(+sent) ? new Date(+sent + 7 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : null;
   const d = await extractMail([{ kind: "text", text }], todayVNText(), sentText, { fast: true, ...opts });

@@ -78,7 +78,7 @@ describe("Gemini", () => {
   it("đọc email: bớt suy nghĩ cho nhanh; model không nhận thì gửi lại không có", async () => {
     reply({ status: 400, body: { error: { message: "thinking_config is not supported" } } }, ok({ relevant: true, summary: "Mời họp", items: [] }));
     const d = await extractMail([{ kind: "text", text: "Thư mời họp" }], "2026-12-14 (Thứ 2)");
-    expect(JSON.parse(calls[0].init.body as string).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 512 });
+    expect(JSON.parse(calls[0].init.body as string).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
     expect(JSON.parse(calls[1].init.body as string).generationConfig.thinkingConfig).toBeUndefined();
     expect(d.summary).toBe("Mời họp");
   });

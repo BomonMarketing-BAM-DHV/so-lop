@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql", "0022_an_toan_hieu_nang.sql", "0023_viec_bao_cao.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql", "0022_an_toan_hieu_nang.sql", "0023_viec_bao_cao.sql", "0024_rls_nhanh_hon.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -1479,5 +1479,23 @@ describe("0023: việc kiểu Notion + báo cáo tháng", () => {
   it("phiên bản database = 23; chạy lại file vẫn được", async () => {
     await db.exec(sql("0023_viec_bao_cao.sql"));
     expect(await as(G1, `select app_schema_version() v`)).toEqual([{ v: 23 }]);
+  });
+});
+
+describe("0024: RLS nhanh hơn", () => {
+  const bare = `select tablename, policyname from pg_policies where schemaname = 'public'
+    and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ '(?<![Ss][Ee][Ll][Ee][Cc][Tt] )\\m(auth\\.uid|is_teacher|is_admin|my_student_id|can_edit_grade_rules)\\(\\)'`;
+  it("không còn auth.uid() / is_teacher() … chưa bọc (select …) trong chính sách RLS", async () => {
+    await db.exec(sql("0024_rls_nhanh_hon.sql")); // các phần trước chạy lại file cũ, tạo lại vài chính sách
+    expect((await db.query(bare)).rows).toEqual([]);
+    const n = await db.query<{ n: number }>(`select count(*)::int n from pg_policies where schemaname = 'public' and (coalesce(qual, '') || coalesce(with_check, '')) like '%SELECT auth.uid()%'`);
+    expect(n.rows[0].n).toBeGreaterThan(20);
+  });
+
+  it("phiên bản database = 24; chạy lại file vẫn được, không đổi gì thêm", async () => {
+    const before = (await db.query(`select policyname, qual, with_check from pg_policies where schemaname = 'public' order by 1`)).rows;
+    await db.exec(sql("0024_rls_nhanh_hon.sql"));
+    expect((await db.query(`select policyname, qual, with_check from pg_policies where schemaname = 'public' order by 1`)).rows).toEqual(before);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 24 }]);
   });
 });

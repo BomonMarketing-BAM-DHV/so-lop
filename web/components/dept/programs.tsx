@@ -3,7 +3,6 @@
 // Người quản lý bộ môn (trưởng / phó, quản trị) tạo CTĐT, nhập môn từ Excel hoặc thêm tay; thành viên xem.
 import { BookOpen, Download, FileUp, Pencil, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import * as XLSX from "xlsx";
 import { normKey } from "@/lib/import/normalize";
 import { readSheetRows } from "@/lib/import/parse-xlsx";
 import { KIND_LABEL, parseProgramSheet, TEMPLATE_HEADER, TEMPLATE_ROWS, type CourseKind, type ProgramRow } from "@/lib/import/program";
@@ -450,7 +449,8 @@ function CourseDialog({ programId, course, onClose, onSaved }: { programId: stri
   );
 }
 
-function downloadTemplate() {
+async function downloadTemplate() {
+  const XLSX = await import("xlsx");
   const ws = XLSX.utils.aoa_to_sheet([TEMPLATE_HEADER, ...TEMPLATE_ROWS]);
   ws["!cols"] = [{ wch: 5 }, { wch: 13 }, { wch: 40 }, { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 24 }];
   const wb = XLSX.utils.book_new();
@@ -458,7 +458,8 @@ function downloadTemplate() {
   XLSX.writeFile(wb, "Mau-chuong-trinh-dao-tao.xlsx");
 }
 
-function exportProgram(p: Program, courses: ProgramCourse[]) {
+async function exportProgram(p: Program, courses: ProgramCourse[]) {
+  const XLSX = await import("xlsx");
   const ws = XLSX.utils.aoa_to_sheet([
     TEMPLATE_HEADER,
     ...courses.map((c, i) => [i + 1, c.course_code ?? "", c.course_name, c.credits ?? "", c.theory_hours ?? "", c.practice_hours ?? "", c.semester_no ?? "",
