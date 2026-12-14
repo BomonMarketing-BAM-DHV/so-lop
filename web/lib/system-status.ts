@@ -1,0 +1,67 @@
+// Trang Quản trị → "Tình trạng hệ thống": file SQL nào đã chạy trên Supabase, khoá nào đã có trên Vercel.
+// Chỉ đọc (select … limit 0 / gọi hàm chỉ đọc), không ghi gì. Không đọc dữ liệu sinh viên.
+import { sb } from "./supabase/client";
+
+export type SqlStep = { v: number; file: string; label: string; probe: () => PromiseLike<{ error: { message: string; code?: string } | null }> };
+
+/** Các file SQL nâng cấp gần đây (supabase/nang-cap/), mỗi file dò bằng một bảng / cột / hàm nó tạo ra. */
+export const SQL_STEPS: SqlStep[] = [
+  { v: 16, file: "2026-12-11-dot-cai-tien.sql", label: "Hạn nộp điểm, lịch dạy chung, Hôm nay", probe: () => sb().from("grade_rules").select("id").limit(0) },
+  { v: 17, file: "2026-12-11-ai-dau-ky.sql", label: "AI đầu kỳ: nội dung buổi, nhập phân công", probe: () => sb().from("sessions").select("topic").limit(0) },
+  { v: 18, file: "2026-12-11-hoan-thien-dot-2.sql", label: "Bảng tin lớp, kết thúc học kỳ, nhắc khi tắt app", probe: () => sb().from("class_posts").select("id").limit(0) },
+  { v: 19, file: "2026-12-14-lich-mail-tu-dong.sql", label: "Lịch tự đồng bộ, Việc của tôi, email → việc", probe: () => sb().from("my_items").select("id").limit(0) },
+  { v: 20, file: "2026-12-14-email-tu-doc-lai.sql", label: "Email tự đọc lại khi Gemini quá tải", probe: () => sb().from("mail_items").select("attempts").limit(0) },
+  { v: 21, file: "2026-12-14-hoi-dap.sql", label: "Hỏi đáp sinh viên cố vấn", probe: () => sb().from("qa_channels").select("id").limit(0) },
+  { v: 22, file: "2026-12-14-an-toan-hieu-nang.sql", label: "Dọn cảnh báo an toàn / hiệu năng", probe: () => sb().rpc("app_schema_version") },
+  { v: 23, file: "2026-12-14-viec-bao-cao.sql", label: "Loại việc, trạng thái, báo cáo tháng", probe: () => sb().from("my_item_types").select("id").limit(0) },
+];
+
+/** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */
+export function isMissingObject(e: { message?: string; code?: string } | null | undefined): boolean {
+  if (!e) return false;
+  if (["42P01", "42703", "42883", "PGRST202", "PGRST204", "PGRST205"].includes(e.code ?? "")) return true;
+  return /does not exist|schema cache|could not find/i.test(e.message ?? "");
+}
+
+export type SqlState = { step: SqlStep; state: "ok" | "missing" | "unknown" };
+
+export async function checkSqlSteps(): Promise<SqlState[]> {
+  return Promise.all(
+    SQL_STEPS.map(async (step) => {
+      try {
+        const { error } = await step.probe();
+        return { step, state: !error ? "ok" : isMissingObject(error) ? "missing" : "unknown" } as SqlState;
+      } catch {
+        return { step, state: "unknown" } as SqlState;
+      }
+    }),
+  );
+}
+
+async function getJson<T>(url: string): Promise<T | null> {
+  try {
+    const r = await fetch(url, { cache: "no-store" });
+    return r.ok ? ((await r.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export type ServerState = { ai: boolean | null; r2: boolean | null; pushMissing: string[] | null; calendarCron: boolean | null; gradeRules: number | null };
+
+export async function checkServer(): Promise<ServerState> {
+  const [ai, r2, push, cal, rules] = await Promise.all([
+    getJson<{ enabled: boolean }>("/api/ai/config"),
+    getJson<{ r2: boolean }>("/api/files/config"),
+    getJson<{ publicKey: string | null; missing?: string[] }>("/api/push/config"),
+    sb().rpc("calendar_cron_status").then((r) => r, () => ({ data: null, error: { message: "x" } })),
+    sb().from("grade_rules").select("id", { count: "exact", head: true }).then((r) => r, () => ({ count: null, error: { message: "x" } })),
+  ]);
+  return {
+    ai: ai ? ai.enabled : null,
+    r2: r2 ? r2.r2 : null,
+    pushMissing: push ? (push.missing ?? (push.publicKey ? [] : ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"])) : null,
+    calendarCron: cal.error ? null : cal.data === true,
+    gradeRules: rules.error ? null : (rules.count ?? 0),
+  };
+}

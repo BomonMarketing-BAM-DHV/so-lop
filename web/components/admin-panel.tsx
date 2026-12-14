@@ -9,6 +9,7 @@ import { r2Enabled } from "@/lib/files";
 import { useAuth } from "./auth";
 import { GradeRulesPanel } from "./grade-due";
 import { PushAdminCard } from "./push-admin";
+import { SystemStatusCard } from "./system-status";
 import { Badge, Button, Card, cx, ErrorText, Field, Input, Notice, Spinner } from "./ui";
 
 type Lecturer = {
@@ -91,6 +92,7 @@ export function AdminPanel() {
       <h1 className="text-xl font-semibold">Quản trị</h1>
       <ErrorText>{err}</ErrorText>
       <Notice>{info}</Notice>
+      <SystemStatusCard />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="space-y-3 p-4">

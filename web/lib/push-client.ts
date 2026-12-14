@@ -8,6 +8,18 @@ const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 const standalone = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 let keyPromise: Promise<string | null> | null = null;
+/** Tên biến VAPID còn thiếu trên Vercel (trang Quản trị). [] = đủ; null = không hỏi được máy chủ. */
+export async function pushMissingVars(): Promise<string[] | null> {
+  try {
+    const r = await fetch("/api/push/config", { cache: "no-store" });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { publicKey: string | null; missing?: string[] };
+    return j.missing ?? (j.publicKey ? [] : ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"]);
+  } catch {
+    return null;
+  }
+}
+
 export function pushPublicKey() {
   keyPromise ??= fetch("/api/push/config").then((r) => (r.ok ? r.json() : { publicKey: null })).then((j) => j.publicKey ?? null, () => null);
   return keyPromise;

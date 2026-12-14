@@ -1,6 +1,6 @@
 "use client";
 // Việc của tôi (0019): việc / lịch cá nhân, email tự thành việc + hạn chót, thiết lập tự động (lịch + email).
-import { CalendarClock, CalendarDays, Check, Copy, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { CalendarClock, CalendarDays, Check, Copy, FileText, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiEnabled, prepareFile } from "@/lib/ai-client";
@@ -8,11 +8,14 @@ import { publicOrigin } from "@/lib/brand";
 import { dueIn, fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
 import { DEFAULT_QUERY, gmailScript } from "@/lib/mail-script";
 import {
-  acceptMail, addItems, calendarCronOn, deleteItem, deleteMail, disableInbox, enableInbox, fetchInbox, fetchMails, fetchMyItems,
-  processMail, readMailAi, setInboxAuto, setMailStatus, updateItem, type Inbox as InboxRow, type ItemDraft, type MailItem, type MyItem,
+  acceptMail, addItems, calendarCronOn, deleteItem, deleteMail, disableInbox, enableInbox, fetchInbox, fetchMails, fetchMyDeptTasks, fetchMyItems,
+  fetchTypes, hasReportColumns, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
+  type Inbox as InboxRow, type ItemDraft, type ItemStatus, type ItemType, type MailItem, type MyDeptTask, type MyItem,
 } from "@/lib/my-items";
 import { viError } from "@/lib/supabase/client";
 import { copyText } from "@/lib/zalo";
+import { useAuth } from "./auth";
+import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager } from "./my-work-extra";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
 
 const PRIO: Record<string, string> = { high: "Quan trọng", urgent: "Gấp" };
@@ -33,7 +36,14 @@ const whenText = (i: Pick<MyItem, "starts_at" | "ends_at" | "all_day" | "kind">)
 };
 
 export function MyWork() {
+  const { session } = useAuth();
+  const uid = session?.user.id ?? null;
   const [items, setItems] = useState<MyItem[] | null>(null);
+  const [types, setTypes] = useState<ItemType[]>([]);
+  const [dept, setDept] = useState<MyDeptTask[]>([]);
+  const [filter, setFilter] = useState("");
+  const [managing, setManaging] = useState(false);
+  const [v23, setV23] = useState(true);
   const [mails, setMails] = useState<MailItem[]>([]);
   const [ai, setAi] = useState(false);
   const [err, setErr] = useState("");
@@ -42,23 +52,28 @@ export function MyWork() {
 
   const load = useCallback(async () => {
     try {
-      const [it, ms] = await Promise.all([fetchMyItems(), fetchMails()]);
+      const [it, ms, ty, dt] = await Promise.all([fetchMyItems(), fetchMails(), fetchTypes(), uid ? fetchMyDeptTasks(uid) : Promise.resolve([])]);
       setItems(it);
       setMails(ms);
+      setTypes(ty);
+      setDept(dt);
+      setV23(hasReportColumns());
       setErr("");
     } catch (e) {
       setErr(viError(e));
       setItems((x) => x ?? []);
     }
-  }, []);
+  }, [uid]);
   useEffect(() => {
     Promise.resolve().then(load);
     aiEnabled().then(setAi);
   }, [load]);
 
-  const tasks = useMemo(() => (items ?? []).filter((i) => i.kind === "task" && !i.done_at), [items]);
-  const doneTasks = useMemo(() => (items ?? []).filter((i) => i.kind === "task" && i.done_at), [items]);
-  const events = useMemo(() => (items ?? []).filter((i) => i.kind === "event"), [items]);
+  const typeOf = useMemo(() => new Map(types.map((t) => [t.id, t])), [types]);
+  const shown = useMemo(() => (items ?? []).filter((i) => !filter || (filter === "none" ? !i.type_id : i.type_id === filter)), [items, filter]);
+  const tasks = useMemo(() => shown.filter((i) => i.kind === "task" && !i.done_at).sort((a, b) => Number(b.status === "doing") - Number(a.status === "doing")), [shown]);
+  const doneTasks = useMemo(() => shown.filter((i) => i.kind === "task" && i.done_at), [shown]);
+  const events = useMemo(() => shown.filter((i) => i.kind === "event"), [shown]);
   const pending = mails.filter((m) => m.status === "pending").length;
 
   async function act(fn: () => Promise<unknown>) {
@@ -71,10 +86,21 @@ export function MyWork() {
   }
 
   function toggleDone(it: MyItem, done: boolean) {
-    const at = done ? new Date().toISOString() : null;
-    setItems((x) => x?.map((i) => (i.id === it.id ? { ...i, done_at: at } : i)) ?? x); // hiện ngay, lỗi thì tải lại
-    act(() => updateItem(it.id, { done_at: at }));
+    setStatus(it, done ? "done" : "todo");
   }
+
+  function setStatus(it: MyItem, status: ItemStatus) {
+    const at = status === "done" ? new Date().toISOString() : null;
+    setItems((x) => x?.map((i) => (i.id === it.id ? { ...i, status, done_at: at } : i)) ?? x); // hiện ngay, lỗi thì tải lại
+    act(() => updateItem(it.id, v23 ? { status } : { done_at: at }));
+  }
+
+  function setReport(it: MyItem, on: boolean) {
+    setItems((x) => x?.map((i) => (i.id === it.id ? { ...i, in_report: on } : i)) ?? x);
+    act(() => updateItem(it.id, { in_report: on }));
+  }
+
+  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, typeOf, v23 };
 
   if (!items) return <Spinner label="Đang tải việc của tôi…" />;
   return (
@@ -82,9 +108,17 @@ export function MyWork() {
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => setAdding([blank("task")])}><Plus size={16} aria-hidden /> Thêm việc / lịch</Button>
         {ai && <Button variant="secondary" onClick={() => setReading(true)}><Sparkles size={16} aria-hidden /> Đọc email (AI)</Button>}
+        <Link href="/viec/bao-cao" className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5"><FileText size={15} aria-hidden /> Báo cáo tháng</Link>
         <a href="#tu-dong" className="rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5">Tự động lấy lịch + email →</a>
       </div>
       <ErrorText>{err}</ErrorText>
+      {v23 ? (
+        <TypeFilter types={types} value={filter} onChange={setFilter} onManage={() => setManaging(true)} />
+      ) : (
+        <p className="rounded-xl bg-amber-400/10 p-3 text-xs text-amber-100 ring-1 ring-amber-300/30">
+          Loại việc, trạng thái Đang làm và tick báo cáo tháng cần chạy file SQL <b>2026-12-14-viec-bao-cao.sql</b> (Quản trị → Tình trạng hệ thống).
+        </p>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-4">
@@ -92,12 +126,12 @@ export function MyWork() {
           {tasks.length === 0 ? (
             <p className="text-sm text-slate-400">Chưa có việc nào. Bấm “Thêm việc / lịch”, hoặc bật tự động đọc email ở dưới.</p>
           ) : (
-            <ul className="divide-y divide-white/10">{tasks.map((t) => <ItemRow key={t.id} it={t} onChange={act} onDone={toggleDone} />)}</ul>
+            <ul className="divide-y divide-white/10">{tasks.map((t) => <ItemRow key={t.id} it={t} {...rowProps} />)}</ul>
           )}
           {doneTasks.length > 0 && (
             <details className="mt-2 text-sm">
               <summary className="cursor-pointer text-slate-400">Đã xong trong 7 ngày ({doneTasks.length})</summary>
-              <ul className="divide-y divide-white/10">{doneTasks.map((t) => <ItemRow key={t.id} it={t} onChange={act} onDone={toggleDone} />)}</ul>
+              <ul className="divide-y divide-white/10">{doneTasks.map((t) => <ItemRow key={t.id} it={t} {...rowProps} />)}</ul>
             </details>
           )}
         </Card>
@@ -106,10 +140,12 @@ export function MyWork() {
           {events.length === 0 ? (
             <p className="text-sm text-slate-400">Chưa có lịch họp / sự kiện. Lịch Outlook, Google đã kết nối hiện ở <Link href="/lich" className="text-cyan-300 hover:underline">Thời khoá biểu</Link>.</p>
           ) : (
-            <ul className="divide-y divide-white/10">{events.map((t) => <ItemRow key={t.id} it={t} onChange={act} onDone={toggleDone} />)}</ul>
+            <ul className="divide-y divide-white/10">{events.map((t) => <ItemRow key={t.id} it={t} {...rowProps} />)}</ul>
           )}
         </Card>
       </div>
+
+      <DeptTasksCard tasks={dept} canReport={v23} onChange={act} />
 
       <Card className="p-4">
         <h2 className="mb-2 flex items-center gap-2 font-semibold">
@@ -125,7 +161,8 @@ export function MyWork() {
 
       <AutoSetup />
 
-      <ItemDialog drafts={adding} title="Thêm việc / lịch" onClose={() => setAdding(null)} onSave={async (d) => { await addItems(d); setAdding(null); await load(); }} />
+      <ItemDialog drafts={adding} title="Thêm việc / lịch" types={v23 ? types : null} onClose={() => setAdding(null)} onSave={async (d) => { await addItems(d); setAdding(null); await load(); }} />
+      <TypeManager open={managing} types={types} onClose={() => setManaging(false)} onChanged={load} />
       <ReadMailDialog open={reading} onClose={() => setReading(false)} onSaved={async () => { setReading(false); await load(); }} />
     </div>
   );
@@ -133,7 +170,17 @@ export function MyWork() {
 
 const blank = (kind: "task" | "event"): ItemDraft => ({ kind, title: "", notes: null, starts_at: null, ends_at: null, all_day: false, location: null, priority: "normal" });
 
-function ItemRow({ it, onChange, onDone }: { it: MyItem; onChange: (fn: () => Promise<unknown>) => void; onDone: (it: MyItem, done: boolean) => void }) {
+type RowProps = {
+  it: MyItem;
+  onChange: (fn: () => Promise<unknown>) => void;
+  onDone: (it: MyItem, done: boolean) => void;
+  onStatus: (it: MyItem, s: ItemStatus) => void;
+  onReport: (it: MyItem, on: boolean) => void;
+  typeOf: Map<string, ItemType>;
+  v23: boolean;
+};
+
+function ItemRow({ it, onChange, onDone, onStatus, onReport, typeOf, v23 }: RowProps) {
   const due = it.kind === "task" && !it.done_at ? dueIn(it.starts_at) : null;
   return (
     <li className="flex items-start gap-3 py-2">
@@ -151,11 +198,15 @@ function ItemRow({ it, onChange, onDone }: { it: MyItem; onChange: (fn: () => Pr
           <span className="tabular-nums">{whenText(it)}</span>
           {due && <span className={due.late ? "font-medium text-rose-300" : "text-slate-300"}>{due.text}</span>}
           {PRIO[it.priority] && <Badge tone={it.priority === "urgent" ? "rose" : "amber"}>{PRIO[it.priority]}</Badge>}
+          {it.type_id && <TypeBadge type={typeOf.get(it.type_id)} />}
+          {it.kind === "task" && it.status === "doing" && <Badge tone="amber">Đang làm</Badge>}
           {it.source !== "manual" && <Badge tone="slate"><Mail size={11} aria-hidden /> {it.source === "ics" ? "Lời mời" : "Từ email"}</Badge>}
           {it.location && <span className="inline-flex items-center gap-1"><MapPin size={11} aria-hidden /> {it.location}</span>}
         </div>
         {it.notes && <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-xs text-slate-400">{it.notes}</p>}
       </div>
+      {v23 && it.kind === "task" && <StatusSelect value={it.status} title={it.title} onChange={(s) => onStatus(it, s)} />}
+      {v23 && <ReportToggle on={it.in_report} title={it.title} onChange={(on) => onReport(it, on)} />}
       <button className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-rose-300" aria-label={`Xoá ${it.title}`}
         onClick={() => confirm(`Xoá “${it.title}”?`) && onChange(() => deleteItem(it.id))}>
         <Trash2 size={16} aria-hidden />
@@ -216,7 +267,9 @@ function MailRow({ m, ai, onChange }: { m: MailItem; ai: boolean; onChange: (fn:
 }
 
 /** Xem / sửa các mục trước khi lưu (thêm tay, AI đọc email, duyệt email chờ). */
-function ItemDialog({ drafts, title, onClose, onSave }: { drafts: ItemDraft[] | null; title: string; onClose: () => void; onSave: (d: ItemDraft[]) => Promise<void> }) {
+function ItemDialog({ drafts, title, types, onClose, onSave }: {
+  drafts: ItemDraft[] | null; title: string; types?: ItemType[] | null; onClose: () => void; onSave: (d: ItemDraft[]) => Promise<void>;
+}) {
   const [rows, setRows] = useState<(ItemDraft & { on: boolean })[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -280,6 +333,22 @@ function ItemDialog({ drafts, title, onClose, onSave }: { drafts: ItemDraft[] | 
               </Field>
             </div>
             <Textarea rows={2} value={r.notes ?? ""} onChange={(e) => set(i, { notes: e.target.value || null })} placeholder="Ghi chú" aria-label="Ghi chú" />
+            {types && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Select value={r.type_id ?? ""} aria-label="Loại việc" className="w-auto"
+                  onChange={(e) => {
+                    const t = types.find((x) => x.id === e.target.value);
+                    set(i, { type_id: t?.id ?? null, in_report: t ? t.in_report || !!r.in_report : r.in_report });
+                  }}>
+                  <option value="">Chưa phân loại</option>
+                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </Select>
+                <label className="flex items-center gap-2 text-sm text-slate-300">
+                  <input type="checkbox" className="h-5 w-5 accent-cyan-400" checked={!!r.in_report} onChange={(e) => set(i, { in_report: e.target.checked })} />
+                  Đưa vào báo cáo tháng
+                </label>
+              </div>
+            )}
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-2">
