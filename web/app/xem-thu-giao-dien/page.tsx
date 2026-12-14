@@ -41,7 +41,8 @@ export default function Page() {
   const rowProps = { onChange: noop, onDone: noop, onStatus: noop, onReport: noop, typeOf: new Map(), v23: true };
   const [which, setWhich] = useState<string | null>(null);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- trang tạm
-  useEffect(() => { setWhich(new URLSearchParams(window.location.search).get("v")); }, []);
+  useEffect(() => { setWhich(new URLSearchParams(window.location.search).get("v") ?? "sau"); }, []);
+  if (!which) return null;
   return (
     <main className="mx-auto max-w-[1400px] space-y-4 p-4">
       {which === "truoc" ? (
