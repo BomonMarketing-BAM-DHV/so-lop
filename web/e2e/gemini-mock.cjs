@@ -9,7 +9,15 @@ http.createServer((req, res) => {
     const body = JSON.parse(raw || "{}");
     const text = (body.contents?.[0]?.parts ?? []).map((p) => p.text ?? "").join("\n");
     let out;
-    if (/cập nhật lịch dạy/.test(text)) {
+    if (/trợ lý của một giảng viên đại học/.test(text)) {
+      const day = (n) => new Date(Date.now() + 7 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
+      out = /khuyến mãi/i.test(text)
+        ? { relevant: false, summary: "Thư quảng cáo", items: [] }
+        : { relevant: true, summary: "Phòng Khảo thí nhắc nộp đề thi và mời họp khoa", items: [
+            { kind: "task", title: "Nộp đề thi cuối kỳ MAR421", date: day(3), time: "16:00", notes: "Nộp đề + đáp án cho Phòng Khảo thí", priority: "high" },
+            { kind: "event", title: "Họp khoa đầu học kỳ", date: day(2), time: "14:00", end_time: "16:00", location: "Phòng A.201" },
+          ] };
+    } else if (/cập nhật lịch dạy/.test(text)) {
       const code = (text.match(/\b([A-Z]{2,}\d{2,})\b/) || [])[1] || "DEMO01";
       const [d1, d2] = text.match(/\d{4}-\d{2}-\d{2}/g) || [];
       out = { changes: [{ section_code: code, action: "doi_ngay", date: d1, new_date: d2, start_time: "18:00", end_time: "20:30", room: "P.501", note: "Thông báo của khoa" }] };

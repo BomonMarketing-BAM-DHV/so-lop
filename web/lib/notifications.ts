@@ -32,7 +32,7 @@ export async function fetchNotifications(limit = 60): Promise<Notif[]> {
 
 /** Tạo nhắc "trong 24 giờ tới" cho tôi (chưa có hàm thì bỏ qua). */
 export async function refreshReminders(): Promise<void> {
-  await Promise.all([sb().rpc("refresh_my_reminders"), sb().rpc("refresh_grade_reminders")]);
+  await Promise.all([sb().rpc("refresh_my_reminders"), sb().rpc("refresh_grade_reminders"), sb().rpc("refresh_item_reminders")]);
 }
 
 export async function markRead(ids: string[] | "all"): Promise<void> {

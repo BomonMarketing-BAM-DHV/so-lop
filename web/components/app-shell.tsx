@@ -1,5 +1,5 @@
 "use client";
-import { Building2, CalendarDays, LayoutGrid, LogOut, Settings, ShieldCheck, Sparkles } from "lucide-react";
+import { Building2, CalendarDays, LayoutGrid, LogOut, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import { Button, Card, cx, Spinner } from "./ui";
 const NAV = [
   { href: "/", label: "Lớp học", icon: LayoutGrid },
   { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
+  { href: "/viec", label: "Việc của tôi", icon: ListTodo },
   { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
 ];
 
@@ -121,7 +122,7 @@ function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
               <span className={cx("grid h-7 w-12 place-items-center rounded-full transition-colors", active && "bg-violet-500/30 ring-1 ring-inset ring-violet-300/30")}>
                 <Icon size={18} aria-hidden />
               </span>
-              {label === "Thời khoá biểu" ? "Lịch dạy" : label}
+              {label === "Thời khoá biểu" ? "Lịch dạy" : label === "Việc của tôi" ? "Việc" : label}
             </Link>
           );
         })}

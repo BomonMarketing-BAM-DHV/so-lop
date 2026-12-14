@@ -289,3 +289,32 @@ Họ lót và tên ở 2 cột thì ghép lại thành họ và tên đầy đ�
   return r.students.map((x) => ({ student_code: x.student_code.trim(), full_name: x.full_name.replace(/\s+/g, " ").trim(), phone: x.phone?.trim() || null }))
     .filter((x) => x.student_code && x.full_name);
 }
+
+// ===================== Email → việc + hạn chót + lịch (0019) =====================
+// Nội dung email do chính giảng viên chọn chuyển sang (script Gmail / dán tay). Khoá Gemini miễn phí:
+// Google có thể dùng dữ liệu để cải tiến → giao diện nhắc chỉ chuyển email công việc.
+export const MailResult = z.object({
+  relevant: z.boolean().describe("true nếu email có việc người nhận phải làm, hạn chót, hoặc lịch họp / sự kiện cần dự"),
+  summary: s.describe("Tóm tắt 1 câu (dưới 40 chữ) nội dung chính của email"),
+  items: z.array(z.object({
+    kind: z.enum(["task", "event"]).describe("task = việc phải làm / nộp (có thể có hạn); event = cuộc họp, hội thảo, lễ, tập huấn, coi thi… diễn ra vào giờ cụ thể"),
+    title: z.string().describe("Ngắn gọn; việc bắt đầu bằng động từ (vd 'Nộp đề thi cuối kỳ MAR421'), sự kiện ghi tên sự kiện"),
+    date: date.describe("Việc: ngày hạn chót; sự kiện: ngày diễn ra. YYYY-MM-DD"),
+    time: time.describe("Việc: giờ hạn chót; sự kiện: giờ bắt đầu. HH:MM 24 giờ"),
+    end_time: time.describe("Sự kiện: giờ kết thúc nếu có"),
+    location: s.describe("Địa điểm / phòng / link họp trực tuyến nếu có"),
+    notes: s.describe("Chi tiết quan trọng: nộp cho ai, ở đâu, mẫu biểu, số lượng, người gửi"),
+    priority: z.enum(["normal", "high", "urgent"]).nullish().catch(null).transform((v) => v ?? "normal").describe("urgent nếu ghi gấp / hỏa tốc; high nếu hạn trong 3 ngày"),
+  })).max(10).nullish().catch(null).transform((v) => v ?? []),
+});
+export type MailDraft = z.infer<typeof MailResult>;
+
+export async function extractMail(input: AiPart[], today: string, sentAt?: string | null): Promise<MailDraft> {
+  return aiJson(MailResult, `Bạn là trợ lý của một giảng viên đại học ở Việt Nam. Hôm nay là ${today} (giờ Việt Nam).${sentAt ? ` Email được gửi lúc ${sentAt}.` : ""}
+Đọc email ở trên và liệt kê những việc GIẢNG VIÊN NÀY phải làm (nộp, gửi, cập nhật, đăng ký, chuẩn bị, phản hồi…) kèm hạn chót,
+và các lịch họp / sự kiện / tập huấn / coi thi mà giảng viên được mời hoặc phải dự (ngày, giờ, địa điểm).
+- Ngày tương đối ("thứ 6 tuần này", "trước 17h ngày mai") tính từ ngày gửi email; năm không ghi thì lấy ngày gần nhất sắp tới.
+- Email quảng cáo, bản tin, mã OTP, thông báo hệ thống, thư chỉ để biết, hoặc việc của người khác → relevant = false, items rỗng.
+- Gộp các ý trùng nhau; tối đa 10 mục. Không bịa: không thấy ngày / giờ / địa điểm thì để null.
+- Viết tiếng Việt có dấu.`, input);
+}

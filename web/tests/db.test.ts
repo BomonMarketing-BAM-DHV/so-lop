@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -593,8 +593,8 @@ describe("0011: lịch Outlook (.ics) + thông báo", () => {
     await expect(as(T4, `insert into calendar_events (feed_id, user_id, uid, title, starts_at, ends_at) values ($1, $2, 'x', 'x', now(), now())`, [F, T4])).rejects.toThrow(/permission/);
     await as(T4, `select sync_calendar_feed($1, '[]', 'Link không mở được')`, [F]);
     expect(await as(T4, `select event_count, last_error from calendar_feeds`)).toEqual([{ event_count: 2, last_error: "Link không mở được" }]);
-    for (let i = 0; i < 4; i++) await as(T4, `insert into calendar_feeds (url) values ($1)`, [`https://x.example/${i}.ics`]);
-    await expect(as(T4, `insert into calendar_feeds (url) values ('https://x.example/9.ics')`)).rejects.toThrow(/Tối đa 5/);
+    for (let i = 0; i < 9; i++) await as(T4, `insert into calendar_feeds (url) values ($1)`, [`https://x.example/${i}.ics`]);
+    await expect(as(T4, `insert into calendar_feeds (url) values ('https://x.example/9.ics')`)).rejects.toThrow(/Tối đa 10/);
     await as(T4, `delete from calendar_feeds where id <> $1`, [F]);
   });
 
@@ -1108,5 +1108,91 @@ describe("0018: bảng tin lớp, kết thúc học kỳ, nhắc việc khi tắ
     const before = (await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret;
     await db.exec(sql("0018_hoan_thien.sql"));
     expect((await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret).toBe(before);
+  });
+});
+
+describe("0019: lịch đồng bộ nền, việc của tôi, email thành việc", () => {
+  const A9 = "00000000-0000-0000-0000-0000000000d1"; // GV
+  let secret = "";
+  beforeAll(async () => {
+    await as(T1, `select admin_invite_lecturer('gvd1@example.com')`);
+    await signUp(A9, "gvd1@example.com");
+    secret = (await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret;
+    await db.exec(sql("0019_lich_mail_tu_dong.sql")); // kiểm thử 0018 vừa chạy lại file 0018 (push_run bản cũ): chạy lại 0019 như thứ tự thật
+  });
+
+  it("lịch ngoài: cron lấy lịch cũ bằng mã, lưu thay chủ lịch; sai mã bị chặn; tối đa 10 lịch", async () => {
+    const f = (await as<{ id: string }>(A9, `insert into calendar_feeds (name, url) values ('Outlook trường', 'https://outlook.example.com/a.ics') returning id`))[0].id;
+    await expect(as(null, `select * from cal_cron_feeds('sai')`)).rejects.toThrow(/Sai mã/);
+    const due = await as<{ id: string; url: string }>(null, `select * from cal_cron_feeds($1)`, [secret]);
+    expect(due.map((x) => x.id)).toContain(f);
+    const ev = [{ uid: "u1", title: "Họp khoa", starts_at: "2026-12-20T02:00:00Z", ends_at: "2026-12-20T03:00:00Z" }];
+    expect(await as(null, `select cal_cron_store($1, $2, $3::jsonb) n`, [secret, f, JSON.stringify(ev)])).toEqual([{ n: 1 }]);
+    expect(await as(A9, `select title from calendar_events`)).toEqual([{ title: "Họp khoa" }]);
+    expect(await as(T2, `select * from calendar_events where feed_id = $1`, [f])).toHaveLength(0);
+    expect((await as<{ id: string }>(null, `select * from cal_cron_feeds($1)`, [secret])).map((x) => x.id)).not.toContain(f);
+    await expect(as(null, `select cal_cron_store('sai', $1, '[]'::jsonb)`, [f])).rejects.toThrow(/Sai mã/);
+    // auth.uid() trả về như cũ sau khi lưu thay
+    expect(await as(null, `select cal_cron_store($1, $2, '[]'::jsonb) n, auth.uid() u`, [secret, f])).toEqual([{ n: 0, u: null }]);
+    for (let i = 2; i <= 10; i++) await as(A9, `insert into calendar_feeds (name, url) values ('L', $1)`, [`https://x.example.com/${i}.ics`]);
+    await expect(as(A9, `insert into calendar_feeds (name, url) values ('L', 'https://x.example.com/11.ics')`)).rejects.toThrow(/Tối đa 10/);
+  });
+
+  it("việc của tôi: chỉ chủ thấy; sự kiện phải có giờ bắt đầu; nhắc 24 giờ tới", async () => {
+    await as(A9, `insert into my_items (kind, title, starts_at) values ('task', 'Nộp minh chứng', now() + interval '3 hours'), ('task', 'Việc chưa có hạn', null)`);
+    await expect(as(A9, `insert into my_items (kind, title) values ('event', 'Sự kiện thiếu giờ')`)).rejects.toThrow(/check/);
+    expect(await as(T2, `select * from my_items`)).toHaveLength(0);
+    await expect(as(S1, `insert into my_items (kind, title) values ('task', 'x')`)).rejects.toThrow(/row-level security/);
+    expect(await as(A9, `select refresh_item_reminders() n`)).toEqual([{ n: 1 }]);
+    expect(await as(A9, `select refresh_item_reminders() n`)).toEqual([{ n: 0 }]);
+    expect((await as<{ title: string }>(A9, `select title from notifications where kind = 'task_due'`)).map((x) => x.title)).toContain("Hạn việc: Nộp minh chứng");
+  });
+
+  it("email: nhận bằng mã, chống trùng, tự tạo việc + báo chuông; tắt tự tạo thì chờ duyệt", async () => {
+    await expect(as(S1, `select mail_inbox_enable()`)).rejects.toThrow(/giảng viên/);
+    const tok = (await as<{ t: string }>(A9, `select mail_inbox_enable() t`))[0].t;
+    expect(tok).toMatch(/^[0-9a-f]{64}$/);
+    expect(await as(T2, `select * from mail_inboxes`)).toHaveLength(0);
+    await expect(as(A9, `update mail_inboxes set token = 'x'`)).rejects.toThrow(/permission/);
+    const msgs = [{ id: "m1", from: "Phòng Đào tạo <pdt@vhu.edu.vn>", subject: "Nộp đề thi", date: "2026-12-14T01:00:00Z", text: "Hạn 20/12" }];
+    await expect(as(null, `select * from mail_ingest('sai', $1::jsonb)`, [JSON.stringify(msgs)])).rejects.toThrow(/Sai mã/);
+    const got = await as<{ mail_id: string; message_id: string; auto_create: boolean }>(null, `select * from mail_ingest($1, $2::jsonb)`, [tok, JSON.stringify(msgs)]);
+    expect(got).toHaveLength(1);
+    expect(got[0].auto_create).toBe(true);
+    expect(await as(null, `select * from mail_ingest($1, $2::jsonb)`, [tok, JSON.stringify(msgs)])).toHaveLength(0);
+    const items = [{ kind: "task", title: "Nộp đề thi cuối kỳ", starts_at: "2026-12-20T10:00:00Z", priority: "high" }, { kind: "event", title: "Sự kiện thiếu giờ" }];
+    await expect(as(null, `select mail_store($1, 'x', '[]'::jsonb, null, null, 'sai')`, [got[0].mail_id])).rejects.toThrow(/quyền/);
+    await expect(as(T2, `select mail_store($1, 'x', '[]'::jsonb)`, [got[0].mail_id])).rejects.toThrow(/quyền/);
+    expect(await as(null, `select mail_store($1, 'PĐT yêu cầu nộp đề', $2::jsonb, null, null, $3) n`, [got[0].mail_id, JSON.stringify(items), tok])).toEqual([{ n: 1 }]);
+    const m = await as<{ status: string; body: string | null; created_count: number }>(A9, `select status, body, created_count from mail_items`);
+    expect(m).toEqual([{ status: "done", body: null, created_count: 1 }]);
+    expect(await as(A9, `select title, priority, source from my_items where mail_id is not null`)).toEqual([{ title: "Nộp đề thi cuối kỳ", priority: "high", source: "mail" }]);
+    expect((await as<{ title: string }>(A9, `select title from notifications where ref_id like 'mail:%'`))[0].title).toBe("Từ email: Nộp đề thi");
+
+    await as(A9, `select mail_inbox_set_auto(false)`);
+    const g2 = await as<{ mail_id: string }>(null, `select * from mail_ingest($1, $2::jsonb, 'outlook')`, [tok, JSON.stringify([{ id: "m2", subject: "Họp", text: "..." }])]);
+    await as(null, `select mail_store($1, 'Mời họp', $2::jsonb, null, null, $3)`, [g2[0].mail_id, JSON.stringify([{ kind: "event", title: "Họp khoa", starts_at: "2026-12-21T02:00:00Z" }]), tok]);
+    const p = await as<{ status: string; suggestions: unknown[]; source: string }>(A9, `select status, suggestions, source from mail_items where id = $1`, [g2[0].mail_id]);
+    expect(p[0].status).toBe("pending");
+    expect(p[0].source).toBe("outlook");
+    expect(p[0].suggestions).toHaveLength(1);
+    // duyệt trong app (phiên của chủ email): tạo luôn
+    expect(await as(A9, `select mail_store($1, 'Mời họp', suggestions, null, true) n from mail_items where id = $1`, [g2[0].mail_id])).toEqual([{ n: 1 }]);
+    // AI lỗi: giữ nội dung để đọc lại
+    const g3 = await as<{ mail_id: string }>(null, `select * from mail_ingest($1, $2::jsonb)`, [tok, JSON.stringify([{ id: "m3", subject: "Lỗi", text: "nội dung" }])]);
+    await as(null, `select mail_store($1, null, null, 'AI hết lượt', null, $2)`, [g3[0].mail_id, tok]);
+    expect(await as(A9, `select status, body from mail_items where id = $1`, [g3[0].mail_id])).toEqual([{ status: "error", body: "nội dung" }]);
+    // tạo mã mới → mã cũ hết hiệu lực
+    await as(A9, `select mail_inbox_enable()`);
+    await expect(as(null, `select * from mail_ingest($1, '[]'::jsonb)`, [tok])).rejects.toThrow(/Sai mã/);
+  });
+
+  it("push_run tạo cả nhắc Việc của tôi; chạy lại file 0019 vẫn được", async () => {
+    await as(A9, `select push_subscribe('https://push.example.com/d', 'p', 'a')`);
+    await as(A9, `insert into my_items (kind, title, starts_at, location) values ('event', 'Hội thảo khoa', now() + interval '5 hours', 'Hội trường A')`);
+    const rows = await as<{ title: string }>(null, `select title from push_run($1)`, [secret]);
+    expect(rows.map((x) => x.title)).toContain("Sắp tới: Hội thảo khoa");
+    await db.exec(sql("0019_lich_mail_tu_dong.sql"));
+    expect(await as(A9, `select count(*)::int n from my_items`)).toEqual([{ n: 5 }]);
   });
 });
