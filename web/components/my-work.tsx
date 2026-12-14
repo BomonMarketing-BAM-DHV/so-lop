@@ -161,7 +161,7 @@ export function MyWork() {
         {mails.length === 0 ? (
           <p className="text-sm text-slate-400">Chưa có email nào. Bật “Tự động lấy email” ở dưới, hoặc bấm “Đọc email (AI)” để dán một email.</p>
         ) : (
-          <ul className="divide-y divide-white/10">{mails.map((m) => <MailRow key={m.id} m={m} ai={ai} onChange={act} />)}</ul>
+          <MailList mails={mails} ai={ai} onChange={act} />
         )}
       </Card>
 
@@ -230,6 +230,11 @@ const STATUS: Record<MailItem["status"], { t: string; tone: "slate" | "amber" | 
   ignored: { t: "Bỏ qua", tone: "slate" },
   error: { t: "Lỗi", tone: "rose" },
 };
+
+/** Danh sách "Email đã đọc". */
+export function MailList({ mails, ai, onChange }: { mails: MailItem[]; ai: boolean; onChange: (fn: () => Promise<unknown>) => void }) {
+  return <ul className="divide-y divide-white/10">{mails.map((m) => <MailRow key={m.id} m={m} ai={ai} onChange={onChange} />)}</ul>;
+}
 
 function MailRow({ m, ai, onChange }: { m: MailItem; ai: boolean; onChange: (fn: () => Promise<unknown>) => void }) {
   const [review, setReview] = useState(false);

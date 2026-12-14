@@ -55,6 +55,11 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
   }
 
   const nav = isAdmin ? [...NAV, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : NAV;
+  return <ShellFrame nav={nav} fullName={profile.full_name}>{children}</ShellFrame>;
+}
+
+/** Khung hiển thị (đầu trang + thanh dưới đáy) — tách riêng để dựng lại được không cần đăng nhập. */
+export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullName?: string | null; children: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/95 md:bg-[#0B0F29]/85 md:backdrop-blur-xl">
@@ -74,7 +79,7 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
           </div>
           <div className="flex items-center gap-2">
             {/* Tên của chính người đang đăng nhập (họ tên lúc đăng ký), không ghi học hàm */}
-            {profile.full_name && <span className="hidden max-w-56 truncate text-sm text-slate-300 lg:inline">{profile.full_name}</span>}
+            {fullName && <span className="hidden max-w-56 truncate text-sm text-slate-300 lg:inline">{fullName}</span>}
             <NotificationBell />
             <Link href="/cai-dat" aria-label="Cài đặt cá nhân" title="Cài đặt cá nhân" className="grid h-9 w-9 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.07] hover:text-white">
               <Settings size={17} aria-hidden />
@@ -95,7 +100,9 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
   );
 }
 
-type NavItem = (typeof NAV)[number] | { href: string; label: string; icon: typeof ShieldCheck };
+export const TEACHER_NAV = NAV;
+
+export type NavItem = (typeof NAV)[number] | { href: string; label: string; icon: typeof ShieldCheck };
 
 function ActiveNav({ nav }: { nav: NavItem[] }) {
   return <NavLinks nav={nav} path={usePathname()} />;
