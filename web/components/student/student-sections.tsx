@@ -9,7 +9,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { n, type GradeRow } from "@/lib/types";
 import { CONF_LABEL } from "../confirm-tab";
 import { REQ_LABEL, STATUS_LABEL, type Req, type ReqType } from "../requests-tab";
-import { Badge, Button, Card, cx, ErrorText, Field, Input, Notice, Select, Spinner, Textarea } from "../ui";
+import { Badge, Button, Card, cx, ErrorText, Field, Input, LoadError, Notice, Select, Spinner, Textarea } from "../ui";
 import type { MyClass } from "./portal";
 
 /** Gọi hàm tải dữ liệu sau khi gắn component (tránh setState đồng bộ trong effect). */
@@ -320,7 +320,7 @@ export function StudentConfirm({ cls }: { cls: MyClass }) {
     await load();
   }
 
-  if (c === undefined) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (c === undefined) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   return (
     <div className="space-y-3">
       <StudentGrades cls={cls} />

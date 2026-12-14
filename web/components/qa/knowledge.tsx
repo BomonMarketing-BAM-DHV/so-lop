@@ -4,7 +4,7 @@ import { Download, Eye, EyeOff, FileUp, Pencil, Plus, Search, Trash2 } from "luc
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { filterFaqs } from "@/lib/qa";
 import { sb, viError } from "@/lib/supabase/client";
-import { Badge, Button, Card, Dialog, ErrorText, Field, Input, Notice, Spinner, Textarea } from "../ui";
+import { Badge, Button, Card, Dialog, ErrorText, Field, Input, LoadError, Notice, Spinner, Textarea } from "../ui";
 import type { QaChannel } from "./hub";
 
 type Faq = { id: string; question: string; answer: string; topic: string | null; published: boolean; source: string; hits: number; updated_at: string };
@@ -84,7 +84,7 @@ function Faqs({ channel }: { channel: QaChannel }) {
     XLSX.writeFile(wb, "Mau-cau-hoi-thuong-gap.xlsx");
   }
 
-  if (!rows) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!rows) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   return (
     <div className="space-y-3">
       <Card className="space-y-2 p-3 text-sm text-slate-300">
@@ -205,7 +205,7 @@ function Sources({ channel }: { channel: QaChannel }) {
     load();
   }
 
-  if (!rows) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!rows) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   return (
     <div className="space-y-3">
       <Card className="space-y-2 p-3 text-sm text-slate-300">

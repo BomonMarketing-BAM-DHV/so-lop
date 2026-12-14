@@ -2,6 +2,13 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 21: giao diện thân thiện hơn trên iPhone (1 PR, không có SQL)
+- Đang tải: `Spinner` giờ có vài dòng khung chờ (`Skeleton`); vào app hiện khung trang giữ chỗ (`ShellSkeleton`) thay vì vòng xoay giữa màn hình; ô Hôm nay hiện khung chờ thay vì biến mất.
+- Lỗi khi tải: `LoadError` (tiêu đề "Chưa tải được dữ liệu" + nút Tải lại) thay `ErrorText` ở 13 chỗ tải dữ liệu.
+- Trung tâm lớp học: trên điện thoại thứ tự là Hôm nay → các lớp → Sắp tới; nút đầu trang thành lưới 2 cột, "Tạo lớp mới" đầu tiên, "Lớp mẫu để thử" chỉ hiện khi chưa có lớp nào. Máy tính giữ bố cục cũ (cột phải).
+- `viError`: thêm câu dễ hiểu cho phiên hết hạn, máy chủ chậm, thao tác quá nhanh, không có quyền.
+- Ảnh trước / sau (dữ liệu giả, khổ 500px): `docs/anh/2026-12-15-lop-hoc-truoc.png`, `docs/anh/2026-12-15-lop-hoc-sau.png`.
+
 ## 2026-12-15 · Claude B — Bước 20: tối ưu tốc độ + tiết kiệm lượt AI (1 PR, 1 file SQL)
 Thầy giao tối ưu toàn bộ trong đêm 14→15/12 (được merge và chạy SQL an toàn).
 - `0024_rls_nhanh_hon.sql` (+ kiểm thử PGlite): viết lại mọi chính sách RLS trong public, bọc `auth.uid()`, `is_teacher()`, `is_admin()`, `my_student_id()`, `can_edit_grade_rules()` thành `(select …)` (cảnh báo Auth RLS Initialization Plan, 29 chỗ). Dùng ALTER POLICY, không xoá gì. File chạy một lần: `supabase/nang-cap/2026-12-15-rls-nhanh-hon.sql`. `app_schema_version()` = 24; Tình trạng hệ thống dò bằng số phiên bản (`atLeast`).

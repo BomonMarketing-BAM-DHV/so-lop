@@ -15,7 +15,7 @@ import { CreateClassDialog, type ClassPrefill } from "./create-class-dialog";
 import { TodayPanel } from "./today-panel";
 import { SemesterDialog } from "./semester-dialog";
 import { TermProgressDialog } from "./term-progress";
-import { Badge, Button, Card, cx, ErrorText, Select, Spinner } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, LoadError, Select, Spinner } from "./ui";
 
 type HubClass = {
   id: string;
@@ -131,7 +131,7 @@ export function ClassHub() {
     router.push(`/lop/${data}`);
   }
 
-  if (!tree || !semesters) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!tree || !semesters) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   const today = todayVN();
   const yearOptions = [
     ...tree.years.filter((y) => semesters.some((s) => s.academic_year_id === y.id)),
@@ -168,7 +168,7 @@ export function ClassHub() {
                     role="tab"
                     aria-selected={s.id === semId}
                     onClick={() => pick(s.id)}
-                    className={cx("rounded-lg px-3 py-1 text-sm", s.id === semId ? "bg-violet-500/30 text-violet-50" : "text-slate-200 hover:text-white")}
+                    className={cx("min-h-10 rounded-lg px-3 py-1 text-sm md:min-h-0", s.id === semId ? "bg-violet-500/30 text-violet-50" : "text-slate-200 hover:text-white")}
                   >
                     {s.term ?? s.code}
                     {s.is_current && <span className="ml-1 text-xs text-emerald-300">●<span className="sr-only"> (hiện tại)</span></span>}
@@ -178,29 +178,25 @@ export function ClassHub() {
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/len-lop" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10">
-            <Presentation size={16} aria-hidden /> Lên lớp hôm nay
-          </Link>
-          {sem && classes && classes.length > 0 && (
-            <Button variant="secondary" onClick={() => setProgress(true)}><ListChecks size={16} /> Tiến trình học kỳ</Button>
-          )}
-          <Button variant="ghost" onClick={makeDemo} disabled={demoBusy}>
-            <FlaskConical size={16} /> {demoBusy ? "Đang tạo…" : "Lớp mẫu để thử"}
-          </Button>
-          <Button variant="secondary" onClick={() => setNewSem(true)}>
-            <CalendarPlus size={16} /> Năm học / Học kỳ mới
-          </Button>
-          <Button onClick={() => setCreating(true)}>
-            <Plus size={16} /> Tạo lớp mới
-          </Button>
-        </div>
+        <HubActions
+          showProgress={!!(sem && classes && classes.length > 0)}
+          hasClasses={semesters.length > 0 && (classes?.length ?? 0) > 0}
+          demoBusy={demoBusy}
+          onProgress={() => setProgress(true)}
+          onDemo={makeDemo}
+          onNewSemester={() => setNewSem(true)}
+          onCreate={() => setCreating(true)}
+        />
       </div>
 
       <ErrorText>{err}</ErrorText>
 
-      <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
-        <div className="min-w-0 space-y-5">
+      {/* Điện thoại: Hôm nay → các lớp → Sắp tới. Máy tính: các lớp bên trái, Hôm nay + Sắp tới bên phải. */}
+      <div className="grid gap-5 xl:grid-cols-[1fr_360px] xl:grid-rows-[auto_1fr]">
+        <div className="xl:col-start-2 xl:row-start-1">
+          <TodayPanel refreshKey={reloadKey} />
+        </div>
+        <div className="min-w-0 space-y-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
           {semesters.length === 0 && (
             <Card className="p-6 text-sm text-slate-300">
               <p className="font-medium text-slate-50">Chào thầy/cô! Chưa có lớp nào.</p>
@@ -281,8 +277,7 @@ export function ClassHub() {
             ))}
           </motion.div>
         </div>
-        <div className="space-y-4">
-          <TodayPanel refreshKey={reloadKey} />
+        <div className="xl:col-start-2 xl:row-start-2">
           <UpcomingPanel refreshKey={reloadKey} />
         </div>
       </div>
@@ -312,6 +307,43 @@ export function ClassHub() {
           defaultSemesterId={semId}
           onCreated={(id) => localStorage.setItem(SEM_KEY, id)}
         />
+      )}
+    </div>
+  );
+}
+
+type HubActionsProps = {
+  showProgress: boolean;
+  hasClasses: boolean;
+  demoBusy: boolean;
+  onProgress: () => void;
+  onDemo: () => void;
+  onNewSemester: () => void;
+  onCreate: () => void;
+};
+
+/** Các nút ở đầu trang Lớp học. */
+export function HubActions({ showProgress, hasClasses, demoBusy, onProgress, onDemo, onNewSemester, onCreate }: HubActionsProps) {
+  // Điện thoại: lưới 2 cột, việc hay dùng (Tạo lớp, Lên lớp) ở hàng đầu; "Lớp mẫu" chỉ hiện khi chưa có lớp nào.
+  const btn = "min-h-11 w-full sm:w-auto md:min-h-10";
+  return (
+    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+      <Button onClick={onCreate} className={cx(btn, "sm:order-last")}>
+        <Plus size={16} /> Tạo lớp mới
+      </Button>
+      <Link href="/len-lop" className={cx(btn, "inline-flex items-center justify-center gap-2 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10")}>
+        <Presentation size={16} aria-hidden /> Lên lớp hôm nay
+      </Link>
+      {showProgress && (
+        <Button variant="secondary" onClick={onProgress} className={btn}><ListChecks size={16} /> Tiến trình</Button>
+      )}
+      <Button variant="secondary" onClick={onNewSemester} className={btn}>
+        <CalendarPlus size={16} /> Học kỳ mới
+      </Button>
+      {!hasClasses && (
+        <Button variant="ghost" onClick={onDemo} disabled={demoBusy} className={cx(btn, "col-span-2")}>
+          <FlaskConical size={16} /> {demoBusy ? "Đang tạo…" : "Lớp mẫu để thử"}
+        </Button>
       )}
     </div>
   );

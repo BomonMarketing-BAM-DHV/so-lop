@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { fetchAgendaAll, type AgendaItem } from "@/lib/agenda";
 import { todayVN } from "@/lib/schedule";
 import { sb } from "@/lib/supabase/client";
-import { Card } from "./ui";
+import { Card, Skeleton } from "./ui";
 
 type TodayRow = { kind: "unmarked" | "request" | "ungraded" | "dispute"; class_id: string; section_code: string; course_name: string; n: number; ref_date: string | null };
 
@@ -39,7 +39,14 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
     };
   }, [refreshKey]);
 
-  if (!rows) return null;
+  if (!rows)
+    return (
+      <Card className="space-y-2.5 p-4" aria-busy="true">
+        <h2 className="flex items-center gap-2 font-semibold"><Sun size={17} className="text-amber-300" aria-hidden /> Hôm nay</h2>
+        <Skeleton className="h-10 w-full rounded-xl" />
+        <Skeleton className="h-4 w-2/3" />
+      </Card>
+    );
   const sessions = items.filter((x) => x.kind === "session").sort((a, b) => (a.start_time ?? "").localeCompare(b.start_time ?? "") || (a.period_from ?? 0) - (b.period_from ?? 0));
   const grades = items.filter((x) => x.kind === "grade");
   const empty = !sessions.length && !grades.length && !rows.length;

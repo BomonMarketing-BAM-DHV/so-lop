@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Department, Member } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
-import { Button, Card, cx, Dialog, ErrorText, Field, Input, ScrollTabs, Select, Spinner, Textarea } from "../ui";
+import { Button, Card, cx, Dialog, ErrorText, Field, Input, LoadError, ScrollTabs, Select, Spinner, Textarea } from "../ui";
 import { DeptCalendar } from "./calendar";
 import { DocsLibrary } from "./docs";
 import { MembersPanel } from "./members";
@@ -108,7 +108,7 @@ export function DepartmentHub() {
     };
   }, [dept, members, session, isAdmin, loadMembers, loadDepts]);
 
-  if (!depts) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!depts) return err ? <LoadError>{err}</LoadError> : <Spinner />;
 
   if (depts.length === 0) {
     return (

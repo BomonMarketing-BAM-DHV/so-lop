@@ -10,7 +10,7 @@ import {
   type Category, type CheckItem, type Milestone, type MilestoneScope, type Offering, type Section, type Task, type Term,
 } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
-import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Notice, ScrollTabs, Select, Spinner, Textarea } from "../ui";
+import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, LoadError, Notice, ScrollTabs, Select, Spinner, Textarea } from "../ui";
 import { CatalogWarning, CoursePicker } from "../course-picker";
 import { GradeRulesPanel } from "../grade-due";
 import { computeGradeDue, EXAM_FORMS } from "@/lib/grade-due";
@@ -90,7 +90,7 @@ export function TermsPanel() {
     setSub("tien-do");
   }
 
-  if (!terms) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!terms) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   const term = terms.find((t) => t.id === sel);
   const p = plan?.term === sel ? plan.p : null;
 

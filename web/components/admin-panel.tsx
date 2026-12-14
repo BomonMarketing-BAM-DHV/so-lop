@@ -10,7 +10,7 @@ import { useAuth } from "./auth";
 import { GradeRulesPanel } from "./grade-due";
 import { PushAdminCard } from "./push-admin";
 import { SystemStatusCard } from "./system-status";
-import { Badge, Button, Card, cx, ErrorText, Field, Input, Notice, Spinner } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, Field, Input, LoadError, Notice, Spinner } from "./ui";
 
 type Lecturer = {
   user_id: string;
@@ -79,7 +79,7 @@ export function AdminPanel() {
     if (await call("admin_invite_lecturer", { p_email: v }, `Đã mời ${v}. Người này vào app, bấm "Tạo tài khoản" bằng đúng email này là thành giảng viên.`)) setEmail("");
   }
 
-  if (!list) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
+  if (!list) return err ? <LoadError>{err}</LoadError> : <Spinner />;
   const submissionsMb = list.reduce((s, x) => s + Number(x.storage_mb || 0), 0);
   const totalMb = submissionsMb + deptMb;
   const limitMb = r2 ? R2_LIMIT_MB : STORAGE_LIMIT_MB;
