@@ -32,6 +32,10 @@ export type MailItem = {
   created_count: number;
   error: string | null;
   created_at: string;
+  /** Số lần tự đọc lỗi (0020); từ 8 lần thì thôi tự đọc. */
+  attempts?: number;
+  /** Giờ tự đọc lại (0020). */
+  next_try_at?: string | null;
 };
 
 export type Inbox = { token: string; auto_create: boolean; last_received_at: string | null; received: number };
@@ -81,7 +85,7 @@ export async function deleteItem(id: string) {
 
 export async function fetchMails(): Promise<MailItem[]> {
   const { data, error } = await sb().from("mail_items")
-    .select("id, source, sender, subject, received_at, summary, status, suggestions, created_count, error, created_at")
+    .select("id, source, sender, subject, received_at, summary, status, suggestions, created_count, error, created_at, attempts, next_try_at")
     .order("created_at", { ascending: false }).limit(60);
   if (error) throw error;
   return (data ?? []) as MailItem[];

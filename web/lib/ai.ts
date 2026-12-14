@@ -28,14 +28,14 @@ function jsonSchema(schema: z.ZodType) {
   return s;
 }
 
-async function call(m: string, body: unknown): Promise<{ status: number; j: GeminiResponse }> {
+async function call(m: string, body: unknown, timeoutMs = 240_000): Promise<{ status: number; j: GeminiResponse }> {
   let res: Response;
   try {
     res = await fetch(`${API}/${encodeURIComponent(m)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(240_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new AiError("Không kết nối được Gemini (quá thời gian hoặc mất mạng). Thử lại sau ít phút.");
@@ -43,17 +43,32 @@ async function call(m: string, body: unknown): Promise<{ status: number; j: Gemi
   return { status: res.status, j: (await res.json().catch(() => ({}))) as GeminiResponse };
 }
 
+// Lỗi tạm thời của Google: quá tải (503), hết lượt trong phút (429), lỗi máy chủ (500 / 502 / 504).
+const TRANSIENT = new Set([429, 500, 502, 503, 504]);
+const retryMs = () => Number(process.env.GEMINI_RETRY_MS ?? 2000);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 function explain(status: number, j: GeminiResponse): never {
   const msg = j.error?.message ?? "";
   if (status === 429) throw new AiError("Đã hết lượt dùng AI miễn phí trong lúc này (giới hạn của Google). Đợi vài phút rồi thử lại.");
   if (status === 400 && /api key/i.test(msg)) throw new AiError("Khoá Gemini không hợp lệ. Kiểm tra lại biến GEMINI_API_KEY trên Vercel.");
   if (status === 403) throw new AiError("Khoá Gemini chưa được phép dùng Gemini API. Tạo lại khoá ở aistudio.google.com/apikey.");
   console.error("gemini", status, msg);
+  if (TRANSIENT.has(status)) throw new AiError("Gemini đang quá tải. Thử lại sau ít phút.");
   throw new AiError("Gemini báo lỗi. Thử lại sau ít phút.");
 }
 
+export type AiOptions = {
+  /** Thời gian chờ mỗi lần gọi (mặc định 240 giây). */
+  timeoutMs?: number;
+  /** Số lần thử lại cùng model khi Google quá tải (mặc định 1), rồi mới chuyển sang model dự phòng. */
+  retries?: number;
+  /** Bớt "suy nghĩ" của model để trả lời nhanh hơn (việc đơn giản như đọc email). */
+  fast?: boolean;
+};
+
 /** Gửi lời dặn + các phần (file / ảnh / chữ), nhận JSON đúng `schema` (đã kiểm bằng zod). */
-export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiPart[]): Promise<T> {
+export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiPart[], opts: AiOptions = {}): Promise<T> {
   const contents = [{
     role: "user",
     parts: [
@@ -61,15 +76,42 @@ export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiP
       { text: prompt },
     ],
   }];
-  const withSchema = { contents, generationConfig: { temperature: 0, responseMimeType: "application/json", responseJsonSchema: jsonSchema(schema) } };
+  const thinking = opts.fast ? { thinkingConfig: { thinkingBudget: 512 } } : {};
+  let withSchema: Record<string, unknown> = {
+    contents,
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseJsonSchema: jsonSchema(schema), ...thinking },
+  };
+  const send = (m: string, body: unknown) => call(m, body, opts.timeoutMs);
+  // Quá tải / hết lượt trong phút: đợi rồi thử lại cùng model (giãn cách tăng dần)
+  const sendRetry = async (m: string, body: unknown) => {
+    let r = await send(m, body);
+    for (let i = 0; i < (opts.retries ?? 1) && TRANSIENT.has(r.status); i++) {
+      await sleep(retryMs() * (i + 1));
+      r = await send(m, body);
+    }
+    return r;
+  };
   let m = model();
-  let { status, j } = await call(m, withSchema);
-  if (status === 404) ({ status, j } = await call((m = FALLBACK_MODEL), withSchema)); // tên model cũ / bị đổi
+  let { status, j } = await sendRetry(m, withSchema);
+  if (status === 400 && opts.fast && /thinking/i.test(j.error?.message ?? "")) {
+    // Model không nhận thinkingConfig: gửi lại không có
+    withSchema = { contents, generationConfig: { temperature: 0, responseMimeType: "application/json", responseJsonSchema: jsonSchema(schema) } };
+    ({ status, j } = await sendRetry(m, withSchema));
+  }
+  if (status === 404) ({ status, j } = await sendRetry((m = FALLBACK_MODEL), withSchema)); // tên model cũ / bị đổi
+  else if (TRANSIENT.has(status) && m !== FALLBACK_MODEL) {
+    // Model chính vẫn quá tải: thử model dự phòng (thường ít người dùng hơn); model dự phòng cũng lỗi thì báo lỗi của model chính
+    const fb = await send(FALLBACK_MODEL, withSchema);
+    if (fb.status === 200) {
+      ({ status, j } = fb);
+      m = FALLBACK_MODEL;
+    }
+  }
   if (status === 400 && /responseJsonSchema|response_json_schema|schema/i.test(j.error?.message ?? "")) {
     // Model không nhận lược đồ JSON: dặn bằng lời, vẫn kiểm kết quả bằng zod
-    ({ status, j } = await call(m, {
+    ({ status, j } = await sendRetry(m, {
       contents: [{ role: "user", parts: [...contents[0].parts, { text: `Trả về đúng một đối tượng JSON theo JSON Schema sau:\n${JSON.stringify(jsonSchema(schema))}` }] }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json" },
+      generationConfig: { temperature: 0, responseMimeType: "application/json", ...thinking },
     }));
   }
   if (status !== 200) explain(status, j);
@@ -309,12 +351,12 @@ export const MailResult = z.object({
 });
 export type MailDraft = z.infer<typeof MailResult>;
 
-export async function extractMail(input: AiPart[], today: string, sentAt?: string | null): Promise<MailDraft> {
+export async function extractMail(input: AiPart[], today: string, sentAt?: string | null, opts: AiOptions = { fast: true }): Promise<MailDraft> {
   return aiJson(MailResult, `Bạn là trợ lý của một giảng viên đại học ở Việt Nam. Hôm nay là ${today} (giờ Việt Nam).${sentAt ? ` Email được gửi lúc ${sentAt}.` : ""}
 Đọc email ở trên và liệt kê những việc GIẢNG VIÊN NÀY phải làm (nộp, gửi, cập nhật, đăng ký, chuẩn bị, phản hồi…) kèm hạn chót,
 và các lịch họp / sự kiện / tập huấn / coi thi mà giảng viên được mời hoặc phải dự (ngày, giờ, địa điểm).
 - Ngày tương đối ("thứ 6 tuần này", "trước 17h ngày mai") tính từ ngày gửi email; năm không ghi thì lấy ngày gần nhất sắp tới.
 - Email quảng cáo, bản tin, mã OTP, thông báo hệ thống, thư chỉ để biết, hoặc việc của người khác → relevant = false, items rỗng.
 - Gộp các ý trùng nhau; tối đa 10 mục. Không bịa: không thấy ngày / giờ / địa điểm thì để null.
-- Viết tiếng Việt có dấu.`, input);
+- Viết tiếng Việt có dấu.`, input, opts);
 }

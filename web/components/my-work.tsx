@@ -16,6 +16,14 @@ import { copyText } from "@/lib/zalo";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
 
 const PRIO: Record<string, string> = { high: "Quan trọng", urgent: "Gấp" };
+// Email chưa đọc được: lịch nền tự đọc lại (0020) — giãn cách khi lỗi, thôi sau 8 lần hoặc khi email quá 7 ngày.
+function retryNote(m: MailItem) {
+  if ((m.attempts ?? 0) >= 8 || Date.now() - Date.parse(m.created_at) > 7 * 86400e3) return "Đã thôi tự đọc lại. Bấm Đọc lại khi cần.";
+  if (m.next_try_at && Date.parse(m.next_try_at) > Date.now()) {
+    return `Tự đọc lại lúc ${new Date(m.next_try_at).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" })}.`;
+  }
+  return "Sẽ tự đọc lại trong ít phút.";
+}
 const vnDate = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "short", day: "2-digit", month: "2-digit" });
 const whenText = (i: Pick<MyItem, "starts_at" | "ends_at" | "all_day" | "kind">) => {
   if (!i.starts_at) return "Chưa có hạn";
@@ -182,6 +190,7 @@ function MailRow({ m, ai, onChange }: { m: MailItem; ai: boolean; onChange: (fn:
           </div>
           {m.summary && <p className="text-xs text-slate-300">{m.summary}</p>}
           {m.error && <p className="text-xs text-rose-300">{m.error}</p>}
+          {(m.status === "queued" || m.status === "error") && ai && <p className="text-xs text-slate-400">{retryNote(m)}</p>}
         </div>
         <div className="flex shrink-0 flex-wrap gap-1">
           {m.status === "pending" && <Button className="px-2.5 py-1.5 text-xs" onClick={() => setReview(true)}>Xem {m.suggestions.length} mục</Button>}

@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -1194,5 +1194,66 @@ describe("0019: lịch đồng bộ nền, việc của tôi, email thành việ
     expect(rows.map((x) => x.title)).toContain("Sắp tới: Hội thảo khoa");
     await db.exec(sql("0019_lich_mail_tu_dong.sql"));
     expect(await as(A9, `select count(*)::int n from my_items`)).toEqual([{ n: 5 }]);
+  });
+});
+
+describe("0020: email tự đọc lại khi Gemini lỗi", () => {
+  const A9 = "00000000-0000-0000-0000-0000000000d1"; // GV ở phần 0019
+  let secret = "";
+  let tok = "";
+  beforeAll(async () => {
+    secret = (await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret;
+    await db.exec(sql("0020_email_tu_doc_lai.sql")); // phần 0019 vừa chạy lại file 0019 (mail_store bản cũ)
+    tok = (await as<{ t: string }>(A9, `select mail_inbox_enable() t`))[0].t;
+    await as(A9, `select mail_inbox_set_auto(true)`); // phần 0019 tắt tự tạo
+  });
+
+  it("cron lấy email lỗi / chờ đọc bằng mã, giữ chỗ, lỗi thì giãn cách, đọc được thì xong", async () => {
+    const g = await as<{ mail_id: string }>(null, `select * from mail_ingest($1, $2::jsonb)`, [tok, JSON.stringify([{ id: "r1", subject: "Nộp minh chứng", text: "Hạn 22/12" }])]);
+    const id = g[0].mail_id;
+    await expect(as(null, `select * from mail_cron_pending('sai')`)).rejects.toThrow(/Sai mã/);
+    await expect(as(null, `select mail_cron_store('sai', $1, 'x', '[]'::jsonb)`, [id])).rejects.toThrow(/Sai mã/);
+    const due = await as<{ id: string; body: string; subject: string }>(null, `select * from mail_cron_pending($1)`, [secret]);
+    expect(due.find((x) => x.id === id)).toMatchObject({ subject: "Nộp minh chứng", body: "Hạn 22/12" });
+    // đang giữ chỗ: lần chạy sau không lấy trùng
+    expect((await as<{ id: string }>(null, `select * from mail_cron_pending($1)`, [secret])).map((x) => x.id)).not.toContain(id);
+    // Gemini quá tải → lỗi lần 1, hẹn đọc lại sau ~5 phút
+    expect(await as(null, `select mail_cron_store($1, $2, null, null, 'Gemini đang quá tải') n`, [secret, id])).toEqual([{ n: 0 }]);
+    const e = await as<{ status: string; attempts: number; mins: number }>(A9,
+      `select status, attempts, round(extract(epoch from next_try_at - now()) / 60)::int mins from mail_items where id = $1`, [id]);
+    expect(e).toEqual([{ status: "error", attempts: 1, mins: 5 }]);
+    // lỗi lần 2 → 10 phút
+    await as(null, `select mail_cron_store($1, $2, null, null, 'x')`, [secret, id]);
+    expect(await as(A9, `select round(extract(epoch from next_try_at - now()) / 60)::int mins from mail_items where id = $1`, [id])).toEqual([{ mins: 10 }]);
+    // tới giờ → lấy lại; đọc được → tạo việc, xoá nội dung, hết hẹn
+    await db.query(`update mail_items set next_try_at = now() - interval '1 minute' where id = $1`, [id]);
+    expect((await as<{ id: string }>(null, `select * from mail_cron_pending($1)`, [secret])).map((x) => x.id)).toContain(id);
+    const items = [{ kind: "task", title: "Nộp minh chứng", starts_at: "2026-12-22T10:00:00Z" }];
+    expect(await as(null, `select mail_cron_store($1, $2, 'Nộp minh chứng', $3::jsonb) n`, [secret, id, JSON.stringify(items)])).toEqual([{ n: 1 }]);
+    expect(await as(A9, `select status, body, next_try_at, created_count from mail_items where id = $1`, [id]))
+      .toEqual([{ status: "done", body: null, next_try_at: null, created_count: 1 }]);
+    expect(await as(null, `select auth.uid() u`)).toEqual([{ u: null }]);
+  });
+
+  it("thôi tự đọc sau 8 lần lỗi hoặc email quá 7 ngày; hộp thư tắt thì bỏ qua", async () => {
+    const g = await as<{ mail_id: string; message_id: string }>(null, `select * from mail_ingest($1, $2::jsonb)`,
+      [tok, JSON.stringify([{ id: "r2", subject: "A", text: "a" }, { id: "r3", subject: "B", text: "b" }])]);
+    const [a, b] = ["r2", "r3"].map((m) => g.find((x) => x.message_id === m)!.mail_id);
+    await db.query(`update mail_items set status = 'error', attempts = 7 where id = $1`, [a]);
+    await as(null, `select mail_cron_store($1, $2, null, null, 'x')`, [secret, a]);
+    expect(await as(A9, `select attempts, next_try_at from mail_items where id = $1`, [a])).toEqual([{ attempts: 8, next_try_at: null }]);
+    await db.query(`update mail_items set created_at = now() - interval '8 days' where id = $1`, [b]);
+    const due = (await as<{ id: string }>(null, `select * from mail_cron_pending($1)`, [secret])).map((x) => x.id);
+    expect(due).not.toContain(a);
+    expect(due).not.toContain(b);
+    // bấm "Đọc lại" trong app vẫn được (phiên của chủ email)
+    expect(await as(A9, `select mail_store($1, 'A', '[]'::jsonb) n`, [a])).toEqual([{ n: 0 }]);
+    await db.query(`delete from mail_inboxes where user_id = $1`, [A9]);
+    expect(await as(null, `select mail_cron_store($1, $2, 'B', '[]'::jsonb) n`, [secret, b])).toEqual([{ n: 0 }]);
+  });
+
+  it("chạy lại file 0020 vẫn được", async () => {
+    await db.exec(sql("0020_email_tu_doc_lai.sql"));
+    expect(await as(A9, `select count(*)::int n from mail_items where attempts = 8`)).toEqual([{ n: 1 }]);
   });
 });
