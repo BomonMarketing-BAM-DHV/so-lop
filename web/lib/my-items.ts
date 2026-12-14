@@ -1,6 +1,15 @@
 // Việc của tôi (0019): việc / sự kiện cá nhân, hộp thư việc (email → việc), mã nhận email.
 import { postAi } from "./ai-client";
 import { sb } from "./supabase/client";
+import { isMissingObject } from "./system-status";
+
+/** Trạng thái việc (0023). Trước 0023 suy ra từ done_at. */
+export type ItemStatus = "todo" | "doing" | "done";
+export const ITEM_STATUS: { v: ItemStatus; label: string }[] = [
+  { v: "todo", label: "Chưa làm" },
+  { v: "doing", label: "Đang làm" },
+  { v: "done", label: "Xong" },
+];
 
 export type MyItem = {
   id: string;
@@ -16,9 +25,21 @@ export type MyItem = {
   source: "manual" | "mail" | "ics";
   mail_id: string | null;
   created_at: string;
+  /** 0023: loại việc riêng, trạng thái, đưa vào báo cáo tháng */
+  type_id: string | null;
+  status: ItemStatus;
+  in_report: boolean;
 };
 
-export type ItemDraft = Pick<MyItem, "kind" | "title" | "notes" | "starts_at" | "ends_at" | "all_day" | "location" | "priority"> & { source?: "mail" | "ics" };
+export type ItemDraft = Pick<MyItem, "kind" | "title" | "notes" | "starts_at" | "ends_at" | "all_day" | "location" | "priority"> & {
+  source?: "mail" | "ics";
+  type_id?: string | null;
+  in_report?: boolean;
+};
+
+/** Loại việc riêng của giảng viên (0023). */
+export type ItemType = { id: string; name: string; color: TypeColor; in_report: boolean; sort_order: number };
+export type TypeColor = "cyan" | "violet" | "emerald" | "amber" | "rose" | "fuchsia" | "sky" | "lime";
 
 export type MailItem = {
   id: string;
@@ -41,25 +62,42 @@ export type MailItem = {
 export type Inbox = { token: string; auto_create: boolean; last_received_at: string | null; received: number };
 
 const COLS = "id, kind, title, notes, starts_at, ends_at, all_day, location, priority, done_at, source, mail_id, created_at";
+const COLS_23 = `${COLS}, type_id, status, in_report`;
+
+/** Database đã chạy file 0023 chưa (đoán từ lần đọc gần nhất). */
+let has23: boolean | null = null;
+export const hasReportColumns = () => has23 !== false;
+
+/** Đọc bằng cột mới; database chưa chạy 0023 thì đọc cột cũ và suy ra trạng thái. */
+async function selectItems(build: (cols: string) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>): Promise<MyItem[]> {
+  if (has23 !== false) {
+    const r = await build(COLS_23);
+    if (!r.error) {
+      has23 = true;
+      return (r.data ?? []) as MyItem[];
+    }
+    if (!isMissingObject(r.error)) throw r.error;
+    has23 = false;
+  }
+  const r = await build(COLS);
+  if (r.error) throw r.error;
+  return ((r.data ?? []) as MyItem[]).map((i) => ({ ...i, type_id: null, in_report: false, status: i.done_at ? "done" : "todo" }));
+}
 
 /** Việc chưa xong (mọi hạn) + sự kiện từ hôm qua trở đi + việc xong trong 7 ngày. */
 export async function fetchMyItems(): Promise<MyItem[]> {
   const since = new Date(Date.now() - 7 * 86400e3).toISOString();
-  const { data, error } = await sb().from("my_items").select(COLS)
+  return selectItems((cols) => sb().from("my_items").select(cols)
     .or(`and(kind.eq.task,done_at.is.null),and(kind.eq.task,done_at.gte.${since}),and(kind.eq.event,starts_at.gte.${new Date(Date.now() - 86400e3).toISOString()})`)
     .order("starts_at", { ascending: true, nullsFirst: false })
-    .limit(500);
-  if (error) throw error;
-  return (data ?? []) as MyItem[];
+    .limit(500));
 }
 
 /** Mục có ngày trong [from, to] (yyyy-mm-dd, giờ VN) cho Thời khoá biểu. Chưa có bảng → []. */
 export async function fetchMyItemsRange(from: string, to: string): Promise<MyItem[]> {
   const lo = new Date(`${from}T00:00:00+07:00`).toISOString();
   const hi = new Date(`${to}T23:59:59+07:00`).toISOString();
-  const { data, error } = await sb().from("my_items").select(COLS).gte("starts_at", lo).lte("starts_at", hi).order("starts_at").limit(1000);
-  if (error) return [];
-  return (data ?? []) as MyItem[];
+  return selectItems((cols) => sb().from("my_items").select(cols).gte("starts_at", lo).lte("starts_at", hi).order("starts_at").limit(1000)).catch(() => []);
 }
 
 export async function addItems(items: ItemDraft[], mailId?: string | null) {
@@ -68,6 +106,9 @@ export async function addItems(items: ItemDraft[], mailId?: string | null) {
     kind: i.kind, title: i.title.trim().slice(0, 300), notes: i.notes || null, starts_at: i.starts_at, ends_at: i.ends_at,
     all_day: i.all_day, location: i.location || null, priority: i.priority ?? "normal",
     source: mailId ? (i.source === "ics" ? "ics" : "mail") : i.source ?? "manual", mail_id: mailId ?? null,
+    // cột của 0023: chỉ gửi khi có giá trị, để database chưa chạy 0023 vẫn thêm việc được
+    ...(i.type_id ? { type_id: i.type_id } : {}),
+    ...(i.in_report ? { in_report: true } : {}),
   }));
   const { error } = await sb().from("my_items").insert(rows);
   if (error) throw error;
@@ -137,4 +178,69 @@ export async function setInboxAuto(auto: boolean) {
 export async function calendarCronOn(): Promise<boolean> {
   const { data } = await sb().rpc("calendar_cron_status");
   return data === true;
+}
+
+// ===== Loại việc riêng (0023) =====
+export async function fetchTypes(): Promise<ItemType[]> {
+  const { data, error } = await sb().from("my_item_types").select("id, name, color, in_report, sort_order").order("sort_order").order("name");
+  if (error) {
+    if (isMissingObject(error)) return [];
+    throw error;
+  }
+  return (data ?? []) as ItemType[];
+}
+
+export async function saveType(t: Partial<ItemType> & { name: string }) {
+  const row = { name: t.name.trim().slice(0, 60), color: t.color ?? "cyan", in_report: !!t.in_report, sort_order: t.sort_order ?? 0 };
+  const { error } = t.id ? await sb().from("my_item_types").update(row).eq("id", t.id) : await sb().from("my_item_types").insert(row);
+  if (error) throw error;
+}
+
+export async function deleteType(id: string) {
+  const { error } = await sb().from("my_item_types").delete().eq("id", id);
+  if (error) throw error;
+}
+
+// ===== Việc bộ môn tôi phụ trách =====
+export type MyDeptTask = {
+  id: string;
+  title: string;
+  status: "todo" | "doing" | "review" | "done";
+  priority: "normal" | "high" | "urgent";
+  due_at: string | null;
+  completed_at: string | null;
+  department: string;
+  in_report: boolean;
+};
+
+/** Việc bộ môn giao cho tôi: chưa xong + xong trong 7 ngày. Chưa có bảng bộ môn → []. */
+export async function fetchMyDeptTasks(userId: string): Promise<MyDeptTask[]> {
+  const since = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const pick = async (withReport: boolean) =>
+    sb().from("dept_tasks")
+      .select(`id, title, status, priority, due_at, completed_at, departments(name), dept_task_assignees!inner(user_id${withReport ? ", in_report" : ""})`)
+      .eq("dept_task_assignees.user_id", userId)
+      .or(`status.neq.done,completed_at.gte.${since}`)
+      .order("due_at", { ascending: true, nullsFirst: false })
+      .limit(200);
+  let r = await pick(true);
+  if (r.error && isMissingObject(r.error)) r = await pick(false);
+  if (r.error) {
+    if (isMissingObject(r.error)) return [];
+    throw r.error;
+  }
+  type Row = Omit<MyDeptTask, "department" | "in_report"> & { departments: { name: string } | null; dept_task_assignees: { in_report?: boolean }[] };
+  return ((r.data ?? []) as unknown as Row[]).map(({ departments, dept_task_assignees, ...t }) => ({
+    ...t, department: departments?.name ?? "", in_report: !!dept_task_assignees[0]?.in_report,
+  }));
+}
+
+export async function setDeptTaskStatus(id: string, status: MyDeptTask["status"]) {
+  const { error } = await sb().from("dept_tasks").update({ status }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function setDeptTaskReport(id: string, on: boolean) {
+  const { error } = await sb().rpc("dept_task_set_report", { p_task: id, p_on: on });
+  if (error) throw error;
 }
