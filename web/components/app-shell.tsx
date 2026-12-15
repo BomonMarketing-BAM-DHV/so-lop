@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
+import { applyNav, useNavPrefs } from "@/lib/prefs";
 import { useAuth } from "./auth";
 import { LoginForm } from "./login-form";
 import { NotificationBell } from "./notification-bell";
@@ -45,6 +46,7 @@ function ShellSkeleton({ label = "Đang mở sổ lớp…" }: { label?: string 
 /** Khung trang giảng viên: kiểm tra đăng nhập + vai trò, thanh tiêu đề kính. */
 export function TeacherShell({ children, adminOnly }: { children: ReactNode; adminOnly?: boolean }) {
   const { ready, session, profile } = useAuth();
+  const navPrefs = useNavPrefs(!!session);
 
   if (!supabaseConfigured) {
     return (
@@ -78,7 +80,8 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
     );
   }
 
-  const nav = isAdmin ? [...TEACHER_NAV, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : TEACHER_NAV;
+  const mine = applyNav(TEACHER_NAV, navPrefs);
+  const nav = isAdmin ? [...mine, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : mine;
   return <ShellFrame nav={nav} fullName={profile.full_name}>{children}</ShellFrame>;
 }
 

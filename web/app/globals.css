@@ -31,6 +31,10 @@
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(-512px, -256px, 0); }
 }
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
 @keyframes sheen {
   from { transform: translateX(-120%) skewX(-18deg); }
   to { transform: translateX(220%) skewX(-18deg); }
