@@ -9,12 +9,13 @@ import { dueIn, fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
 import { DEFAULT_QUERY, gmailScript } from "@/lib/mail-script";
 import {
   acceptMail, addItems, calendarCronOn, deleteItem, deleteMail, disableInbox, enableInbox, fetchInbox, fetchMails, fetchMyDeptTasks, fetchMyItems,
-  fetchTypes, hasReportColumns, matchType, typeTree, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
+  fetchTypes, hasReportColumns, matchType, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
   type Inbox as InboxRow, type ItemDraft, type ItemStatus, type ItemType, type MailItem, type MyDeptTask, type MyItem,
 } from "@/lib/my-items";
 import { viError } from "@/lib/supabase/client";
 import { copyText } from "@/lib/zalo";
 import { useAuth } from "./auth";
+import { treeOptions } from "@/lib/tree";
 import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
 
@@ -168,7 +169,7 @@ export function MyWork() {
       <AutoSetup />
 
       <ItemDialog drafts={adding} title="Thêm việc / lịch" types={v23 ? types : null} onClose={() => setAdding(null)} onSave={async (d) => { await addItems(d); setAdding(null); await load(); }} />
-      <TypeManager open={managing} types={types} onClose={() => setManaging(false)} onChanged={load} />
+      <TypeManager open={managing} types={types} onClose={() => setManaging(false)} onChanged={load} countOf={(id) => (items ?? []).filter((i) => i.type_id === id).length} />
       <ReadMailDialog open={reading} onClose={() => setReading(false)} onSaved={async () => { setReading(false); await load(); }} />
     </div>
   );
@@ -449,10 +450,7 @@ function ItemDialog({ drafts, title, types, onClose, onSave }: {
                     set(i, { type_id: t?.id ?? null, in_report: t ? t.in_report || !!r.in_report : r.in_report });
                   }}>
                   <option value="">Chưa phân loại</option>
-                  {typeTree(types).flatMap(({ type: t, children }) => [
-                    <option key={t.id} value={t.id}>{t.name}</option>,
-                    ...children.map((c) => <option key={c.id} value={c.id}>{`${t.name} › ${c.name}`}</option>),
-                  ])}
+                  {treeOptions(types, r.type_id).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </Select>
                 <label className="flex items-center gap-2 text-sm text-slate-300">
                   <input type="checkbox" className="h-5 w-5 accent-cyan-400" checked={!!r.in_report} onChange={(e) => set(i, { in_report: e.target.checked })} />

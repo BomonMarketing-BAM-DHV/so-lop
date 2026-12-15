@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 27: đầu mục nhiều cấp, phần 1: database + danh mục việc (1 PR, 1 file SQL)
+Thầy muốn mọi nội dung trong sổ lớp tự tạo, chỉnh được đầu mục, có mục con nhiều cấp.
+- `0026_dau_muc_nhieu_cap.sql` (+ 5 kiểm thử PGlite): trigger chung `tree_guard()` (không vòng lặp, tối đa 5 cấp, mục cha cùng chủ); `my_item_types` bỏ giới hạn 2 cấp, thêm `hidden`; `my_item_type_path()` cho báo cáo tháng (tên đầy đủ theo cây); `task_categories` thêm `parent_id`, `hidden`, `task_categories_reorder()`; bảng mới `class_sections` (mục riêng trong lớp, chỉ giảng viên lớp); `user_prefs.layout` (bố cục riêng). File chạy một lần: `supabase/nang-cap/2026-12-15-dau-muc-nhieu-cap.sql`. `app_schema_version()` = 26.
+- `lib/tree.ts` (+ 6 kiểm thử) và `components/tree-editor.tsx`: trình sửa cây dùng chung (thêm mục con, đổi tên, màu, ẩn, lên / xuống, vào / ra một cấp, xoá có cảnh báo số mục con và số việc đang gắn).
+- Việc của tôi: hộp "Danh mục việc" dùng trình sửa cây; bộ lọc xuống từng cấp; ô chọn danh mục thụt theo cấp, bỏ mục ẩn. Chạy được khi chưa có SQL 0026 (lùi về 2 cấp).
+- Phần 2 (PR sau): nhóm việc bộ môn nhiều cấp, trang lớp (đổi tên / thứ tự / ẩn thẻ, mục riêng nhiều cấp).
+
+Cần A: không có.
+
 ## 2026-12-15 · Claude B — Bước 26: nút "Thêm sự kiện" trên Thời khoá biểu (1 PR, không có SQL)
 Thầy muốn thêm sự kiện riêng ngay trên Thời khoá biểu.
 - Nút "Thêm sự kiện" trên thanh công cụ (ngày mặc định: hôm nay nếu đang xem tuần/tháng này), nút "+" nhỏ ở từng ngày (tuần trên máy tính và trên điện thoại).

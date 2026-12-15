@@ -1568,3 +1568,88 @@ describe("0025: danh mục việc có mục con, menu riêng", () => {
     expect(p.rows[0].q).toMatch(/SELECT auth\.uid\(\)/);
   });
 });
+
+describe("0026: đầu mục nhiều cấp (việc, nhóm việc bộ môn, mục riêng trong lớp)", () => {
+  const H1 = "00000000-0000-0000-0000-000000002601";
+  const H2 = "00000000-0000-0000-0000-000000002602";
+  beforeAll(async () => {
+    await db.exec(sql("0026_dau_muc_nhieu_cap.sql"));
+    await as(T1, `select admin_invite_lecturer('gv2601@example.com'), admin_invite_lecturer('gv2602@example.com')`);
+    await signUp(H1, "gv2601@example.com");
+    await signUp(H2, "gv2602@example.com");
+  });
+  const add = async (uid: string, name: string, parent: string | null = null) =>
+    (await as<{ id: string }>(uid, `insert into my_item_types (name, parent_id) values ($1, $2) returning id`, [name, parent]))[0].id;
+
+  it("việc: tối đa 5 cấp, chuyển cả nhánh được, không tạo vòng lặp, không lấy mục của người khác", async () => {
+    const a = await add(H1, "Nghiên cứu");
+    const b = await add(H1, "Bài báo", a);
+    const c = await add(H1, "Hội thảo", b);
+    const d = await add(H1, "Trong nước", c);
+    const e = await add(H1, "  2027  ", d);
+    expect(await as(H1, `select name from my_item_types where id = $1`, [e])).toEqual([{ name: "2027" }]);
+    await expect(add(H1, "Cấp 6", e)).rejects.toThrow(/Tối đa 5 cấp/);
+    // chuyển cả nhánh Bài báo (4 cấp) sang danh mục khác ở gốc: được (1 + 4 = 5)
+    const g = await add(H1, "Giảng dạy");
+    await as(H1, `update my_item_types set parent_id = $2 where id = $1`, [b, g]);
+    // nhưng đặt dưới một mục cấp 2 thì quá 5 cấp
+    const g2 = await add(H1, "Soạn bài", g);
+    await expect(as(H1, `update my_item_types set parent_id = $2 where id = $1`, [b, g2])).rejects.toThrow(/Tối đa 5 cấp/);
+    // vòng lặp
+    await expect(as(H1, `update my_item_types set parent_id = $2 where id = $1`, [b, d])).rejects.toThrow(/bên trong mục con/);
+    await expect(as(H1, `update my_item_types set parent_id = id where id = $1`, [a])).rejects.toThrow(/chính nó/);
+    // của người khác
+    await expect(add(H2, "Lén", a)).rejects.toThrow(/cùng chỗ/);
+    // ẩn
+    await as(H1, `update my_item_types set hidden = true where id = $1`, [a]);
+    expect(await as(H1, `select hidden from my_item_types where id = $1`, [a])).toEqual([{ hidden: true }]);
+  });
+
+  it("báo cáo ghi tên đầy đủ theo cây", async () => {
+    const c = (await as<{ id: string }>(H1, `select id from my_item_types where name = 'Hội thảo'`))[0].id;
+    await as(H1, `insert into my_items (kind, title, type_id, in_report, status) values ('task', 'Bài hội thảo ĐHV', $1, true, 'doing')`, [c]);
+    const r = (await as<{ r: { items: { title: string; type: string }[] } }>(H1, `select my_report(current_date - 10, current_date) r`))[0].r;
+    expect(r.items).toEqual([expect.objectContaining({ title: "Bài hội thảo ĐHV", type: "Giảng dạy › Bài báo › Hội thảo" })]);
+  });
+
+  it("nhóm việc bộ môn: mục con, ẩn, đổi thứ tự; chỉ người quản lý bộ môn sửa", async () => {
+    const D = (await as<{ id: string }>(T1, `select create_department('BM Đầu mục') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2, 'head')`, [D, H1]);
+    const root = (await as<{ id: string }>(H1, `insert into task_categories (department_id, name) values ($1, 'Kiểm định') returning id`, [D]))[0].id;
+    const kid = (await as<{ id: string }>(H1, `insert into task_categories (department_id, name, parent_id) values ($1, 'Học liệu', $2) returning id`, [D, root]))[0].id;
+    await as(H1, `insert into task_categories (department_id, name, parent_id) values ($1, 'Khác', $2)`, [D, root]);
+    await as(H1, `insert into task_categories (department_id, name) values ($1, 'Khác')`, [D]); // khác mục cha: được
+    const other = (await as<{ id: string }>(T1, `select create_department('BM Khác 26') id`))[0].id;
+    await expect(as(T1, `insert into task_categories (department_id, name, parent_id) values ($1, 'Lén', $2)`, [other, root])).rejects.toThrow(/cùng chỗ|row-level/);
+    await as(H1, `update task_categories set hidden = true where id = $1`, [kid]);
+    const roots = (await as<{ id: string }>(H1, `select id from task_categories where department_id = $1 and parent_id is null order by sort_order, name`, [D])).map((r) => r.id);
+    await as(H1, `select task_categories_reorder($1::uuid[])`, [[...roots].reverse()]);
+    expect((await as<{ id: string }>(H1, `select id from task_categories where department_id = $1 and parent_id is null order by sort_order`, [D])).map((r) => r.id)).toEqual([...roots].reverse());
+    await as(H2, `update task_categories set name = 'Đổi lén' where id = $1`, [root]);
+    expect(await as(H1, `select name from task_categories where id = $1`, [root])).toEqual([{ name: "Kiểm định" }]);
+  });
+
+  it("mục riêng trong lớp: chỉ giảng viên của lớp thấy / sửa, cây nhiều cấp", async () => {
+    const sem = (await as<{ id: string }>(H1, `select ensure_semester('2026-2027 HK2') id`))[0].id;
+    const C = (await as<{ id: string }>(H1, `select create_class($1, 'MKT326', 'Marketing số', 'MS2601', null, 'ĐH Hùng Vương', 15::smallint) id`, [sem]))[0].id;
+    const s1 = (await as<{ id: string }>(H1, `insert into class_sections (class_id, name, body) values ($1, 'Kế hoạch', 'Tuần 1: giới thiệu') returning id`, [C]))[0].id;
+    const s2 = (await as<{ id: string }>(H1, `insert into class_sections (class_id, name, parent_id) values ($1, 'Đề tài nhóm', $2) returning id`, [C, s1]))[0].id;
+    expect(await as(H2, `select * from class_sections`)).toHaveLength(0);
+    await expect(as(H2, `insert into class_sections (class_id, name) values ($1, 'Lén')`, [C])).rejects.toThrow(/row-level/);
+    const sem2 = (await as<{ id: string }>(H1, `select ensure_semester('2026-2027 HK3') id`))[0].id;
+    const C2 = (await as<{ id: string }>(H1, `select create_class($1, 'MKT327', 'Khác', 'MS2602', null, null, 10::smallint) id`, [sem2]))[0].id;
+    await expect(as(H1, `insert into class_sections (class_id, name, parent_id) values ($1, 'Sai lớp', $2)`, [C2, s1])).rejects.toThrow(/cùng chỗ/);
+    await as(H1, `select class_sections_reorder($1::uuid[])`, [[s2]]);
+    await as(H1, `delete from class_sections where id = $1`, [s1]);
+    expect(await as(H1, `select count(*)::int n from class_sections`)).toEqual([{ n: 0 }]);
+    await expect(as(null, `select * from class_sections`)).rejects.toThrow(/permission/);
+  });
+
+  it("bố cục riêng; phiên bản database = 26; chạy lại file vẫn được", async () => {
+    await as(H1, `insert into user_prefs (layout) values ('{"classTabs":{"order":["buoi","diem"],"hidden":["don"],"labels":{"diem":"Điểm"}}}')`);
+    await expect(as(H1, `update user_prefs set layout = '[]'`)).rejects.toThrow(/check/);
+    await db.exec(sql("0026_dau_muc_nhieu_cap.sql"));
+    expect(await as(H1, `select app_schema_version() v`)).toEqual([{ v: 26 }]);
+    expect(await as(H1, `select layout->'classTabs'->'hidden' h from user_prefs`)).toEqual([{ h: ["don"] }]);
+  });
+});

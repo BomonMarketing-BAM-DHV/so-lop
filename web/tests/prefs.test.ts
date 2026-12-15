@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyNav, clean } from "@/lib/prefs";
-import { matchType, typeLabel, typeTree, type ItemType } from "@/lib/my-items";
+import { matchType, typeLabel, type ItemType } from "@/lib/my-items";
+import { buildTree } from "@/lib/tree";
 
 const NAV = [{ href: "/" }, { href: "/lich" }, { href: "/viec" }, { href: "/bo-mon" }, { href: "/hoi-dap" }];
 
@@ -25,7 +26,7 @@ describe("danh mục việc có mục con", () => {
   const types = [T("b", "Bài báo", 1, "nc"), T("nc", "Nghiên cứu", 1), T("gd", "Giảng dạy", 0), T("dt", "Đề tài", 0, "nc"), T("x", "Mồ côi", 5, "mat")];
   const map = new Map(types.map((t) => [t.id, t]));
   it("cây theo thứ tự; mục con mất cha thành danh mục chính", () => {
-    expect(typeTree(types).map((n) => [n.type.name, n.children.map((c) => c.name)])).toEqual([
+    expect(buildTree(types).map((n) => [n.node.name, n.children.map((c) => c.node.name)])).toEqual([
       ["Giảng dạy", []], ["Nghiên cứu", ["Đề tài", "Bài báo"]], ["Mồ côi", []],
     ]);
   });
@@ -37,5 +38,13 @@ describe("danh mục việc có mục con", () => {
     expect(matchType("b", "b", types)).toBe(true);
     expect(matchType(null, "none", types)).toBe(true);
     expect(matchType("b", "", types)).toBe(true);
+  });
+  it("nhiều cấp: lọc danh mục gốc gồm cả cháu, tên đầy đủ 3 cấp", () => {
+    const deep = [...types, T("ht", "Hội thảo", 0, "b")];
+    const m = new Map(deep.map((t) => [t.id, t]));
+    expect(typeLabel(m.get("ht"), m)).toBe("Nghiên cứu › Bài báo › Hội thảo");
+    expect(matchType("ht", "nc", deep)).toBe(true);
+    expect(matchType("ht", "b", deep)).toBe(true);
+    expect(matchType("ht", "dt", deep)).toBe(false);
   });
 });
