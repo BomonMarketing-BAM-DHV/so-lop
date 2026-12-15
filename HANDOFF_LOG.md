@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 32: Bảng điểm trên điện thoại thành danh sách gọn (1 PR, không có SQL)
+Thầy quay màn hình iPhone ở Bảng điểm lớp Kỹ năng giao tiếp: bảng rộng 19 cột phải kéo ngang trong khung cuộn riêng, khó thao tác.
+- Dưới `md`: Bảng điểm hiện danh sách mỗi sinh viên một dòng (số thứ tự, họ tên đậm, MSSV, có mặt, trạng thái chuyên cần nếu chưa đạt, GK và CK bên phải), không còn khung cuộn lồng. Có nút sắp xếp MSSV / Tên.
+- Bấm một dòng mở hộp thoại: 8 ô số (Có mặt, Vắng P/KP, Cộng, TX, TT, BT, GK, CK) và các ô sửa có nhãn rõ: điểm trừ, khuyến khích, nhóm và % đóng góp giữa kỳ / cuối kỳ. Dùng lại `CellInput`, `GroupSelect`, `saveNum`, `assignGroup` nên công thức và cách lưu giữ nguyên.
+- Từ `md` trở lên: bảng cũ giữ nguyên.
+- Ngày 15/12 đã nhập danh sách 10 lớp HK2 (387 lượt) bằng SQL chỉ thêm, từ file thầy tải ở trang trường.
+
+Cần A: không có.
+
 ## 2026-12-15 · Claude B — Bước 31: ô chọn người ở Bộ môn rõ hơn (1 PR, không có SQL)
 Thầy hỏi "thêm việc ở Bộ môn sao không có ai": danh sách người vẫn đủ nhưng không ai được chọn sẵn và các ô tên mờ trên nền sáng.
 - `MemberPicker` (Người phụ trách ở Công việc, Thành phần ở Lịch bộ môn): ô tên to hơn (cao ≥ 36px, chữ 14px), viền rõ, dấu + khi chưa chọn, dấu tích và viền xanh đậm khi đã chọn; dòng gợi ý "Chưa chọn ai. Bấm vào tên để chọn…" / "Đã chọn N người".

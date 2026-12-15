@@ -2,7 +2,7 @@
 // Bảng điểm sửa trực tiếp. Ô sửa được: nhóm TT/CK (chọn nhanh), %TT/%CK, điểm khuyến khích, điểm trừ.
 // Điểm nhóm nhập ở "Quản lý nhóm". GK/CK hiện ngay bằng compute.ts (cùng công thức với v_grades),
 // sau đó đồng bộ lại từ database.
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileSpreadsheet, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Download, FileSpreadsheet, UsersRound, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { computeGrade, type GradeResult } from "@/lib/grading/compute";
 import { withDefaults } from "@/lib/grading/config";
@@ -13,7 +13,7 @@ import { useAuth } from "./auth";
 import { n, type ClassRow, type Enrollment, type GradeRow, type Group, type GroupKind } from "@/lib/types";
 import { byGroupName, CellInput, groupNo, GroupSelect, parseNum } from "./grade-cells";
 import { GroupManager } from "./group-manager";
-import { Badge, Button, Card, cx, ErrorText, FloatingDock, Input } from "./ui";
+import { Badge, Button, Card, cx, Dialog, ErrorText, FloatingDock, Input } from "./ui";
 
 type Props = {
   cls: ClassRow & { semesters?: { code: string } | null };
@@ -44,6 +44,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "mssv", dir: 1 });
   const [managing, setManaging] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
   const g = useMemo(() => withDefaults(cls.grading), [cls.grading]);
   const groupById = useMemo(() => new Map(groups.map((x) => [x.id, x])), [groups]);
   const groupsOf = useMemo(
@@ -281,7 +282,56 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
       </div>
       <ErrorText>{err}</ErrorText>
 
-      <Card dense className="overflow-hidden">
+      {/* Điện thoại: mỗi sinh viên một dòng gọn, bấm để mở thẻ sửa điểm; không còn bảng rộng phải kéo ngang */}
+      <div className="md:hidden">
+        <div className="mb-2 flex items-center gap-2 text-xs text-slate-400">
+          <span>Sắp xếp:</span>
+          {(["mssv", "name"] as const).map((k) => (
+            <button
+              key={k}
+              onClick={() => setSort({ key: k, dir: sort.key === k ? ((sort.dir * -1) as 1 | -1) : 1 })}
+              className={cx(
+                "inline-flex min-h-8 items-center gap-1 rounded-full px-3 ring-1 ring-inset",
+                sort.key === k ? "bg-cyan-500/15 font-semibold text-cyan-50 ring-cyan-400" : "text-slate-300 ring-white/20",
+              )}
+            >
+              {k === "mssv" ? "MSSV" : "Tên"}
+              {sort.key === k && (sort.dir === 1 ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden />)}
+            </button>
+          ))}
+        </div>
+        <Card dense className="overflow-hidden">
+          <ul className="divide-y divide-white/[0.06]">
+            {rows.map(({ e, db, r }, i) => (
+              <li key={e.id}>
+                <button
+                  onClick={() => setEditId(e.id)}
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-white/[0.06]"
+                  aria-label={`Xem và sửa điểm ${e.students.full_name}`}
+                >
+                  <span className="w-6 shrink-0 text-right text-xs text-slate-400 tabular-nums">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-slate-50">{e.students.full_name}</span>
+                    <span className="block truncate text-xs text-slate-400">
+                      <span className="font-mono">{e.students.student_code}</span>
+                      {db ? ` · Có mặt ${db.present_n}/${r.held}` : ""}
+                      {r.status && r.status !== "Đạt chuyên cần" ? ` · ${r.status}` : ""}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right text-xs leading-tight tabular-nums">
+                    <span className="block"><span className="text-slate-400">GK </span><b className="text-sm text-slate-50">{r.gk == null ? "–" : f2(r.gk)}</b></span>
+                    <span className="block"><span className="text-slate-400">CK </span><b className="text-sm text-slate-50">{r.ck == null ? "–" : f2(r.ck)}</b></span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-slate-500" aria-hidden />
+                </button>
+              </li>
+            ))}
+            {rows.length === 0 && <li className="p-6 text-center text-slate-400">Chưa có sinh viên. Vào tab “Sinh viên” để nhập danh sách.</li>}
+          </ul>
+        </Card>
+      </div>
+
+      <Card dense className="hidden overflow-hidden md:block">
         <div className="max-h-[70dvh] overflow-auto">
           <table className="w-full min-w-[1220px] border-collapse text-sm text-slate-50">
             <thead className="sticky top-0 z-10 bg-galaxy-panel text-xs text-slate-300">
@@ -380,10 +430,76 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
           </table>
         </div>
       </Card>
-      <p className="text-xs text-slate-300">
+      <p className="text-xs text-slate-300 md:hidden">Bấm vào tên sinh viên để xem đủ cột điểm và sửa điểm trừ, khuyến khích, nhóm, % đóng góp.</p>
+      <p className="hidden text-xs text-slate-300 md:block">
         Ô có dấu ✎ sửa được: bấm vào ô, gõ, Enter để lưu và xuống dòng, Tab sang ô bên cạnh, Esc để huỷ. Ô nhóm: bấm để chọn nhóm.
         %TT/%CK để trống = {"100%"}. Điểm nhóm nhập trong <b>Quản lý nhóm</b> và tự áp cho cả nhóm.
       </p>
+
+      {(() => {
+        const row = editId ? rows.find((x) => x.e.id === editId) : undefined;
+        if (!row) return null;
+        const { e, db, r } = row;
+        const bonus = n(db?.bonus_pts) ?? 0;
+        const facts: [string, string][] = [
+          ["Có mặt", db ? `${db.present_n}/${r.held}` : "–"],
+          ["Vắng P/KP", r.absent ? `${r.absentOk}/${r.absentKo}` : "–"],
+          ["Cộng", f2(bonus)],
+          ["TX", f2(r.tx)],
+          ["TT", f2(r.tt)],
+          ["BT", f2(r.bt)],
+          ["GK", f2(r.gk)],
+          ["CK", f2(r.ck)],
+        ];
+        const box = "rounded-lg border border-white/20 bg-white/[0.03] px-3 py-2 text-base";
+        return (
+          <Dialog open onClose={() => setEditId(null)} title={e.students.full_name}>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 text-sm text-slate-400">
+                <span className="font-mono">{e.students.student_code}</span>
+                {r.status && <Badge tone={statusTone(r.status)}>{r.status}</Badge>}
+              </div>
+              <dl className="grid grid-cols-4 gap-2 text-center">
+                {facts.map(([k, v]) => (
+                  <div key={k} className="rounded-lg bg-white/[0.04] px-1 py-1.5">
+                    <dt className="text-[11px] text-slate-400">{k}</dt>
+                    <dd className={cx("tabular-nums", k === "GK" || k === "CK" ? "text-base font-bold text-slate-50" : "text-sm text-slate-100")}>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <label className="space-y-1">
+                  <span className="text-slate-300">Điểm trừ</span>
+                  <CellInput id="m:minus" label={`Trừ – ${e.students.full_name}`} placeholder="0,00" className={box} value={n(e.minus_pts) ? f2(n(e.minus_pts)) : ""} onCommit={(v) => saveNum(e, "minus_pts", v)} />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-slate-300">Khuyến khích</span>
+                  <CellInput id="m:kk" label={`KK – ${e.students.full_name}`} placeholder="0,00" className={box} value={n(e.bonus_kk) ? f2(n(e.bonus_kk)) : ""} onCommit={(v) => saveNum(e, "bonus_kk", v)} />
+                </label>
+                <div className="space-y-1">
+                  <span className="text-slate-300">Nhóm giữa kỳ</span>
+                  <GroupSelect id="m:ttg" kind="TT" value={e.tt_group_id} groups={groupsOf.TT} label={`Nhóm TT – ${e.students.full_name}`} onPick={(p) => assignGroup(e, "TT", p)} />
+                </div>
+                <label className="space-y-1">
+                  <span className="text-slate-300">% đóng góp giữa kỳ</span>
+                  <CellInput id="m:ttp" align="center" label={`%TT – ${e.students.full_name}`} placeholder="100%" bright className={box} value={pctText(n(e.tt_pct))} onCommit={(v) => saveNum(e, "tt_pct", v)} />
+                </label>
+                <div className="space-y-1">
+                  <span className="text-slate-300">Nhóm cuối kỳ</span>
+                  <GroupSelect id="m:ckg" kind="CK" value={e.ck_group_id} groups={groupsOf.CK} label={`Nhóm CK – ${e.students.full_name}`} onPick={(p) => assignGroup(e, "CK", p)} />
+                </div>
+                <label className="space-y-1">
+                  <span className="text-slate-300">% đóng góp cuối kỳ</span>
+                  <CellInput id="m:ckp" align="center" label={`%CK – ${e.students.full_name}`} placeholder={ckDefault} bright className={box} value={pctText(n(e.ck_pct))} onCommit={(v) => saveNum(e, "ck_pct", v)} />
+                </label>
+              </div>
+              <ErrorText>{err}</ErrorText>
+              <p className="text-xs text-slate-400">Gõ xong là tự lưu. Điểm nhóm nhập trong Quản lý nhóm.</p>
+              <Button className="w-full" onClick={() => setEditId(null)}>Xong</Button>
+            </div>
+          </Dialog>
+        );
+      })()}
 
       {managing && (
         <GroupManager
