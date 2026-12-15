@@ -94,7 +94,7 @@ function AssignmentAiDialog({ termId, onClose, onDone }: { termId: string; onClo
             </div>
             <div className="max-h-[50vh] overflow-auto rounded-xl ring-1 ring-white/10">
               <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="sticky top-0 bg-[#0D122B] text-xs text-slate-400">
+                <thead className="sticky top-0 bg-galaxy-panel text-xs text-slate-400">
                   <tr><th className="w-8 p-2" /><th className="p-2 font-normal">Môn</th><th className="p-2 font-normal">Lớp</th><th className="p-2 font-normal">Giảng viên</th>
                     <th className="p-2 font-normal">Sĩ số</th><th className="p-2 font-normal">Lịch học</th><th className="p-2 font-normal">Ngày thi</th></tr>
                 </thead>

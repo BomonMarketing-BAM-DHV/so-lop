@@ -68,7 +68,7 @@ export function QrProjector({ cls, session, total, onClose, onPortal }: {
         <div ref={box} className="flex flex-col items-center gap-4 bg-galaxy-panel py-2">
           <ErrorText>{err}</ErrorText>
           <div
-            className="aspect-square w-full max-w-[min(70dvh,520px)] rounded-2xl bg-white p-3 shadow-glow-cyan [&>svg]:h-full [&>svg]:w-full"
+            className="aspect-square w-full max-w-[min(70dvh,520px)] rounded-2xl bg-[#fff] p-3 shadow-glow-cyan [&>svg]:h-full [&>svg]:w-full"
             role="img"
             aria-label="Mã QR điểm danh, tự đổi mỗi phút"
             dangerouslySetInnerHTML={{ __html: svg }}

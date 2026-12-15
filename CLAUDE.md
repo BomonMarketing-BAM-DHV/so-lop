@@ -143,6 +143,8 @@ Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua
 
 ## 7. Hệ thống giao diện Galaxy & Mirror (3D Glassmorphism)
 
+> **15/12/2026: thầy đổi sang giao diện Sáng tối giản** (bản mẫu duyệt trên Claude Design: nền #F7F7F5, thẻ trắng viền #E4E4E0, chữ #16181D, màu nhấn xanh ngọc #0F766E, chữ Be Vietnam Pro). Cách làm trong `web/app/globals.css`: giữ tên lớp cũ, **đảo bảng màu** (`--color-white` = màu chữ, các sắc 50↔950, 100↔900, 200↔800, 300↔700, 400↔600) nên `text-slate-300`, `border-white/10`, `bg-white/[0.04]`… tự thành chữ đậm / viền mảnh / nền xám nhạt trên nền sáng; `galaxy-*` là màu nền sáng, `mirror` / `mirror-dense` là thẻ trắng phẳng, không blur, không hành tinh. Code mới viết như cũ; cần trắng thật (nền QR, chữ trên nút đậm) thì dùng `#fff`. Phần §7.1–7.2 dưới đây là thiết kế cũ, chỉ để tham khảo.
+
 ### 7.1 Màu & vật liệu
 - **Nền Deep Galaxy:** gradient `#060818 → #0B0F29`; quầng tinh vân mờ ở các góc: Tím `#7C3AED`, Cyan `#06B6D4`, Magenta `#EC4899`, `opacity 0.15–0.25`, `blur` lớn; starfield bằng CSS thuần (nhiều `radial-gradient` / `box-shadow`), trôi rất chậm (≥ 120 s/vòng). Nền là **một lớp `position: fixed`** duy nhất, không vẽ lại khi cuộn.
 - **Frosted Mirror** (thẻ lớp, sidebar, modal, khung lịch): `bg-white/[0.04] backdrop-blur-xl border border-white/15 border-t-white/30 border-l-white/25`, bo góc `rounded-2xl`.

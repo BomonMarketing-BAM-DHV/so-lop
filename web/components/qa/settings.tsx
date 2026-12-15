@@ -52,7 +52,7 @@ export function QaSettings({ channel, depts, onChanged }: { channel: QaChannel; 
         <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-cyan-300 hover:underline">
           <ExternalLink size={14} aria-hidden /> Xem thử như sinh viên
         </a>
-        {svg && <div className="mx-auto w-48 rounded-xl bg-white p-2" role="img" aria-label="Mã QR của link hỏi đáp" dangerouslySetInnerHTML={{ __html: svg }} />}
+        {svg && <div className="mx-auto w-48 rounded-xl bg-[#fff] p-2" role="img" aria-label="Mã QR của link hỏi đáp" dangerouslySetInnerHTML={{ __html: svg }} />}
         {channel.can_manage && (
           <Button variant="ghost" disabled={busy} onClick={() => {
             if (confirm("Đổi link mới? Link cũ sẽ không mở được nữa (sinh viên vẫn xem lại câu đã hỏi).")) {

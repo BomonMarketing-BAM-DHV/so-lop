@@ -49,10 +49,10 @@ export function StudentShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/95 pt-[env(safe-area-inset-top)] md:bg-[#0B0F29]/85 md:backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-galaxy-900 pt-[env(safe-area-inset-top)] md:bg-galaxy-900/95 md:backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-2">
           <Link href="/sv" className="flex items-center gap-2 font-semibold text-slate-50">
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white shadow-glow-cyan">
+            <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0f766e] text-[#fff] shadow-glow-cyan">
               <GraduationCap size={16} />
             </span>
             <span>{APP_NAME} · Sinh viên</span>

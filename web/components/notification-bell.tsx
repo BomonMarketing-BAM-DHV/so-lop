@@ -147,7 +147,7 @@ export function NotificationBell() {
             transition={{ duration: 0.18 }}
             role="dialog"
             aria-label="Thông báo"
-            className="mirror-dense bg-[#0D122B]! fixed inset-x-2 top-[calc(3.75rem+env(safe-area-inset-top))] z-50 flex max-h-[calc(100dvh-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col rounded-2xl sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:max-h-[75dvh] sm:w-96"
+            className="mirror-dense bg-galaxy-panel! fixed inset-x-2 top-[calc(3.75rem+env(safe-area-inset-top))] z-50 flex max-h-[calc(100dvh-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col rounded-2xl sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:max-h-[75dvh] sm:w-96"
           >
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
               <h2 className="font-semibold">Thông báo</h2>

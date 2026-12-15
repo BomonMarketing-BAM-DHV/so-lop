@@ -680,7 +680,7 @@ function ProgressView({ p, reload, setPlan, onSync }: { p: Plan; reload: () => v
         <table className="w-full min-w-[48rem] border-collapse text-sm">
           <thead className="border-b border-white/10 text-left text-xs text-slate-300">
             <tr>
-              <th className="sticky left-0 z-10 bg-[#0D122B] p-2 font-medium">Môn / lớp</th>
+              <th className="sticky left-0 z-10 bg-galaxy-panel p-2 font-medium">Môn / lớp</th>
               {p.milestones.map((m) => {
                 const c = col(m);
                 return (
@@ -695,7 +695,7 @@ function ProgressView({ p, reload, setPlan, onSync }: { p: Plan; reload: () => v
           <tbody>
             {p.milestones.some((m) => m.scope === "term") && (
               <tr className="border-b border-white/10 bg-white/[0.02]">
-                <th className="sticky left-0 z-10 bg-[#11173a] p-2 text-left font-medium text-violet-200">Cả bộ môn</th>
+                <th className="sticky left-0 z-10 bg-galaxy-panel-2 p-2 text-left font-medium text-violet-200">Cả bộ môn</th>
                 {p.milestones.map((m) => cell(m, "term"))}
               </tr>
             )}
@@ -703,14 +703,14 @@ function ProgressView({ p, reload, setPlan, onSync }: { p: Plan; reload: () => v
               const ss = p.sections.filter((s) => s.offering_id === o.id && showSection(s, o));
               return [
                 <tr key={o.id} className="border-t border-white/10 bg-white/[0.02]">
-                  <th className="sticky left-0 z-10 max-w-36 bg-[#11173a] p-2 text-left text-xs font-semibold sm:max-w-80 sm:text-sm">
+                  <th className="sticky left-0 z-10 max-w-36 bg-galaxy-panel-2 p-2 text-left text-xs font-semibold sm:max-w-80 sm:text-sm">
                     {o.course_code && <span className="mr-1 font-mono text-xs text-cyan-200">{o.course_code}</span>}{o.course_name}
                   </th>
                   {p.milestones.map((m) => cell(m, "course", o.id))}
                 </tr>,
                 ...ss.map((s) => (
                   <tr key={s.id} className="border-t border-white/[0.04]">
-                    <th className="sticky left-0 z-10 max-w-36 bg-[#0D122B] py-1.5 pr-2 pl-3 text-left text-xs font-normal sm:max-w-80 sm:pl-5 sm:text-sm">
+                    <th className="sticky left-0 z-10 max-w-36 bg-galaxy-panel py-1.5 pr-2 pl-3 text-left text-xs font-normal sm:max-w-80 sm:pl-5 sm:text-sm">
                       <span className="font-mono text-cyan-100">{s.section_code}</span>
                       <span className="ml-1.5 hidden text-xs text-slate-400 sm:inline">{s.lecturer_id ? displayName(byId.get(s.lecturer_id)) : s.lecturer_name ?? "chưa phân công"}</span>
                     </th>

@@ -47,7 +47,7 @@ export function StudentLogin() {
     <main className="flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm p-6">
         <div className="flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white"><GraduationCap size={18} /></span>
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#0f766e] text-[#fff]"><GraduationCap size={18} /></span>
           <h1 className="text-xl font-semibold">{APP_NAME} · Sinh viên</h1>
         </div>
 

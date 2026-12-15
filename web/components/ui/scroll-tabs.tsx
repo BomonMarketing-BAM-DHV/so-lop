@@ -27,13 +27,13 @@ export function ScrollTabs({ label, active, tablist, className, children }: { la
       </nav>
       {edge.left && (
         <button type="button" onClick={() => nudge(-1)} aria-label="Xem các mục bên trái"
-          className="absolute inset-y-0 left-0 flex w-10 items-center justify-start rounded-l-2xl bg-gradient-to-r from-[#0B0F29] via-[#0B0F29]/85 to-transparent pl-1 text-slate-200">
+          className="absolute inset-y-0 left-0 flex w-10 items-center justify-start rounded-l-2xl bg-gradient-to-r from-galaxy-panel via-galaxy-panel/85 to-transparent pl-1 text-slate-200">
           <ChevronLeft size={18} />
         </button>
       )}
       {edge.right && (
         <button type="button" onClick={() => nudge(1)} aria-label="Xem thêm các mục bên phải"
-          className="absolute inset-y-0 right-0 flex w-10 items-center justify-end rounded-r-2xl bg-gradient-to-l from-[#0B0F29] via-[#0B0F29]/85 to-transparent pr-1 text-slate-200">
+          className="absolute inset-y-0 right-0 flex w-10 items-center justify-end rounded-r-2xl bg-gradient-to-l from-galaxy-panel via-galaxy-panel/85 to-transparent pr-1 text-slate-200">
           <ChevronRight size={18} />
         </button>
       )}
