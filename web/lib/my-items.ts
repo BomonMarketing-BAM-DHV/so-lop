@@ -119,6 +119,12 @@ export async function updateItem(id: string, patch: Partial<Omit<MyItem, "id">>)
   if (error) throw error;
 }
 
+/** Một mục theo id (mở hộp sửa sự kiện từ Thời khoá biểu). */
+export async function fetchItem(id: string): Promise<MyItem | null> {
+  const rows = await selectItems((cols) => sb().from("my_items").select(cols).eq("id", id).limit(1));
+  return rows[0] ?? null;
+}
+
 export async function deleteItem(id: string) {
   const { error } = await sb().from("my_items").delete().eq("id", id);
   if (error) throw error;

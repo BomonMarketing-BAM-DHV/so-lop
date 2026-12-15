@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 26: nút "Thêm sự kiện" trên Thời khoá biểu (1 PR, không có SQL)
+Thầy muốn thêm sự kiện riêng ngay trên Thời khoá biểu.
+- Nút "Thêm sự kiện" trên thanh công cụ (ngày mặc định: hôm nay nếu đang xem tuần/tháng này), nút "+" nhỏ ở từng ngày (tuần trên máy tính và trên điện thoại).
+- `components/event-dialog.tsx`: tên, ngày, giờ bắt đầu / kết thúc hoặc cả ngày, địa điểm / link họp, ghi chú. Lưu vào `my_items` (kind `event`, source `manual`) nên cũng hiện ở Việc của tôi và báo cáo tháng như lịch họp nhập tay.
+- Bấm chip sự kiện (tím) trên lịch thì mở hộp sửa, có nút Xoá (hỏi lại một lần). Chip việc (xanh lá) vẫn dẫn sang Việc của tôi.
+- `lib/my-events.ts` (+ 5 kiểm thử): chuyển giờ VN ↔ UTC, kiểm tra kết thúc sau bắt đầu. `fetchItem(id)` trong `lib/my-items.ts`.
+
+Cần A: không có.
+
 ## 2026-12-15 · Claude B — Bước 25: hành tinh trên nền galaxy, chuyển trang có chiều sâu (1 PR, không có SQL)
 Thầy muốn thêm hiệu ứng chuyển cảnh, 3D, hành tinh cho đúng chất marketing.
 - `galaxy-background.tsx` + `globals.css`: 3 hành tinh bằng CSS (tím có vành, xanh ngọc, vàng nhỏ) trôi rất chậm, một sao băng mỗi 17 giây. Chỉ dùng `transform` / `opacity` nên chạy trên GPU; trên điện thoại hành tinh nhỏ, mờ hơn, không có sao băng.
