@@ -2,6 +2,13 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 31: ô chọn người ở Bộ môn rõ hơn (1 PR, không có SQL)
+Thầy hỏi "thêm việc ở Bộ môn sao không có ai": danh sách người vẫn đủ nhưng không ai được chọn sẵn và các ô tên mờ trên nền sáng.
+- `MemberPicker` (Người phụ trách ở Công việc, Thành phần ở Lịch bộ môn): ô tên to hơn (cao ≥ 36px, chữ 14px), viền rõ, dấu + khi chưa chọn, dấu tích và viền xanh đậm khi đã chọn; dòng gợi ý "Chưa chọn ai. Bấm vào tên để chọn…" / "Đã chọn N người".
+- Không đổi mặc định (vẫn không tự chọn ai khi thêm việc mới).
+
+Cần A: không có. Chỉ dùng màu cyan/white/slate có sẵn trong bảng màu đảo chiều của PR #36.
+
 ## 2026-12-15 · Claude B — Bước 30: tên môn to, đậm; trải nghiệm lại trên điện thoại (1 PR, không có SQL)
 Thầy muốn tên môn to và in đậm, nổi bật; đóng vai người dùng đi thử rồi hoàn thiện.
 - Tên môn thành dòng chính (đậm, cỡ lớn) ở: thẻ lớp (Trung tâm lớp học), khung Hôm nay, ô buổi dạy trên Thời khoá biểu / Lịch dạy 7 ngày tới, Lên lớp hôm nay, đầu trang lớp. Mã lớp học phần xuống dòng phụ; danh sách nhóm lớp (2405DL, …) thành dòng nhỏ "Nhóm: …" tối đa 2 dòng.
