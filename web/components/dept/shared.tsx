@@ -1,6 +1,7 @@
 "use client";
 // Phần dùng chung của không gian Bộ môn: ngữ cảnh (bộ môn đang mở, thành viên), avatar, chọn người.
 import { createContext, use } from "react";
+import { Check, Plus } from "lucide-react";
 import { displayName, initials, type Department, type Member } from "@/lib/dept";
 import { cx } from "../ui";
 
@@ -59,10 +60,14 @@ export function AvatarStack({ ids, max = 4 }: { ids: string[]; max?: number }) {
 export function MemberPicker({ value, onChange, label }: { value: string[]; onChange: (v: string[]) => void; label: string }) {
   const { members, meId } = useDept();
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const picked = members.filter((m) => value.includes(m.user_id)).length;
   return (
-    <fieldset className="space-y-1">
+    <fieldset className="space-y-1.5">
       <legend className="text-sm font-medium text-slate-200">{label}</legend>
-      <div className="flex flex-wrap gap-1.5">
+      <p className="text-xs text-slate-400" aria-live="polite">
+        {picked === 0 ? "Chưa chọn ai. Bấm vào tên để chọn, chọn được nhiều người." : `Đã chọn ${picked} người. Bấm lại tên để bỏ chọn.`}
+      </p>
+      <div className="flex flex-wrap gap-2">
         {members.map((m) => {
           const on = value.includes(m.user_id);
           return (
@@ -72,13 +77,20 @@ export function MemberPicker({ value, onChange, label }: { value: string[]; onCh
               aria-pressed={on}
               onClick={() => toggle(m.user_id)}
               className={cx(
-                "flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs ring-1 ring-inset transition-colors",
-                on ? "bg-violet-500/25 text-violet-50 ring-violet-300/40" : "bg-white/[0.04] text-slate-300 ring-white/15 hover:bg-white/[0.08]",
+                "flex min-h-9 items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-sm ring-1 ring-inset transition-colors",
+                on
+                  ? "bg-cyan-500/15 font-semibold text-cyan-50 ring-2 ring-cyan-400"
+                  : "bg-white/[0.03] text-slate-200 ring-white/30 hover:bg-white/[0.07] hover:ring-white/50",
               )}
             >
-              <Avatar id={m.user_id} size={20} />
+              <Avatar id={m.user_id} size={24} />
               {displayName(m)}
               {m.user_id === meId && " (tôi)"}
+              {on ? (
+                <Check className="size-4 text-cyan-300" strokeWidth={3} aria-hidden />
+              ) : (
+                <Plus className="size-4 text-slate-400" aria-hidden />
+              )}
             </button>
           );
         })}
