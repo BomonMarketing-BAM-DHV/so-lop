@@ -37,8 +37,8 @@ export type ItemDraft = Pick<MyItem, "kind" | "title" | "notes" | "starts_at" | 
   in_report?: boolean;
 };
 
-/** Loại việc riêng của giảng viên (0023). */
-export type ItemType = { id: string; name: string; color: TypeColor; in_report: boolean; sort_order: number };
+/** Loại việc riêng của giảng viên (0023). 0025: parent_id = mục con trong một danh mục (2 cấp). */
+export type ItemType = { id: string; name: string; color: TypeColor; in_report: boolean; sort_order: number; parent_id: string | null };
 export type TypeColor = "cyan" | "violet" | "emerald" | "amber" | "rose" | "fuchsia" | "sky" | "lime";
 
 export type MailItem = {
@@ -182,23 +182,80 @@ export async function calendarCronOn(): Promise<boolean> {
 
 // ===== Loại việc riêng (0023) =====
 export async function fetchTypes(): Promise<ItemType[]> {
-  const { data, error } = await sb().from("my_item_types").select("id, name, color, in_report, sort_order").order("sort_order").order("name");
-  if (error) {
-    if (isMissingObject(error)) return [];
-    throw error;
+  const cols = "id, name, color, in_report, sort_order";
+  let r = await sb().from("my_item_types").select(`${cols}, parent_id`).order("sort_order").order("name");
+  // Database chưa chạy 0025: chưa có cột parent_id, vẫn dùng loại việc phẳng như cũ.
+  has25 = !r.error;
+  if (r.error && isMissingObject(r.error)) {
+    has25 = false;
+    r = await sb().from("my_item_types").select(cols).order("sort_order").order("name") as typeof r;
   }
-  return (data ?? []) as ItemType[];
+  if (r.error) {
+    if (isMissingObject(r.error)) return [];
+    throw r.error;
+  }
+  return ((r.data ?? []) as Partial<ItemType>[]).map((t) => ({ ...t, parent_id: t.parent_id ?? null }) as ItemType);
 }
 
 export async function saveType(t: Partial<ItemType> & { name: string }) {
-  const row = { name: t.name.trim().slice(0, 60), color: t.color ?? "cyan", in_report: !!t.in_report, sort_order: t.sort_order ?? 0 };
-  const { error } = t.id ? await sb().from("my_item_types").update(row).eq("id", t.id) : await sb().from("my_item_types").insert(row);
+  const row: Record<string, unknown> = { name: t.name.trim().slice(0, 60), color: t.color ?? "cyan", in_report: !!t.in_report, sort_order: t.sort_order ?? 0 };
+  if (t.parent_id !== undefined) row.parent_id = t.parent_id;
+  const q = t.id ? sb().from("my_item_types").update(row).eq("id", t.id) : sb().from("my_item_types").insert(row);
+  const { error } = await q;
+  if (error) throw error;
+}
+
+/** Thêm nhiều danh mục một lần (bộ gợi ý): danh mục chính trước, rồi mục con. */
+export async function addTypeTree(tree: { name: string; color: TypeColor; in_report?: boolean; children?: string[] }[], start = 0) {
+  const { data, error } = await sb().from("my_item_types")
+    .insert(tree.map((t, i) => ({ name: t.name, color: t.color, in_report: !!t.in_report, sort_order: start + i })))
+    .select("id, name");
+  if (error) throw error;
+  const idOf = new Map((data ?? []).map((r) => [r.name as string, r.id as string]));
+  const kids = tree.flatMap((t) => (t.children ?? []).map((name, i) => ({ name, color: t.color, in_report: !!t.in_report, sort_order: i, parent_id: idOf.get(t.name) })));
+  if (kids.length) {
+    const r = await sb().from("my_item_types").insert(kids);
+    if (r.error) throw r.error;
+  }
+}
+
+/** Lưu thứ tự mới (mảng id theo thứ tự hiển thị). */
+export async function reorderTypes(ids: string[]) {
+  const { error } = await sb().rpc("my_item_types_reorder", { p_ids: ids });
   if (error) throw error;
 }
 
 export async function deleteType(id: string) {
   const { error } = await sb().from("my_item_types").delete().eq("id", id);
   if (error) throw error;
+}
+
+/** Database đã chạy 0025 (có cột parent_id) thì mới cho thêm mục con. */
+let has25: boolean | null = null;
+export const hasSubtypes = () => has25 !== false;
+
+/** Danh mục chính theo thứ tự, mỗi danh mục kèm mục con (cũng theo thứ tự). Mục con mồ côi thành danh mục chính. */
+export function typeTree(types: ItemType[]): { type: ItemType; children: ItemType[] }[] {
+  const ids = new Set(types.map((t) => t.id));
+  const by = (a: ItemType, b: ItemType) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "vi");
+  const roots = types.filter((t) => !t.parent_id || !ids.has(t.parent_id)).sort(by);
+  return roots.map((type) => ({ type, children: types.filter((c) => c.parent_id === type.id).sort(by) }));
+}
+
+/** Tên đầy đủ: "Nghiên cứu › Bài báo". */
+export function typeLabel(t: ItemType | undefined, typeOf: Map<string, ItemType>): string {
+  if (!t) return "";
+  const p = t.parent_id ? typeOf.get(t.parent_id) : undefined;
+  return p ? `${p.name} › ${t.name}` : t.name;
+}
+
+/** Bộ lọc: "" = tất cả, "none" = chưa phân loại, id danh mục chính = cả danh mục lẫn mục con của nó. */
+export function matchType(typeId: string | null, filter: string, types: ItemType[]): boolean {
+  if (!filter) return true;
+  if (filter === "none") return !typeId;
+  if (!typeId) return false;
+  if (typeId === filter) return true;
+  return types.some((t) => t.id === typeId && t.parent_id === filter);
 }
 
 // ===== Việc bộ môn tôi phụ trách =====
