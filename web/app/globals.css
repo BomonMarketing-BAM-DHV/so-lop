@@ -94,7 +94,8 @@ body {
 .planet { position: absolute; border-radius: 9999px; will-change: transform; }
 .planet-ringed {
   top: 9%; right: 7%;
-  width: clamp(5.5rem, 11vw, 9.5rem); aspect-ratio: 1;
+  --d: clamp(5.5rem, 11vw, 9.5rem);
+  width: var(--d); aspect-ratio: 1;
   background:
     radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.55), transparent 22%),
     radial-gradient(circle at 35% 30%, #c084fc 0%, #7c3aed 38%, #3b0764 72%, #12062b 100%);
@@ -102,14 +103,18 @@ body {
   opacity: 0.8;
   animation: planet-float 38s ease-in-out infinite alternate;
 }
-/* Vành: elip nghiêng, nửa trước đè lên hành tinh */
+/* Vành: elip nghiêng. Nửa sau bị khối cầu che (mask hình tròn), nửa trước đè lên. */
 .planet-ringed::before, .planet-ringed::after {
   content: ""; position: absolute; left: -38%; right: -38%; top: 41%; height: 18%;
-  border-radius: 9999px; border: 2px solid rgb(244 114 182 / 0.55);
-  box-shadow: 0 0 14px rgb(244 114 182 / 0.35);
+  border-radius: 50%; border: 2px solid rgb(244 114 182 / 0.6);
+  box-shadow: 0 0 14px rgb(244 114 182 / 0.3);
   transform: rotate(-18deg);
 }
-.planet-ringed::before { clip-path: inset(0 0 50% 0); z-index: -1; border-color: rgb(244 114 182 / 0.3); }
+.planet-ringed::before {
+  clip-path: inset(0 0 50% 0); border-color: rgb(244 114 182 / 0.35);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent calc(var(--d) / 2 - 1px), #000 calc(var(--d) / 2));
+  mask: radial-gradient(circle at 50% 50%, transparent calc(var(--d) / 2 - 1px), #000 calc(var(--d) / 2));
+}
 .planet-ringed::after { clip-path: inset(50% 0 0 0); }
 .planet-blue {
   top: 58%; left: -1.5rem;
