@@ -6,7 +6,7 @@ import { ListTodo } from "lucide-react";
 import { ShellFrame, TEACHER_NAV } from "@/components/app-shell";
 import { ItemRow } from "@/components/my-work";
 import { TypeFilter, TypeManager } from "@/components/my-work-extra";
-import { MenuSection } from "@/components/personal-settings";
+import { FxSection, MenuSection } from "@/components/personal-settings";
 import { Badge, Card } from "@/components/ui";
 import { matchType, type ItemType, type MyItem } from "@/lib/my-items";
 
@@ -38,7 +38,7 @@ function Demo() {
   const typeOf = new Map(TYPES.map((t) => [t.id, t]));
   const shown = ITEMS.filter((i) => matchType(i.type_id, filter, TYPES));
   const noop = () => {};
-  if (q.get("menu") === "1") return <div className="mx-auto max-w-3xl"><MenuSection /></div>;
+  if (q.get("menu") === "1") return <div className="mx-auto max-w-3xl space-y-5"><MenuSection /><FxSection /></div>;
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Việc của tôi</h1>
