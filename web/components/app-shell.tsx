@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
+import { applyNav, useNavPrefs } from "@/lib/prefs";
 import { useAuth } from "./auth";
 import { LoginForm } from "./login-form";
 import { NotificationBell } from "./notification-bell";
@@ -45,6 +46,7 @@ function ShellSkeleton({ label = "Đang mở sổ lớp…" }: { label?: string 
 /** Khung trang giảng viên: kiểm tra đăng nhập + vai trò, thanh tiêu đề kính. */
 export function TeacherShell({ children, adminOnly }: { children: ReactNode; adminOnly?: boolean }) {
   const { ready, session, profile } = useAuth();
+  const navPrefs = useNavPrefs(!!session);
 
   if (!supabaseConfigured) {
     return (
@@ -78,7 +80,8 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
     );
   }
 
-  const nav = isAdmin ? [...TEACHER_NAV, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : TEACHER_NAV;
+  const mine = applyNav(TEACHER_NAV, navPrefs);
+  const nav = isAdmin ? [...mine, { href: "/admin", label: "Quản trị", icon: ShieldCheck }] : mine;
   return <ShellFrame nav={nav} fullName={profile.full_name}>{children}</ShellFrame>;
 }
 
@@ -115,7 +118,10 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-[1400px] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:pt-5 md:pb-5">{children}</div>
+      <div className="mx-auto max-w-[1400px] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:pt-5 md:pb-5">
+        {/* Hiện lên mỗi lần mở trang (khung trang dựng lại theo từng trang); mức hiệu ứng xem globals.css */}
+        <div className="page-enter">{children}</div>
+      </div>
       {/* Điện thoại: thanh điều hướng dưới đáy, có chữ (dễ bấm bằng ngón cái) */}
       <Suspense fallback={<BottomNav nav={nav} path={null} />}>
         <ActiveBottomNav nav={nav} />

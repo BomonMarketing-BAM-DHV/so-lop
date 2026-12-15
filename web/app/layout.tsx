@@ -3,6 +3,7 @@ import { AuthProvider } from "@/components/auth";
 import { IosViewport } from "@/components/ios-viewport";
 import { SwRegister } from "@/components/sw-register";
 import { GalaxyBackground } from "@/components/ui";
+import { FX_BOOT } from "@/lib/fx";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,7 +23,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="vi" className="h-full antialiased">
+    // data-fx (mức hiệu ứng) do FX_BOOT đặt trước khi vẽ, nên React không báo lệch thuộc tính
+    <html lang="vi" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: FX_BOOT }} />
+      </head>
       <body className="min-h-full text-slate-50">
         <GalaxyBackground />
         <AuthProvider>{children}</AuthProvider>

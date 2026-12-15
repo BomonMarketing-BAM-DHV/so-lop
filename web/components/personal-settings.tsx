@@ -1,7 +1,7 @@
 "use client";
 // Cài đặt cá nhân: tên hiển thị, kết nối lịch Outlook (.ics), bật thông báo trên trình duyệt, ghi chú Zalo.
 import { publicOrigin } from "@/lib/brand";
-import { Bell, BellOff, CalendarRange, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, CalendarRange, LayoutList, Orbit, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CAT_COLORS, type CatColor } from "@/lib/dept";
 import { FeedError, normalizeFeedUrl } from "@/lib/feed-url";
@@ -14,6 +14,10 @@ import { subscribeLinks } from "@/lib/ics-export";
 import { vnDateTime } from "@/lib/datetime";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "./auth";
+import { TEACHER_NAV } from "./app-shell";
+import { applyNav, NAV_LOCKED, saveNav, useNavPrefs, type NavPrefs } from "@/lib/prefs";
+import { isMissingObject } from "@/lib/system-status";
+import { FX_OPTIONS, getFx, setFx, type FxLevel } from "@/lib/fx";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Spinner, cx } from "./ui";
 
 export function PersonalSettings() {
@@ -21,9 +25,11 @@ export function PersonalSettings() {
     <div className="mx-auto max-w-3xl space-y-5">
       <h1 className="text-xl font-semibold">Cài đặt cá nhân</h1>
       <NameSection />
+      <MenuSection />
       <OutlookSection />
       <ExportSection />
       <NotifySection />
+      <FxSection />
       <Card dense className="space-y-2 p-5 text-sm">
         <h2 className="flex items-center gap-2 font-semibold"><MessageCircle size={18} className="text-cyan-300" aria-hidden /> Gửi nhắc việc qua Zalo</h2>
         <p className="text-slate-300">
@@ -32,6 +38,78 @@ export function PersonalSettings() {
         </p>
       </Card>
     </div>
+  );
+}
+
+// Menu của tôi (0025): đổi thứ tự, ẩn mục ít dùng. Lưu theo tài khoản, áp cho mọi máy.
+export function MenuSection() {
+  const { session } = useAuth();
+  const prefs = useNavPrefs(!!session);
+  const [err, setErr] = useState("");
+  const list = applyNav(TEACHER_NAV, prefs, true);
+  const hidden = new Set(prefs.hidden ?? []);
+  const save = (p: NavPrefs) => {
+    setErr("");
+    saveNav(p).catch((e) => setErr(isMissingObject(e) ? "Database chưa chạy file nâng cấp 2026-12-15-danh-muc-menu.sql nên menu chỉ lưu trên máy này." : viError(e)));
+  };
+  const move = (i: number, j: number) => {
+    const order = list.map((n) => n.href);
+    [order[i], order[j]] = [order[j], order[i]];
+    save({ ...prefs, order });
+  };
+  const btn = "grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-30";
+  return (
+    <Card dense className="space-y-3 p-5 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold"><LayoutList size={18} className="text-cyan-300" aria-hidden /> Menu của tôi</h2>
+      <p className="text-slate-300">Sắp xếp và ẩn các mục trên thanh menu (trên điện thoại là thanh dưới đáy). Mục ẩn vẫn mở được bằng đường dẫn. Lớp học luôn hiện.</p>
+      <ul className="divide-y divide-white/10">
+        {list.map(({ href, label, icon: Icon }, i) => {
+          const off = hidden.has(href);
+          return (
+            <li key={href} className={cx("flex items-center gap-2 py-1.5", off && "opacity-60")}>
+              <Icon size={16} className="shrink-0 text-slate-300" aria-hidden />
+              <span className="min-w-0 flex-1">{label}</span>
+              <label className="flex items-center gap-1.5 text-xs text-slate-300">
+                <input type="checkbox" className="h-4 w-4 accent-cyan-400" checked={!off} disabled={href === NAV_LOCKED}
+                  onChange={(e) => save({ ...prefs, hidden: e.target.checked ? [...hidden].filter((h) => h !== href) : [...hidden, href] })} />
+                Hiện
+              </label>
+              <button type="button" className={btn} disabled={i === 0} aria-label={`Đưa ${label} lên trước`} onClick={() => move(i, i - 1)}><ArrowUp size={15} aria-hidden /></button>
+              <button type="button" className={btn} disabled={i === list.length - 1} aria-label={`Đưa ${label} ra sau`} onClick={() => move(i, i + 1)}><ArrowDown size={15} aria-hidden /></button>
+            </li>
+          );
+        })}
+      </ul>
+      {(prefs.order || prefs.hidden) && <Button variant="ghost" onClick={() => save({})}>Về như mặc định</Button>}
+      <ErrorText>{err}</ErrorText>
+    </Card>
+  );
+}
+
+// Hiệu ứng nền + chuyển trang: lưu trên từng máy.
+export function FxSection() {
+  const [fx, set] = useState<FxLevel>("full");
+  useEffect(() => {
+    Promise.resolve().then(() => set(getFx()));
+  }, []);
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return (
+    <Card dense className="space-y-3 p-5 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold"><Orbit size={18} className="text-violet-300" aria-hidden /> Hiệu ứng</h2>
+      <div role="radiogroup" aria-label="Mức hiệu ứng" className="grid gap-2 sm:grid-cols-3">
+        {FX_OPTIONS.map((o) => (
+          <button key={o.v} type="button" role="radio" aria-checked={fx === o.v} onClick={() => { setFx(o.v); set(o.v); }}
+            className={cx("rounded-xl p-3 text-left ring-1 transition-colors",
+              fx === o.v ? "bg-violet-500/15 ring-violet-300/50" : "ring-white/10 hover:bg-white/5")}>
+            <span className="block font-medium">{o.label}</span>
+            <span className="mt-0.5 block text-xs text-slate-400">{o.hint}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-slate-400">
+        Chỉ áp cho máy này. {reduced ? "Máy đang bật “Giảm chuyển động” nên mọi chuyển cảnh đã tự tắt." : "Nếu máy bật “Giảm chuyển động” (iPhone: Cài đặt → Trợ năng → Chuyển động) thì chuyển cảnh tự tắt."}
+      </p>
+    </Card>
   );
 }
 

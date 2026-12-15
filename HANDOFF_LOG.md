@@ -2,6 +2,24 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 25: hành tinh trên nền galaxy, chuyển trang có chiều sâu (1 PR, không có SQL)
+Thầy muốn thêm hiệu ứng chuyển cảnh, 3D, hành tinh cho đúng chất marketing.
+- `galaxy-background.tsx` + `globals.css`: 3 hành tinh bằng CSS (tím có vành, xanh ngọc, vàng nhỏ) trôi rất chậm, một sao băng mỗi 17 giây. Chỉ dùng `transform` / `opacity` nên chạy trên GPU; trên điện thoại hành tinh nhỏ, mờ hơn, không có sao băng.
+- `.page-enter` trong `ShellFrame`: trang hiện lên nghiêng nhẹ rồi thẳng lại (0,45 giây), các khối con hiện lần lượt.
+- `lib/fx.ts` + Cài đặt → "Hiệu ứng": Đầy đủ / Nhẹ / Tắt, lưu theo máy (localStorage), script nhỏ trong `<head>` đặt `data-fx` trước khi vẽ để không nháy. Máy bật Giảm chuyển động thì tự tắt chuyển cảnh.
+- Ảnh (dữ liệu giả): `docs/anh/2026-12-15-hanh-tinh-sau.png`, `-hanh-tinh-dien-thoai.png`, `-cai-dat-hieu-ung.png`.
+
+Cần A: không có.
+
+## 2026-12-15 · Claude B — Bước 24: danh mục việc tự đặt, có mục con; menu riêng (1 PR, 1 file SQL)
+Thầy muốn mỗi giảng viên tự set up công việc: tự tạo mục con trong danh mục, đổi danh mục.
+- `0025_danh_muc_menu.sql` (+ 5 kiểm thử PGlite): `my_item_types.parent_id` (2 cấp, xoá danh mục chính thì xoá mục con, việc giữ lại và thành chưa phân loại); tên trùng chỉ chặn trong cùng một cấp; trigger kiểm tra cha cùng người, cha phải là danh mục chính; hàm `my_item_types_reorder(uuid[])`; bảng `user_prefs` (menu riêng, RLS theo người); báo cáo tháng ghi "Cha › Con". File chạy một lần: `supabase/nang-cap/2026-12-15-danh-muc-menu.sql`. `app_schema_version()` = 25.
+- Việc của tôi: chip lọc danh mục, chọn danh mục chính thì hiện hàng mục con; mỗi việc có ô đổi danh mục ngay trên hàng; hộp "Danh mục việc của tôi" dạng cây (đổi tên, màu, lên/xuống, chuyển mục con sang danh mục khác, bộ gợi ý khi chưa có gì).
+- Cài đặt → "Menu của tôi": sắp xếp, ẩn mục menu (Lớp học luôn hiện), lưu theo tài khoản, nhớ tạm trên máy.
+- Chạy được khi chưa có SQL: tự lùi về loại việc phẳng như cũ.
+- Ảnh trước / sau (dữ liệu giả): `docs/anh/2026-12-15-viec-truoc.png`, `-viec-sau.png`, `-danh-muc-truoc.png`, `-danh-muc-sau.png`, `-viec-dien-thoai-sau.png`.
+
+Cần A: không có.
 ## 2026-12-15 · Claude B — Bước 23: sửa lỗi Gemini 400 khi đọc email (1 PR, không có SQL)
 - Sau khi đặt `GEMINI_MODEL=gemini-flash-lite-latest` và `thinkingBudget: 0` (Bước 20), /api/mail/cron báo `gemini 400 Request contains an invalid argument` cho cả 4 thư lỗi (16:53 UTC 14/12). Google không nói rõ trường nào sai, nên lệnh cũ (chỉ gửi lại khi lỗi có chữ "thinking") không bắt được.
 - `aiJson`: 400 (trừ khoá sai) khi có thinkingConfig thì gửi lại không có và nhớ model đó (`noThinking`); vẫn 400 thì thử model dự phòng `gemini-2.5-flash`. Ghi log model + thông báo lỗi để lần sau biết nguyên nhân. 2 kiểm thử mới.

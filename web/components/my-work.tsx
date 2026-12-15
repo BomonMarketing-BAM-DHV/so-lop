@@ -9,13 +9,13 @@ import { dueIn, fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
 import { DEFAULT_QUERY, gmailScript } from "@/lib/mail-script";
 import {
   acceptMail, addItems, calendarCronOn, deleteItem, deleteMail, disableInbox, enableInbox, fetchInbox, fetchMails, fetchMyDeptTasks, fetchMyItems,
-  fetchTypes, hasReportColumns, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
+  fetchTypes, hasReportColumns, matchType, typeTree, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
   type Inbox as InboxRow, type ItemDraft, type ItemStatus, type ItemType, type MailItem, type MyDeptTask, type MyItem,
 } from "@/lib/my-items";
 import { viError } from "@/lib/supabase/client";
 import { copyText } from "@/lib/zalo";
 import { useAuth } from "./auth";
-import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager } from "./my-work-extra";
+import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
 
 const PRIO: Record<string, string> = { high: "Quan trọng", urgent: "Gấp" };
@@ -63,7 +63,7 @@ export function MyWork() {
   }, [load]);
 
   const typeOf = useMemo(() => new Map(types.map((t) => [t.id, t])), [types]);
-  const shown = useMemo(() => (items ?? []).filter((i) => !filter || (filter === "none" ? !i.type_id : i.type_id === filter)), [items, filter]);
+  const shown = useMemo(() => (items ?? []).filter((i) => matchType(i.type_id, filter, types)), [items, filter, types]);
   const tasks = useMemo(() => shown.filter((i) => i.kind === "task" && !i.done_at).sort((a, b) => Number(b.status === "doing") - Number(a.status === "doing")), [shown]);
   const doneTasks = useMemo(() => shown.filter((i) => i.kind === "task" && i.done_at), [shown]);
   const events = useMemo(() => shown.filter((i) => i.kind === "event"), [shown]);
@@ -88,12 +88,19 @@ export function MyWork() {
     act(() => updateItem(it.id, v23 ? { status } : { done_at: at }));
   }
 
+  function setType(it: MyItem, typeId: string | null) {
+    const t = typeId ? typeOf.get(typeId) : undefined;
+    const in_report = t?.in_report ? true : it.in_report; // danh mục tự tick báo cáo: tick luôn
+    setItems((x) => x?.map((i) => (i.id === it.id ? { ...i, type_id: typeId, in_report } : i)) ?? x);
+    act(() => updateItem(it.id, { type_id: typeId, in_report }));
+  }
+
   function setReport(it: MyItem, on: boolean) {
     setItems((x) => x?.map((i) => (i.id === it.id ? { ...i, in_report: on } : i)) ?? x);
     act(() => updateItem(it.id, { in_report: on }));
   }
 
-  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, typeOf, v23 };
+  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, onType: setType, typeOf, types, v23 };
 
   if (!items) return <Spinner label="Đang tải việc của tôi…" />;
   return (
@@ -175,11 +182,13 @@ type RowProps = {
   onDone: (it: MyItem, done: boolean) => void;
   onStatus: (it: MyItem, s: ItemStatus) => void;
   onReport: (it: MyItem, on: boolean) => void;
+  onType: (it: MyItem, typeId: string | null) => void;
   typeOf: Map<string, ItemType>;
+  types: ItemType[];
   v23: boolean;
 };
 
-export function ItemRow({ it, onChange, onDone, onStatus, onReport, typeOf, v23 }: RowProps) {
+export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, typeOf, types, v23 }: RowProps) {
   const due = it.kind === "task" && !it.done_at ? dueIn(it.starts_at) : null;
   return (
     <li className="flex items-start gap-2.5 py-2.5">
@@ -205,7 +214,9 @@ export function ItemRow({ it, onChange, onDone, onStatus, onReport, typeOf, v23 
           <span className="tabular-nums">{whenText(it)}</span>
           {due && <span className={due.late ? "font-medium text-rose-300" : "text-slate-300"}>{due.text}</span>}
           {PRIO[it.priority] && <Badge tone={it.priority === "urgent" ? "rose" : "amber"}>{PRIO[it.priority]}</Badge>}
-          {it.type_id && <TypeBadge type={typeOf.get(it.type_id)} />}
+          {v23 && types.length > 0 ? (
+            <TypePill value={it.type_id} types={types} typeOf={typeOf} title={it.title} onChange={(v) => onType(it, v)} />
+          ) : it.type_id && <TypeBadge type={typeOf.get(it.type_id)} typeOf={typeOf} />}
           {!v23 && it.kind === "task" && it.status === "doing" && <Badge tone="amber">Đang làm</Badge>}
           {it.source !== "manual" && <Badge tone="slate"><Mail size={11} aria-hidden /> {it.source === "ics" ? "Lời mời" : "Từ email"}</Badge>}
           {it.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin size={11} className="shrink-0" aria-hidden /> <span className="break-words">{it.location}</span></span>}
@@ -432,13 +443,16 @@ function ItemDialog({ drafts, title, types, onClose, onSave }: {
             <Textarea rows={2} value={r.notes ?? ""} onChange={(e) => set(i, { notes: e.target.value || null })} placeholder="Ghi chú" aria-label="Ghi chú" />
             {types && (
               <div className="flex flex-wrap items-center gap-3">
-                <Select value={r.type_id ?? ""} aria-label="Loại việc" className="w-auto!"
+                <Select value={r.type_id ?? ""} aria-label="Danh mục việc" className="w-auto! max-w-full"
                   onChange={(e) => {
                     const t = types.find((x) => x.id === e.target.value);
                     set(i, { type_id: t?.id ?? null, in_report: t ? t.in_report || !!r.in_report : r.in_report });
                   }}>
                   <option value="">Chưa phân loại</option>
-                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  {typeTree(types).flatMap(({ type: t, children }) => [
+                    <option key={t.id} value={t.id}>{t.name}</option>,
+                    ...children.map((c) => <option key={c.id} value={c.id}>{`${t.name} › ${c.name}`}</option>),
+                  ])}
                 </Select>
                 <label className="flex items-center gap-2 text-sm text-slate-300">
                   <input type="checkbox" className="h-5 w-5 accent-cyan-400" checked={!!r.in_report} onChange={(e) => set(i, { in_report: e.target.checked })} />

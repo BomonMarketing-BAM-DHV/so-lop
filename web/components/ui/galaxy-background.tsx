@@ -1,5 +1,6 @@
-// Nền Deep Galaxy: gradient tối + 3 quầng tinh vân + starfield CSS trôi rất chậm.
-// Một lớp position: fixed duy nhất, không JavaScript, không WebGL.
+// Nền Deep Galaxy: gradient tối + 3 quầng tinh vân + starfield CSS trôi rất chậm + 3 hành tinh (15/12/2026).
+// Một lớp position: fixed duy nhất, không JavaScript, không WebGL. Hành tinh chỉ dùng transform (máy vẽ bằng GPU),
+// mức hiệu ứng đặt ở <html data-fx="full|lite|off"> (Cài đặt cá nhân → Hiệu ứng), xem globals.css.
 const STARS = (size: number, color: string, tile: number) =>
   `radial-gradient(${size}px ${size}px at 20px 30px, ${color}, transparent), ` +
   `radial-gradient(${size}px ${size}px at ${tile * 0.4}px ${tile * 0.7}px, ${color}, transparent), ` +
@@ -20,6 +21,11 @@ export function GalaxyBackground() {
         className="absolute -inset-[512px] animate-star-drift opacity-50 [animation-duration:240s]"
         style={{ backgroundImage: STARS(1.5, "rgba(186,230,253,0.9)", 384), backgroundSize: "384px 384px" }}
       />
+      {/* Hành tinh có vành (góc trên phải), hành tinh xanh (trái), vệ tinh nhỏ (dưới) và sao băng thỉnh thoảng lướt qua */}
+      <div className="planet planet-ringed" />
+      <div className="planet planet-blue" />
+      <div className="planet planet-moon" />
+      <div className="meteor" />
     </div>
   );
 }

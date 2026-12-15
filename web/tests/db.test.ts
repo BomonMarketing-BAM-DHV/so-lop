@@ -60,7 +60,7 @@ beforeAll(async () => {
     alter database template1 set search_path = public, extensions;
   `);
   await db.exec(`alter role anon set search_path = public, extensions; alter role authenticated set search_path = public, extensions;`);
-  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql", "0022_an_toan_hieu_nang.sql", "0023_viec_bao_cao.sql", "0024_rls_nhanh_hon.sql"]) await db.exec(sql(f));
+  for (const f of ["0001_schema.sql", "0002_rls.sql", "0003_functions.sql", "0004_multitenant_storage.sql", "0005_grants.sql", "0006_lock_lecturer.sql", "0007_hierarchy_groups.sql", "0008_student_portal.sql", "0009_student_login.sql", "0010_department.sql", "0011_calendar_notifications.sql", "0012_dept_terms.sql", "0013_r2_files.sql", "0014_calendar_export.sql", "0015_dept_roles_programs.sql", "0016_grade_due_shared_schedule.sql", "0017_ai_dau_ky.sql", "0018_hoan_thien.sql", "0019_lich_mail_tu_dong.sql", "0020_email_tu_doc_lai.sql", "0021_hoi_dap.sql", "0022_an_toan_hieu_nang.sql", "0023_viec_bao_cao.sql", "0024_rls_nhanh_hon.sql", "0025_danh_muc_menu.sql"]) await db.exec(sql(f));
   await signUp(T1, "gv1@example.com");
 });
 
@@ -1497,5 +1497,74 @@ describe("0024: RLS nhanh hơn", () => {
     await db.exec(sql("0024_rls_nhanh_hon.sql"));
     expect((await db.query(`select policyname, qual, with_check from pg_policies where schemaname = 'public' order by 1`)).rows).toEqual(before);
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 24 }]);
+  });
+});
+
+describe("0025: danh mục việc có mục con, menu riêng", () => {
+  const G1 = "00000000-0000-0000-0000-000000002501";
+  const G2 = "00000000-0000-0000-0000-000000002502";
+  beforeAll(async () => {
+    await db.exec(sql("0025_danh_muc_menu.sql")); // phần 0023 phía trên chạy lại file cũ, tạo lại my_report
+    await as(T1, `select admin_invite_lecturer('gv2501@example.com'), admin_invite_lecturer('gv2502@example.com')`);
+    await signUp(G1, "gv2501@example.com");
+    await signUp(G2, "gv2502@example.com");
+  });
+  const add = async (uid: string, name: string, parent: string | null = null) =>
+    (await as<{ id: string }>(uid, `insert into my_item_types (name, parent_id) values ($1, $2) returning id`, [name, parent]))[0].id;
+
+  it("mục con: 2 cấp, chỉ dưới danh mục của chính mình, tên trùng được ở danh mục khác", async () => {
+    const nc = await add(G1, "Nghiên cứu");
+    const gd = await add(G1, "  Giảng dạy  ");
+    expect(await as(G1, `select name from my_item_types where id = $1`, [gd])).toEqual([{ name: "Giảng dạy" }]);
+    const bb = await add(G1, "Bài báo", nc);
+    await add(G1, "Khác", nc);
+    await add(G1, "Khác", gd); // khác danh mục cha: được
+    await expect(add(G1, "Khác", nc)).rejects.toThrow(/duplicate|unique/);
+    await expect(add(G1, "Nghiên cứu")).rejects.toThrow(/duplicate|unique/);
+    await expect(add(G1, "Cấp 3", bb)).rejects.toThrow(/danh mục chính/);
+    await expect(as(G1, `update my_item_types set parent_id = $2 where id = $1`, [nc, gd])).rejects.toThrow(/đang có mục con/);
+    await expect(as(G1, `update my_item_types set parent_id = id where id = $1`, [gd])).rejects.toThrow(/chính nó/);
+    // không đặt được dưới danh mục của người khác
+    await expect(add(G2, "Lén", nc)).rejects.toThrow(/danh mục chính/);
+    expect(await as(G2, `select * from my_item_types`)).toHaveLength(0);
+  });
+
+  it("đổi thứ tự một lần; người khác gọi không đổi được của mình", async () => {
+    const ids = (await as<{ id: string }>(G1, `select id from my_item_types where parent_id is null order by name`)).map((r) => r.id);
+    await as(G1, `select my_item_types_reorder($1::uuid[])`, [[...ids].reverse()]);
+    expect((await as<{ id: string }>(G1, `select id from my_item_types where parent_id is null order by sort_order`)).map((r) => r.id)).toEqual([...ids].reverse());
+    await as(G2, `select my_item_types_reorder($1::uuid[])`, [ids]);
+    expect((await as<{ id: string }>(G1, `select id from my_item_types where parent_id is null order by sort_order`)).map((r) => r.id)).toEqual([...ids].reverse());
+    await expect(as(null, `select my_item_types_reorder($1::uuid[])`, [ids])).rejects.toThrow(/permission/);
+  });
+
+  it("báo cáo ghi “Danh mục › Mục con”; xoá danh mục thì xoá mục con, việc vẫn giữ", async () => {
+    const nc = (await as<{ id: string }>(G1, `select id from my_item_types where name = 'Nghiên cứu'`))[0].id;
+    const bb = (await as<{ id: string }>(G1, `select id from my_item_types where name = 'Bài báo'`))[0].id;
+    const item = (await as<{ id: string }>(G1, `insert into my_items (kind, title, type_id, in_report, status) values ('task', 'Viết bài hội thảo', $1, true, 'doing') returning id`, [bb]))[0].id;
+    const r = (await as<{ r: { items: { title: string; type: string }[] } }>(G1, `select my_report(current_date - 10, current_date) r`))[0].r;
+    expect(r.items).toEqual([expect.objectContaining({ title: "Viết bài hội thảo", type: "Nghiên cứu › Bài báo" })]);
+    await as(G1, `delete from my_item_types where id = $1`, [nc]);
+    expect(await as(G1, `select count(*)::int n from my_item_types where parent_id = $1 or id = $2`, [nc, bb])).toEqual([{ n: 0 }]);
+    expect(await as(G1, `select title, type_id from my_items where id = $1`, [item])).toEqual([{ title: "Viết bài hội thảo", type_id: null }]);
+  });
+
+  it("menu riêng: mỗi người chỉ thấy / sửa tuỳ chọn của mình", async () => {
+    await as(G1, `insert into user_prefs (nav) values ('{"order":["/viec","/"],"hidden":["/hoi-dap"]}')`);
+    await as(G2, `insert into user_prefs (nav) values ('{}')`);
+    expect(await as(G1, `select nav from user_prefs`)).toEqual([{ nav: { order: ["/viec", "/"], hidden: ["/hoi-dap"] } }]);
+    await as(G2, `update user_prefs set nav = '{"hidden":["/"]}' where user_id = $1`, [G1]);
+    expect(await as(G1, `select nav->'hidden' h from user_prefs`)).toEqual([{ h: ["/hoi-dap"] }]);
+    await expect(as(G2, `insert into user_prefs (user_id, nav) values ($1, '{}')`, [G1])).rejects.toThrow(/row-level security|duplicate/);
+    await expect(as(G1, `update user_prefs set nav = '[]'`)).rejects.toThrow(/check/);
+    await expect(as(null, `select * from user_prefs`)).rejects.toThrow(/permission/);
+  });
+
+  it("phiên bản database = 25; chạy lại file vẫn được; chính sách mới đã bọc (select auth.uid())", async () => {
+    await db.exec(sql("0025_danh_muc_menu.sql"));
+    expect(await as(G1, `select app_schema_version() v`)).toEqual([{ v: 25 }]);
+    expect(await as(G1, `select count(*)::int n from my_item_types`)).toEqual([{ n: 2 }]);
+    const p = await db.query<{ q: string }>(`select qual q from pg_policies where tablename = 'user_prefs'`);
+    expect(p.rows[0].q).toMatch(/SELECT auth\.uid\(\)/);
   });
 });
