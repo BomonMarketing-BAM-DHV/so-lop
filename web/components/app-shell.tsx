@@ -118,7 +118,10 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-[1400px] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:pt-5 md:pb-5">{children}</div>
+      <div className="mx-auto max-w-[1400px] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:pt-5 md:pb-5">
+        {/* Hiện lên mỗi lần mở trang (khung trang dựng lại theo từng trang); mức hiệu ứng xem globals.css */}
+        <div className="page-enter">{children}</div>
+      </div>
       {/* Điện thoại: thanh điều hướng dưới đáy, có chữ (dễ bấm bằng ngón cái) */}
       <Suspense fallback={<BottomNav nav={nav} path={null} />}>
         <ActiveBottomNav nav={nav} />

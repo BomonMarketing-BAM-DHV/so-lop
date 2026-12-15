@@ -1,7 +1,7 @@
 "use client";
 // Cài đặt cá nhân: tên hiển thị, kết nối lịch Outlook (.ics), bật thông báo trên trình duyệt, ghi chú Zalo.
 import { publicOrigin } from "@/lib/brand";
-import { ArrowDown, ArrowUp, Bell, BellOff, CalendarRange, LayoutList, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, CalendarRange, LayoutList, Orbit, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CAT_COLORS, type CatColor } from "@/lib/dept";
 import { FeedError, normalizeFeedUrl } from "@/lib/feed-url";
@@ -17,6 +17,7 @@ import { useAuth } from "./auth";
 import { TEACHER_NAV } from "./app-shell";
 import { applyNav, NAV_LOCKED, saveNav, useNavPrefs, type NavPrefs } from "@/lib/prefs";
 import { isMissingObject } from "@/lib/system-status";
+import { FX_OPTIONS, getFx, setFx, type FxLevel } from "@/lib/fx";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Spinner, cx } from "./ui";
 
 export function PersonalSettings() {
@@ -28,6 +29,7 @@ export function PersonalSettings() {
       <OutlookSection />
       <ExportSection />
       <NotifySection />
+      <FxSection />
       <Card dense className="space-y-2 p-5 text-sm">
         <h2 className="flex items-center gap-2 font-semibold"><MessageCircle size={18} className="text-cyan-300" aria-hidden /> Gửi nhắc việc qua Zalo</h2>
         <p className="text-slate-300">
@@ -80,6 +82,33 @@ export function MenuSection() {
       </ul>
       {(prefs.order || prefs.hidden) && <Button variant="ghost" onClick={() => save({})}>Về như mặc định</Button>}
       <ErrorText>{err}</ErrorText>
+    </Card>
+  );
+}
+
+// Hiệu ứng nền + chuyển trang: lưu trên từng máy.
+export function FxSection() {
+  const [fx, set] = useState<FxLevel>("full");
+  useEffect(() => {
+    Promise.resolve().then(() => set(getFx()));
+  }, []);
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return (
+    <Card dense className="space-y-3 p-5 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold"><Orbit size={18} className="text-violet-300" aria-hidden /> Hiệu ứng</h2>
+      <div role="radiogroup" aria-label="Mức hiệu ứng" className="grid gap-2 sm:grid-cols-3">
+        {FX_OPTIONS.map((o) => (
+          <button key={o.v} type="button" role="radio" aria-checked={fx === o.v} onClick={() => { setFx(o.v); set(o.v); }}
+            className={cx("rounded-xl p-3 text-left ring-1 transition-colors",
+              fx === o.v ? "bg-violet-500/15 ring-violet-300/50" : "ring-white/10 hover:bg-white/5")}>
+            <span className="block font-medium">{o.label}</span>
+            <span className="mt-0.5 block text-xs text-slate-400">{o.hint}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-slate-400">
+        Chỉ áp cho máy này. {reduced ? "Máy đang bật “Giảm chuyển động” nên mọi chuyển cảnh đã tự tắt." : "Nếu máy bật “Giảm chuyển động” (iPhone: Cài đặt → Trợ năng → Chuyển động) thì chuyển cảnh tự tắt."}
+      </p>
     </Card>
   );
 }
