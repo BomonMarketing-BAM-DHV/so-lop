@@ -11,6 +11,7 @@ import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
 import { fetchFeeds, fetchOutlookEvents, outlookDays, syncFeed, syncStaleFeeds, type CalendarFeed, type OutlookEvent } from "@/lib/outlook";
 import { OutlookChip, OutlookDialog } from "./outlook-event";
+import { dedupeOutlook } from "@/lib/outlook-dedupe";
 import { EventDialog, type EventTarget } from "./event-dialog";
 import { fetchItem } from "@/lib/my-items";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
@@ -246,6 +247,12 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     );
   }, []);
 
+  // Lịch ngoài trùng buổi dạy (lịch trường đồng bộ về, cuộc họp Teams của buổi học) thì ẩn, chỉ giữ thẻ buổi của Sổ lớp.
+  const outlookView = useMemo(
+    () => dedupeOutlook(outlook.events, data?.key === key ? data.items : []),
+    [outlook.events, data, key],
+  );
+
   const byDay = useMemo(() => {
     const m = new Map<string, Entry[]>();
     const add = (d: string, e: Entry) => m.set(d, [...(m.get(d) ?? []), e]);
@@ -255,12 +262,12 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         add(it.at_date, { key: chipKey(it), sort: t || "99", it });
       }
     }
-    for (const ev of outlook.events) {
+    for (const ev of outlookView.shown) {
       outlookDays(ev).forEach((d, i) => add(d, { key: `o${ev.id}`, sort: ev.all_day || i > 0 ? "00" : vnTime(ev.starts_at), ev }));
     }
     for (const list of m.values()) list.sort((a, b) => a.sort.localeCompare(b.sort));
     return m;
-  }, [data, key, outlook.events]);
+  }, [data, key, outlookView]);
   const loading = data?.key !== key;
 
   function shift(dir: number) {
@@ -328,6 +335,11 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
               <label className="flex min-h-10 items-center gap-1.5 text-sm text-slate-300">
                 <input type="checkbox" checked={outlook.show} onChange={outlook.toggle} className="h-5 w-5 accent-sky-400" /> Lịch ngoài
               </label>
+              {outlook.show && outlookView.hidden.length > 0 && (
+                <span className="text-xs text-slate-400" title="Sự kiện lịch ngoài trùng giờ với buổi dạy trong Sổ lớp (lịch trường, cuộc họp Teams của buổi học) được ẩn để không hiện 2 lần.">
+                  Ẩn {outlookView.hidden.length} lịch trùng buổi dạy
+                </span>
+              )}
               <Button variant="secondary" onClick={outlook.syncNow} disabled={outlook.syncing} aria-label="Đồng bộ lịch Outlook ngay">
                 <RefreshCw size={15} className={cx(outlook.syncing && "motion-safe:animate-spin")} aria-hidden />
                 <span className="hidden sm:inline">{outlook.syncing ? "Đang đồng bộ…" : "Đồng bộ ngay"}</span>
