@@ -61,8 +61,11 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
             <li key={`${s.class_id}-${s.session_no}`}>
               <Link href={`/lop/${s.class_id}?tab=diem-danh`} className="flex items-center gap-2 rounded-xl bg-cyan-500/[0.08] px-3 py-2 text-sm ring-1 ring-cyan-300/20 hover:bg-cyan-500/15">
                 <span className="w-24 shrink-0 tabular-nums text-cyan-100">{timeOf(s)}</span>
-                <span className="min-w-0 flex-1 truncate"><b className="font-mono">{s.section_code}</b> · {s.course_name}{s.session_no ? ` · buổi ${s.session_no}` : ""}</span>
-                {s.room && <span className="flex shrink-0 items-center gap-1 text-xs text-slate-300"><MapPin size={12} aria-hidden />{s.room}</span>}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate"><b className="font-mono">{s.section_code}</b> · {s.course_name}{s.session_no ? ` · buổi ${s.session_no}` : ""}</span>
+                  {s.room && <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-slate-300 sm:hidden"><MapPin size={12} className="shrink-0" aria-hidden /><span className="truncate">{s.room}</span></span>}
+                </span>
+                {s.room && <span className="hidden max-w-[40%] min-w-0 items-center gap-1 text-xs text-slate-300 sm:flex"><MapPin size={12} className="shrink-0" aria-hidden /><span className="truncate">{s.room}</span></span>}
               </Link>
             </li>
           ))}

@@ -82,7 +82,7 @@ export function MonthlyReport() {
       {!data && busy && <Spinner label="Đang gom dữ liệu tháng…" />}
 
       {data && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <Card className="space-y-3 p-4 text-sm">
             <h2 className="flex items-center gap-2 font-semibold"><FileText size={18} className="text-cyan-300" aria-hidden /> Dữ liệu tháng {Number(m)}/{y}</h2>
             <div className="flex flex-wrap gap-2">

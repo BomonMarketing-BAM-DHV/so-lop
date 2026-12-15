@@ -190,7 +190,7 @@ export function DeptCalendar() {
         </label>
       )}
 
-      <div className="grid gap-3 xl:grid-cols-[1fr_18rem]">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <Card dense className="overflow-hidden">
           <div className="hidden grid-cols-7 border-b border-white/10 text-center text-xs text-slate-300 md:grid">
             {DOW.map((d) => <div key={d} className="py-2">{d}</div>)}

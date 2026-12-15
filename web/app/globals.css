@@ -45,6 +45,9 @@
 }
 
 html { color-scheme: dark; }
+/* Điện thoại: không bao giờ cho cả trang trượt ngang (iPhone kéo lệch cả màn hình khi có một dòng chữ quá dài).
+   Bảng rộng vẫn cuộn ngang trong khung riêng của nó. */
+html, body { overflow-x: clip; }
 body {
   background: var(--color-galaxy-950);
   color: var(--color-ink);

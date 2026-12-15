@@ -114,7 +114,7 @@ export function ClassSectionsTab({ classId }: { classId: string }) {
           </div>
         </Card>
       ) : (
-        <div className="grid gap-3 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
           <Card dense className="p-2">
             <ul className="space-y-0.5" aria-label="Các mục riêng">
               {visible.map(({ node: n, depth }) => (

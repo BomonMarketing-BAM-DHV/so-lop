@@ -191,7 +191,7 @@ export function ClassView({ classId }: { classId: string }) {
 
       {tab === "sv" && <ErrorText>{accounts.err}</ErrorText>}
       {tab === "sv" && (
-        <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
           <Card dense className="overflow-hidden">
             <div className="max-h-[70dvh] overflow-auto">
               <table className="w-full min-w-[34rem] text-sm">
