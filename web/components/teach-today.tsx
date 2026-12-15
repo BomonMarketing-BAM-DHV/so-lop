@@ -132,8 +132,8 @@ function SessionPanel({ item }: { item: AgendaItem }) {
       <Card className="space-y-3 p-4">
         <div>
           <div className="text-xs text-slate-400">{shortDate(item.at_date)}{when ? ` · ${when}` : ""}</div>
-          <h2 className="text-lg font-semibold leading-snug"><span className="font-mono text-cyan-200">{item.section_code}</span> · Buổi {item.session_no}</h2>
-          <div className="text-sm text-slate-300">{item.course_name}</div>
+          <h2 className="text-xl font-bold leading-snug text-slate-50">{item.course_name || item.section_code}</h2>
+          <div className="text-sm text-slate-300"><span className="font-mono font-semibold text-cyan-200">{item.section_code}</span> · Buổi {item.session_no}</div>
           {session?.note && <div className="mt-1 text-sm text-amber-200">{session.note}</div>}
         </div>
         {session && "topic" in session && (

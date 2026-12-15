@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, ChevronDown, SlidersHorizontal, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
@@ -20,7 +20,7 @@ import { ClassTabsEditor } from "./class-tabs-editor";
 import { applyTabs, useTabPrefs } from "@/lib/class-layout";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
-import { Badge, Card, cx, ErrorText, ScrollTabs, Spinner } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, ScrollTabs, Spinner } from "./ui";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
@@ -153,7 +153,17 @@ export function ClassView({ classId }: { classId: string }) {
 
       <ErrorText>{err}</ErrorText>
 
-      {tab === "diem" && (
+      {tab === "diem" && enrollments.length === 0 && (
+        <Card className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-cyan-400/10 text-cyan-200"><Users size={22} aria-hidden /></span>
+          <div>
+            <div className="text-base font-semibold text-slate-50">Lớp chưa có sinh viên</div>
+            <p className="mt-1 text-sm text-slate-300">Nhập danh sách từ file Excel của trường, bảng điểm sẽ hiện ra ở đây.</p>
+          </div>
+          <Button onClick={() => setTab("sv")}><Users size={16} aria-hidden /> Nhập danh sách sinh viên</Button>
+        </Card>
+      )}
+      {tab === "diem" && enrollments.length > 0 && (
         <GradeGrid
           cls={cls}
           enrollments={enrollments}
@@ -251,7 +261,7 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
     { label: "Trường", value: cls.school || "Chưa ghi trường" },
     { label: "Năm học", value: sem?.academic_years?.name ?? "—" },
     { label: "Học kỳ", value: sem?.term ?? sem?.code ?? "—" },
-    { label: "Môn học", value: <><span className="font-mono text-cyan-200">{cls.courses?.code}</span> – {cls.courses?.name}</>, strong: true },
+    { label: "Môn học", value: <span className="text-lg font-bold">{cls.courses?.name}<span className="ml-1.5 font-mono text-sm font-normal text-cyan-200">{cls.courses?.code}</span></span>, strong: true },
     { label: "Lớp học phần", value: <>{cls.section_code}{cls.label && <span className="font-normal text-slate-300"> ({cls.label})</span>}</>, strong: true },
     {
       label: "Thời gian & phòng học",
@@ -266,9 +276,8 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
         className={cx("flex w-full items-start gap-2 text-left sm:hidden", open && "mb-2")}>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-slate-50">
-            <span className="font-mono text-cyan-200">{cls.section_code}</span> · {cls.courses?.name}
-          </span>
+          <span className="block text-lg font-bold leading-snug text-slate-50 line-clamp-2">{cls.courses?.name}</span>
+          <span className="block truncate text-sm"><span className="font-mono font-semibold text-cyan-200">{cls.section_code}</span></span>
           <span className="block truncate text-xs text-slate-300">{[`${students} SV`, scheduleSummary(cls.class_schedules ?? []) || "Chưa có lịch", sem?.term ?? sem?.code].filter(Boolean).join(" · ")}</span>
         </span>
         <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 text-xs text-cyan-300">{open ? "Thu gọn" : "Chi tiết"}<ChevronDown size={14} className={cx("transition-transform", open && "rotate-180")} aria-hidden /></span>

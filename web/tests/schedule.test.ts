@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toCsv } from "@/lib/export";
-import { mondayOf, planSessions, slotText } from "@/lib/schedule";
+import { mondayOf, planSessions, scheduleSummary, slotText } from "@/lib/schedule";
 
 describe("lịch học cố định", () => {
   it("planSessions xếp giống apply_class_schedule (T2 + T5 từ 22/02/2027 → B15 = 12/04)", () => {
@@ -31,5 +31,18 @@ describe("xuất CSV", () => {
     const csv = toCsv([{ MSSV: "SV1", "Họ tên": 'Nguyễn "A", B', GK: 8.5, CK: null }]);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv.slice(1)).toBe('MSSV,Họ tên,GK,CK\r\nSV1,"Nguyễn ""A"", B",8.5,');
+  });
+});
+
+describe("scheduleSummary", () => {
+  const row = (weekday: number, from: number, to: number, start: string, end: string, room: string) =>
+    ({ weekday, period_from: from, period_to: to, start_time: start, end_time: end, room });
+  it("gộp các dòng cùng thứ, cùng giờ, cùng phòng và lấy khoảng tiết rộng nhất", () => {
+    expect(scheduleSummary([row(4, 6, 9, "12:45:00", "16:20:00", "PM601"), row(4, 6, 10, "12:45", "16:20", "PM601")]))
+      .toBe("T5 Tiết 6–10 · 12:45–16:20 · PM601");
+  });
+  it("giữ riêng các ca khác phòng hoặc khác thứ", () => {
+    expect(scheduleSummary([row(5, 1, 4, "07:30", "11:05", "505"), row(5, 1, 4, "07:30", "11:05", "405"), row(2, 12, 14, "18:00", "20:15", "LMS")]))
+      .toBe("T3 Tiết 12–14 · 18:00–20:15 · LMS; T6 Tiết 1–4 · 07:30–11:05 · 505; T6 Tiết 1–4 · 07:30–11:05 · 405");
   });
 });

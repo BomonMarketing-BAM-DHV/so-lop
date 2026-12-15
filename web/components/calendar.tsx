@@ -43,13 +43,13 @@ function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
       title={`${it.section_code} · ${it.course_name}${it.session_no ? ` · Buổi ${it.session_no}` : ""}${slot ? ` · ${slot}` : ""}${it.room ? ` · ${it.room}` : ""}`}
       className="block rounded-lg border border-cyan-300/25 bg-cyan-400/[0.08] px-2 py-1 text-xs hover:bg-cyan-400/[0.16]"
     >
+      {!compact && it.course_name && <div className="text-[13px] font-bold leading-snug text-slate-50 line-clamp-2">{it.course_name}</div>}
       <div className="flex items-center justify-between gap-1">
-        <span className="font-mono font-semibold text-cyan-100">{it.section_code}</span>
+        <span className={cx("font-mono", compact ? "font-semibold text-cyan-100" : "text-cyan-200")}>{it.section_code}</span>
         {it.session_no != null && <span className="shrink-0 text-slate-400 tabular-nums">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
       </div>
       {!compact && (
         <>
-          {it.course_name && <div className="truncate text-slate-300">{it.course_name}</div>}
           {slot && <div className="text-slate-200 tabular-nums">{slot}</div>}
           {it.room && (
             <div className="flex items-center gap-1 text-slate-300">
