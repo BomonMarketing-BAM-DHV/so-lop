@@ -1,9 +1,9 @@
 "use client";
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarClock, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin, RefreshCw } from "lucide-react";
+import { CalendarClock, CalendarPlus, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { fetchAgendaAll, vnTime, type AgendaItem } from "@/lib/agenda";
 import { NoticeAiButton } from "./notice-ai";
 import { ScheduleAiButton } from "./schedule-ai";
@@ -11,6 +11,8 @@ import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
 import { fetchFeeds, fetchOutlookEvents, outlookDays, syncFeed, syncStaleFeeds, type CalendarFeed, type OutlookEvent } from "@/lib/outlook";
 import { OutlookChip, OutlookDialog } from "./outlook-event";
+import { EventDialog, type EventTarget } from "./event-dialog";
+import { fetchItem } from "@/lib/my-items";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
 
 const DOW = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
@@ -112,21 +114,40 @@ function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   );
 }
 
+/** Mở hộp sửa sự kiện của tôi (bấm vào chip sự kiện trên Thời khoá biểu). */
+const EditEventContext = createContext<((id: string) => void) | null>(null);
+
 function MineChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
+  const openEdit = useContext(EditEventContext);
   const done = it.status === "done";
   const ev = it.mine_kind === "event";
   const at = it.all_day ? "cả ngày" : vnTime(it.due_at);
-  return (
-    <Link
-      href="/viec"
-      title={`${ev ? "Lịch" : "Việc của tôi"}: ${it.title} · ${at}${it.location ? ` · ${it.location}` : ""}`}
-      className={cx("block rounded-lg border px-2 py-1 text-xs", ev ? "border-violet-300/30 bg-violet-400/[0.09] hover:bg-violet-400/[0.17]" : "border-emerald-300/30 bg-emerald-400/[0.08] hover:bg-emerald-400/[0.16]", done && "opacity-60")}
-    >
+  const title = `${ev ? "Sự kiện" : "Việc của tôi"}: ${it.title} · ${at}${it.location ? ` · ${it.location}` : ""}`;
+  const cls = cx(
+    "block w-full rounded-lg border px-2 py-1 text-left text-xs",
+    ev ? "border-violet-300/30 bg-violet-400/[0.09] hover:bg-violet-400/[0.17]" : "border-emerald-300/30 bg-emerald-400/[0.08] hover:bg-emerald-400/[0.16]",
+    done && "opacity-60",
+  );
+  const body = (
+    <>
       <div className={cx("flex items-center gap-1", ev ? "text-violet-100" : "text-emerald-100")}>
         {ev ? <CalendarClock size={11} aria-hidden /> : <ListTodo size={11} aria-hidden />}
         <span className={cx("truncate font-medium", done && "line-through")}>{ev ? "" : "Việc: "}{it.title}</span>
       </div>
       {!compact && <div className="truncate text-slate-300 tabular-nums">{at}{it.location ? ` · ${it.location}` : ""}{done ? " · Xong" : ""}</div>}
+    </>
+  );
+  const id = it.assignment_id;
+  if (ev && openEdit && id) {
+    return (
+      <button type="button" title={`${title} (bấm để sửa)`} className={cls} onClick={() => openEdit(id)}>
+        {body}
+      </button>
+    );
+  }
+  return (
+    <Link href="/viec" title={title} className={cls}>
+      {body}
     </Link>
   );
 }
@@ -216,6 +237,14 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
 
   const outlook = useOutlookLayer(from, to);
   const [openEv, setOpenEv] = useState<OutlookEvent | null>(null);
+  const [eventTarget, setEventTarget] = useState<EventTarget>(null);
+  const addEventOn = (d: string) => setEventTarget({ date: d });
+  const openEdit = useCallback((id: string) => {
+    fetchItem(id).then(
+      (item) => (item ? setEventTarget({ item }) : setErr("Không tìm thấy sự kiện này (có thể đã bị xoá).")),
+      (e) => setErr(viError(e)),
+    );
+  }, []);
 
   const byDay = useMemo(() => {
     const m = new Map<string, Entry[]>();
@@ -253,6 +282,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     );
 
   return (
+    <EditEventContext.Provider value={openEdit}>
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="order-1 text-lg font-semibold tabular-nums md:order-2">
@@ -288,6 +318,9 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         </div>
         {loading && !err && <span className="order-4 text-xs text-slate-400 md:order-3">Đang tải…</span>}
         <div className="order-5 flex w-full flex-wrap items-center gap-2 md:order-4 md:ml-auto md:w-auto">
+          <Button onClick={() => addEventOn(anchor >= from && anchor <= to ? anchor : from)}>
+            <CalendarPlus size={16} aria-hidden /> Thêm sự kiện
+          </Button>
           <ScheduleAiButton onDone={() => setRev((r) => r + 1)} />
           <NoticeAiButton label="Soạn thông báo" />
           {outlook.feeds.length > 0 ? (
@@ -316,7 +349,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         <motion.div key={view} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
           <div className="md:hidden">
             {view === "week" ? (
-              <MobileWeek days={days} today={today} byDay={byDay} render={renderEntry} />
+              <MobileWeek days={days} today={today} byDay={byDay} render={renderEntry} onAdd={addEventOn} />
             ) : (
               <MobileMonth days={days} month={month} today={today} byDay={byDay} render={renderEntry} />
             )}
@@ -350,6 +383,15 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
                       <span className="md:hidden">{DOW[i % 7]}</span>
                       <span className={cx(isToday && "rounded-full bg-violet-500/40 px-1.5 font-semibold text-white")}>{dm(d)}</span>
                       {isToday && <span className="sr-only">(hôm nay)</span>}
+                      <button
+                        type="button"
+                        onClick={() => addEventOn(d)}
+                        aria-label={`Thêm sự kiện ngày ${dm(d)}`}
+                        title="Thêm sự kiện ngày này"
+                        className="ml-auto grid h-6 w-6 place-items-center rounded-md text-slate-400 hover:bg-white/10 hover:text-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/60"
+                      >
+                        <Plus size={13} aria-hidden />
+                      </button>
                     </div>
                     <div className="space-y-1">
                       {(view === "month" ? items.slice(0, 3) : items).map((e) =>
@@ -379,6 +421,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         <span className="text-slate-400">Chú thích:</span>
         <HoloBadge tone="cyan">Buổi dạy</HoloBadge>
         <HoloBadge tone="amber">Hạn chót bài tập</HoloBadge>
+        <span className="inline-flex items-center gap-1 rounded-full bg-violet-400/10 px-2 py-0.5 text-xs font-medium text-violet-200 ring-1 ring-inset ring-violet-300/30">Sự kiện của tôi</span>
         <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-400/10 px-2 py-0.5 text-xs font-medium text-fuchsia-200 ring-1 ring-inset ring-fuchsia-300/30">Hạn công việc bộ môn</span>
         <span className="inline-flex items-center gap-1 rounded-full bg-rose-400/10 px-2 py-0.5 text-xs font-medium text-rose-200 ring-1 ring-inset ring-rose-300/30">Hạn nộp điểm</span>
         {outlook.feeds.length > 0 && (
@@ -386,16 +429,25 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         )}
       </div>
       <OutlookDialog ev={openEv} feedName={openEv ? outlook.colorOf.get(openEv.feed_id)?.name : undefined} onClose={() => setOpenEv(null)} />
+      <EventDialog
+        target={eventTarget}
+        onClose={() => setEventTarget(null)}
+        onSaved={() => {
+          setEventTarget(null);
+          setRev((r) => r + 1);
+        }}
+      />
     </div>
+    </EditEventContext.Provider>
   );
 }
 
 const DOW_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const dotTone = (e: Entry) =>
-  e.ev ? "bg-sky-300" : e.it?.kind === "session" ? "bg-cyan-300" : e.it?.kind === "task" ? "bg-fuchsia-300" : e.it?.kind === "grade" ? "bg-rose-300" : "bg-amber-300";
+  e.ev ? "bg-sky-300" : e.it?.kind === "mine" ? (e.it.mine_kind === "event" ? "bg-violet-300" : "bg-emerald-300") : e.it?.kind === "session" ? "bg-cyan-300" : e.it?.kind === "task" ? "bg-fuchsia-300" : e.it?.kind === "grade" ? "bg-rose-300" : "bg-amber-300";
 
 /** Điện thoại · tuần: mỗi ngày một dòng (thứ + ngày bên trái, lịch bên phải); ngày trống gọn một dòng. */
-function MobileWeek({ days, today, byDay, render }: { days: string[]; today: string; byDay: Map<string, Entry[]>; render: (e: Entry) => React.ReactNode }) {
+function MobileWeek({ days, today, byDay, render, onAdd }: { days: string[]; today: string; byDay: Map<string, Entry[]>; render: (e: Entry) => React.ReactNode; onAdd: (d: string) => void }) {
   return (
     <Card dense className="divide-y divide-white/[0.07] overflow-hidden">
       {days.map((d, i) => {
@@ -411,6 +463,14 @@ function MobileWeek({ days, today, byDay, render }: { days: string[]; today: str
             <div className="min-w-0 flex-1 space-y-1.5 self-center">
               {items.length ? items.map(render) : <p className="text-xs text-slate-500">Không có lịch</p>}
             </div>
+            <button
+              type="button"
+              onClick={() => onAdd(d)}
+              aria-label={`Thêm sự kiện ${DOW_SHORT[i]} ${dm(d)}`}
+              className="grid h-9 w-9 shrink-0 place-items-center self-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-violet-100"
+            >
+              <Plus size={16} aria-hidden />
+            </button>
           </div>
         );
       })}
