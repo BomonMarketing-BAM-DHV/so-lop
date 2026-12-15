@@ -83,6 +83,32 @@ describe("Gemini", () => {
     expect(d.summary).toBe("Mời họp");
   });
 
+  it("Google chỉ báo 400 invalid argument khi có thinkingConfig: gửi lại không có, lần sau bỏ luôn", async () => {
+    vi.stubEnv("GEMINI_MODEL", "gemini-thu-400");
+    const bad = { status: 400, body: { error: { code: 400, message: "Request contains an invalid argument.", status: "INVALID_ARGUMENT" } } };
+    reply(bad, ok({ relevant: true, summary: "Lịch thi", items: [] }));
+    const d = await extractMail([{ kind: "text", text: "Lịch thi" }], "2026-12-15 (Thứ 3)");
+    expect(d.summary).toBe("Lịch thi");
+    expect(JSON.parse(calls[0].init.body as string).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+    expect(JSON.parse(calls[1].init.body as string).generationConfig.thinkingConfig).toBeUndefined();
+    // Lần sau cùng model: không gửi thinkingConfig nữa, chỉ 1 lượt
+    reply(ok({ relevant: false, summary: "", items: [] }));
+    await extractMail([{ kind: "text", text: "Quảng cáo" }], "2026-12-15 (Thứ 3)");
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0].init.body as string).generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  it("model chính vẫn báo 400 thì thử model dự phòng; khoá sai thì không", async () => {
+    vi.stubEnv("GEMINI_MODEL", "gemini-thu-400b");
+    const bad = { status: 400, body: { error: { message: "Request contains an invalid argument." } } };
+    reply(bad, ok({ title: "Nộp điểm", due_date: null }));
+    await extractTask([{ kind: "text", text: "Nộp điểm" }], "");
+    expect(calls.map((c) => c.url.split("/models/")[1])).toEqual(["gemini-thu-400b:generateContent", "gemini-2.5-flash:generateContent"]);
+    reply({ status: 400, body: { error: { message: "API key not valid." } } });
+    await expect(extractTask([{ kind: "text", text: "x" }], "")).rejects.toThrow(/Khoá Gemini không hợp lệ/);
+    expect(calls).toHaveLength(1);
+  });
+
   it("báo lỗi dễ hiểu: hết lượt miễn phí, bị chặn, kết quả hỏng", async () => {
     reply({ status: 429, body: { error: { message: "quota" } } }, { status: 429, body: { error: { message: "quota" } } }, { status: 429, body: { error: { message: "quota" } } }); // thử, thử lại, model dự phòng
     await expect(extractTask([{ kind: "text", text: "x" }], "")).rejects.toThrow(/hết lượt dùng AI miễn phí/);

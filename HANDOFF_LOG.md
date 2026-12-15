@@ -20,6 +20,9 @@ Thầy muốn mỗi giảng viên tự set up công việc: tự tạo mục con
 - Ảnh trước / sau (dữ liệu giả): `docs/anh/2026-12-15-viec-truoc.png`, `-viec-sau.png`, `-danh-muc-truoc.png`, `-danh-muc-sau.png`, `-viec-dien-thoai-sau.png`.
 
 Cần A: không có.
+## 2026-12-15 · Claude B — Bước 23: sửa lỗi Gemini 400 khi đọc email (1 PR, không có SQL)
+- Sau khi đặt `GEMINI_MODEL=gemini-flash-lite-latest` và `thinkingBudget: 0` (Bước 20), /api/mail/cron báo `gemini 400 Request contains an invalid argument` cho cả 4 thư lỗi (16:53 UTC 14/12). Google không nói rõ trường nào sai, nên lệnh cũ (chỉ gửi lại khi lỗi có chữ "thinking") không bắt được.
+- `aiJson`: 400 (trừ khoá sai) khi có thinkingConfig thì gửi lại không có và nhớ model đó (`noThinking`); vẫn 400 thì thử model dự phòng `gemini-2.5-flash`. Ghi log model + thông báo lỗi để lần sau biết nguyên nhân. 2 kiểm thử mới.
 
 ## 2026-12-15 · Claude B — Bước 22: tải thư viện mã QR khi cần (1 PR, không có SQL)
 - `lib/qr.ts` (`qrSvg`) tải `qrcode` bằng `import()` khi vẽ mã; `qr-projector.tsx` và `qa/settings.tsx` dùng hàm này. Trang lớp và trang hỏi đáp nhẹ hơn lúc mở.

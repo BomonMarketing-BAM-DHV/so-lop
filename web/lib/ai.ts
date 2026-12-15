@@ -11,6 +11,8 @@ export const AI_MAX_BYTES = 4 * 1024 * 1024; // giới hạn thân yêu cầu c�
 const API = process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com/v1beta/models";
 const FALLBACK_MODEL = "gemini-2.5-flash";
 const model = () => process.env.GEMINI_MODEL || "gemini-flash-latest";
+/** Model đã từ chối thinkingConfig (400) trong lần chạy này: lần sau gửi không có, đỡ tốn một lượt. */
+const noThinking = new Set<string>();
 
 export class AiError extends Error {
   /** Lỗi hết lượt của Google (429): "day" = hết lượt trong ngày, "minute" = hết lượt trong phút. */
@@ -109,7 +111,8 @@ export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiP
     ],
   }];
   // Việc đơn giản (đọc email): tắt "suy nghĩ" để tiết kiệm token
-  const thinking = opts.fast ? { thinkingConfig: { thinkingBudget: 0 } } : {};
+  let m = model();
+  let thinking: { thinkingConfig?: { thinkingBudget: number } } = opts.fast && !noThinking.has(m) ? { thinkingConfig: { thinkingBudget: 0 } } : {};
   let withSchema: Record<string, unknown> = {
     contents,
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseJsonSchema: jsonSchema(schema), ...thinking },
@@ -125,10 +128,13 @@ export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiP
     }
     return r;
   };
-  let m = model();
   let { status, j } = await sendRetry(m, withSchema);
-  if (status === 400 && opts.fast && /thinking/i.test(j.error?.message ?? "")) {
-    // Model không nhận thinkingConfig: gửi lại không có
+  const bad = () => status === 400 && !/api key/i.test(j.error?.message ?? "");
+  if (bad() && thinking.thinkingConfig) {
+    // Model không nhận thinkingConfig (Google có khi chỉ báo "invalid argument", không nói rõ): gửi lại không có
+    console.warn("gemini 400 với thinkingConfig, gửi lại không có", JSON.stringify({ model: m, message: j.error?.message }));
+    noThinking.add(m);
+    thinking = {};
     withSchema = { contents, generationConfig: { temperature: 0, responseMimeType: "application/json", responseJsonSchema: jsonSchema(schema) } };
     ({ status, j } = await sendRetry(m, withSchema));
   }
@@ -147,6 +153,12 @@ export async function aiJson<T>(schema: z.ZodType<T>, prompt: string, parts: AiP
       contents: [{ role: "user", parts: [...contents[0].parts, { text: `Trả về đúng một đối tượng JSON theo JSON Schema sau:\n${JSON.stringify(jsonSchema(schema))}` }] }],
       generationConfig: { temperature: 0, responseMimeType: "application/json", ...thinking },
     }));
+  }
+  if (bad() && m !== FALLBACK_MODEL) {
+    // Model chính vẫn từ chối yêu cầu (400): thử model dự phòng trước khi báo lỗi
+    console.warn("gemini 400, thử model dự phòng", JSON.stringify({ model: m, message: j.error?.message }));
+    const fb = await send(FALLBACK_MODEL, withSchema);
+    if (fb.status === 200) ({ status, j } = fb);
   }
   if (status !== 200) explain(status, j);
   if (j.promptFeedback?.blockReason) throw new AiError("Gemini từ chối đọc nội dung này. Hãy nhập tay.");
