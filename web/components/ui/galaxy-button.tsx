@@ -5,10 +5,10 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 export function GalaxyButton({ variant = "primary", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   const v = {
     primary:
-      "sheen bg-gradient-to-r from-cyan-500 to-violet-600 text-white shadow-[0_8px_24px_rgba(6,182,212,0.25)] hover:from-cyan-400 hover:to-violet-500 disabled:from-slate-600 disabled:to-slate-600 disabled:shadow-none",
+      "bg-[#0f766e] text-[#fff] shadow-[0_1px_2px_rgba(15,23,42,0.12)] hover:bg-[#115e59] disabled:bg-[#b9bcc2] disabled:shadow-none",
     secondary: "mirror text-slate-100 hover:bg-white/[0.08] disabled:text-slate-500",
     ghost: "text-slate-300 hover:bg-white/[0.07] hover:text-white disabled:text-slate-600",
-    danger: "bg-rose-600/90 text-white hover:bg-rose-500 disabled:bg-rose-900",
+    danger: "bg-[#be123c] text-[#fff] hover:bg-[#9f1239] disabled:bg-[#e8b4be]",
   }[variant];
   return (
     <button

@@ -36,7 +36,7 @@ export function Avatar({ id, size = 24 }: { id: string; size?: number }) {
       title={name}
       aria-label={name}
       style={{ width: size, height: size, fontSize: size * 0.4 }}
-      className={cx("inline-grid shrink-0 place-items-center rounded-full bg-gradient-to-br font-semibold text-white ring-2 ring-[#0D122B]", colorOf(id))}
+      className={cx("inline-grid shrink-0 place-items-center rounded-full bg-gradient-to-br font-semibold text-[#fff] ring-2 ring-galaxy-panel", colorOf(id))}
     >
       {initials(name)}
     </span>
@@ -50,7 +50,7 @@ export function AvatarStack({ ids, max = 4 }: { ids: string[]; max?: number }) {
       {ids.slice(0, max).map((id) => (
         <Avatar key={id} id={id} />
       ))}
-      {ids.length > max && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-white/10 px-1 text-[10px] text-slate-200 ring-2 ring-[#0D122B]">+{ids.length - max}</span>}
+      {ids.length > max && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-white/10 px-1 text-[10px] text-slate-200 ring-2 ring-galaxy-panel">+{ids.length - max}</span>}
     </span>
   );
 }

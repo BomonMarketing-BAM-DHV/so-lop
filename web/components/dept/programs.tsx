@@ -349,7 +349,7 @@ function ImportDialog({ program, hasCourses, onClose, onDone }: { program: Progr
             <p className="text-sm">Đọc được <b>{cur.rows.length}</b> môn, {cur.rows.reduce((a, r) => a + (r.credits ?? 0), 0)} tín chỉ{cur.skipped ? `, bỏ qua ${cur.skipped} dòng thiếu tên` : ""}. Xem trước:</p>
             <div className="max-h-72 overflow-auto rounded-xl border border-white/10">
               <table className="w-full text-xs">
-                <thead className="sticky top-0 bg-[#0D122B] text-left text-slate-400">
+                <thead className="sticky top-0 bg-galaxy-panel text-left text-slate-400">
                   <tr><th className="px-2 py-1">Mã</th><th className="px-2 py-1">Tên môn</th><th className="px-2 py-1 text-right">TC</th><th className="px-2 py-1 text-right">HK</th><th className="px-2 py-1">Loại</th><th className="px-2 py-1">Khối</th></tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05]">

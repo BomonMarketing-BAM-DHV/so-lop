@@ -10,11 +10,11 @@ export const metadata: Metadata = {
   title: "Sổ lớp",
   description: "Sổ lớp mini-LMS của bộ môn",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Sổ lớp", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Sổ lớp", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#060818",
+  themeColor: "#f7f7f5",
   width: "device-width",
   initialScale: 1,
   // Phủ cả vùng tai thỏ / Dynamic Island và thanh home trên iPhone; đầu trang và thanh dưới tự chừa chỗ bằng env(safe-area-inset-*)
@@ -27,6 +27,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="vi" className="h-full antialiased" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: FX_BOOT }} />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
       </head>
       <body className="min-h-full text-slate-50">
         <GalaxyBackground />

@@ -24,7 +24,7 @@ function ShellSkeleton({ label = "Đang mở sổ lớp…" }: { label?: string 
   return (
     <div className="min-h-dvh" role="status" aria-live="polite">
       <span className="sr-only">{label}</span>
-      <div className="sticky top-0 z-30 border-b border-white/10 bg-[#07091a]/70 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+      <div className="sticky top-0 z-30 border-b border-white/10 bg-galaxy-950/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center gap-3 py-2.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4">
           <Skeleton className="h-8 w-8 rounded-xl" />
           <Skeleton className="h-4 w-20" />
@@ -89,11 +89,11 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
 export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullName?: string | null; children: ReactNode }) {
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0B0F29]/95 pt-[env(safe-area-inset-top)] md:bg-[#0B0F29]/85 md:backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-galaxy-900 pt-[env(safe-area-inset-top)] md:bg-galaxy-900/95 md:backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-2">
           <div className="flex items-center gap-1 sm:gap-4">
             <Link href="/" className="flex items-center gap-2 font-semibold text-slate-50">
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white shadow-glow-cyan">
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0f766e] text-[#fff] shadow-glow-cyan">
                 <Sparkles size={16} />
               </span>
               <span>{APP_NAME}</span>
@@ -145,7 +145,7 @@ const isActive = (href: string, path: string | null) => path != null && (href ==
 
 function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
   return (
-    <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0B0F29]/95 pr-[env(safe-area-inset-right)] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:hidden">
+    <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-galaxy-900 pr-[env(safe-area-inset-right)] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:hidden">
       <div className="mx-auto flex max-w-lg">
         {nav.map(({ href, label, icon: Icon }) => {
           const active = isActive(href, path);

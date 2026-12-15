@@ -43,7 +43,7 @@ export function LoginForm() {
     <main className="flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm p-6">
         <div className="flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 text-white"><Sparkles size={18} /></span>
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#0f766e] text-[#fff]"><Sparkles size={18} /></span>
           <h1 className="text-xl font-semibold">{APP_NAME}</h1>
         </div>
         <p className="mt-2 text-sm text-slate-300">{mode === "login" ? "Đăng nhập trang giảng viên" : "Tạo tài khoản giảng viên (bằng đúng email được quản trị mời)"}</p>
