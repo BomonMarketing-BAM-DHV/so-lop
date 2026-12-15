@@ -21,6 +21,7 @@ export const SQL_STEPS: SqlStep[] = [
   { v: 23, file: "2026-12-14-viec-bao-cao.sql", label: "Loại việc, trạng thái, báo cáo tháng", probe: () => sb().from("my_item_types").select("id").limit(0) },
   { v: 24, file: "2026-12-15-rls-nhanh-hon.sql", label: "Chính sách bảo mật chạy nhanh hơn", probe: () => atLeast(24) },
   { v: 25, file: "2026-12-15-danh-muc-menu.sql", label: "Danh mục việc có mục con, menu riêng", probe: () => sb().from("user_prefs").select("user_id").limit(0) },
+  { v: 26, file: "2026-12-15-dau-muc-nhieu-cap.sql", label: "Đầu mục nhiều cấp, mục riêng trong lớp", probe: () => sb().from("class_sections").select("id").limit(0) },
 ];
 
 /** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */

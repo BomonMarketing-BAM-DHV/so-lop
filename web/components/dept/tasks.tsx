@@ -11,7 +11,8 @@ import {
 } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, LoadError, Select, Spinner, Textarea } from "../ui";
-import { CategoryBadge, CategoryManager } from "./categories";
+import { CategoryBadge, CategoryManager, withPaths } from "./categories";
+import { subtreeIds, treeOptions } from "@/lib/tree";
 import { Attachments, removeTaskFiles } from "./attachments";
 import { CopyZaloButton } from "../copy-zalo";
 import { taskZaloText } from "@/lib/zalo";
@@ -75,15 +76,16 @@ export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null
     });
   }, [focusTask, tasks, onFocused]);
 
-  const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats]);
+  const catById = useMemo(() => withPaths(cats), [cats]);
+  const catIds = useMemo(() => (cat ? subtreeIds(cat, cats) : null), [cat, cats]); // chọn nhóm cha thì gồm cả nhóm con
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     return (tasks ?? [])
       .filter((t) => (filter === "mine" ? t.assignees.includes(meId) : filter === "created" ? t.created_by === meId : true))
-      .filter((t) => !cat || t.category_id === cat)
+      .filter((t) => !catIds || catIds.has(t.category_id ?? ""))
       .filter((t) => !s || t.title.toLowerCase().includes(s) || (t.description ?? "").toLowerCase().includes(s))
       .sort(sortTasks);
-  }, [tasks, filter, cat, q, meId]);
+  }, [tasks, filter, catIds, q, meId]);
 
   async function move(id: string, status: TaskStatus) {
     const old = tasks?.find((t) => t.id === id);
@@ -119,9 +121,9 @@ export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null
           <option value="mine">Việc của tôi</option>
           <option value="created">Việc tôi giao</option>
         </Select>
-        <Select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Danh mục" className="w-auto! py-1.5">
-          <option value="">Mọi danh mục</option>
-          {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        <Select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Nhóm việc" className="w-auto! py-1.5">
+          <option value="">Mọi nhóm việc</option>
+          {treeOptions(cats, cat).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </Select>
         <label className="relative">
           <span className="sr-only">Tìm công việc</span>
@@ -130,7 +132,7 @@ export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null
         </label>
         {overdue > 0 && <Badge tone="rose">{overdue} việc quá hạn</Badge>}
         <div className="ml-auto flex gap-2">
-          {canManage && <Button variant="ghost" onClick={() => setManageCats(true)}><Settings2 size={16} /><span className="hidden lg:inline">Danh mục</span></Button>}
+          {canManage && <Button variant="ghost" onClick={() => setManageCats(true)}><Settings2 size={16} /><span className="hidden lg:inline">Nhóm việc</span></Button>}
           <TaskAiButton onDraft={(d) => { setNewStatus("todo"); setDraft(d); setOpen("new"); }} />
           <Button onClick={() => { setNewStatus("todo"); setDraft(undefined); setOpen("new"); }}><Plus size={16} /> Thêm việc</Button>
         </div>
@@ -189,7 +191,7 @@ export function TasksBoard({ focusTask, onFocused }: { focusTask?: string | null
           onSaved={() => { setOpen(null); load(); }}
         />
       )}
-      {manageCats && <CategoryManager cats={cats} onClose={() => setManageCats(false)} onChanged={load} />}
+      {manageCats && <CategoryManager cats={cats} onClose={() => setManageCats(false)} onChanged={load} countOf={(id) => (tasks ?? []).filter((t) => t.category_id === id).length} />}
     </div>
   );
 }
@@ -413,10 +415,10 @@ export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, 
               {PRIORITY.map((p) => <option key={p.v} value={p.v}>{p.label}</option>)}
             </Select>
           </Field>
-          <Field label="Danh mục">
+          <Field label="Nhóm việc">
             <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
               <option value="">— Không —</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {treeOptions(categories, categoryId).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </Select>
           </Field>
           <Field label="Hạn chót (giờ VN)" hint="Hạn chót hiện trên Thời khoá biểu của người phụ trách.">

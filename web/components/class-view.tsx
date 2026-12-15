@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
@@ -15,6 +15,9 @@ import { SessionsTab } from "./sessions-tab";
 import { PostsTab } from "./class-posts";
 import { ProgressTab } from "./class-progress";
 import { SettingsTab } from "./settings-tab";
+import { ClassSectionsTab } from "./class-sections";
+import { ClassTabsEditor } from "./class-tabs-editor";
+import { applyTabs, useTabPrefs } from "@/lib/class-layout";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
 import { Badge, Card, cx, ErrorText, ScrollTabs, Spinner } from "./ui";
@@ -33,6 +36,7 @@ const TABS = [
   { key: "don", label: "Đơn từ" },
   { key: "xac-nhan", label: "Xác nhận điểm" },
   { key: "tien-trinh", label: "Tiến trình" },
+  { key: "muc-rieng", label: "Mục riêng" },
   { key: "cai-dat", label: "Cài đặt" },
 ] as const;
 
@@ -52,6 +56,8 @@ export function ClassView({ classId }: { classId: string }) {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(0);
+  const tabPrefs = useTabPrefs();
+  const [editTabs, setEditTabs] = useState(false);
   const accounts = useAccounts(classId, tab === "sv" ? enrollments.length : -1);
 
   const reloadGrades = useCallback(async () => {
@@ -119,8 +125,10 @@ export function ClassView({ classId }: { classId: string }) {
         <ClassHeader cls={cls} students={enrollments.length} />
       </div>
 
+      <div className="flex items-center gap-1">
+      <div className="min-w-0 flex-1">
       <ScrollTabs label="Các mục của lớp" active={tab}>
-        {TABS.map((t) => (
+        {applyTabs(TABS, tabPrefs, { keep: tab }).map((t) => (
           <button
             key={t.key}
             aria-current={tab === t.key ? "page" : undefined}
@@ -135,6 +143,13 @@ export function ClassView({ classId }: { classId: string }) {
           </button>
         ))}
       </ScrollTabs>
+      </div>
+      <button type="button" onClick={() => setEditTabs(true)} title="Đổi tên, thứ tự, ẩn các thẻ" aria-label="Tuỳ chỉnh các thẻ của lớp"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">
+        <SlidersHorizontal size={17} aria-hidden />
+      </button>
+      </div>
+      {editTabs && <ClassTabsEditor tabs={TABS} prefs={tabPrefs} onClose={() => setEditTabs(false)} />}
 
       <ErrorText>{err}</ErrorText>
 
@@ -155,6 +170,7 @@ export function ClassView({ classId }: { classId: string }) {
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
       {tab === "bang-tin" && <PostsTab cls={cls} />}
+      {tab === "muc-rieng" && <ClassSectionsTab classId={cls.id} />}
       {tab === "tien-trinh" && (
         <ProgressTab cls={cls} enrollments={enrollments} grades={grades} go={setTab}
           onPortalOpen={() => savePortal({ open: true })} />

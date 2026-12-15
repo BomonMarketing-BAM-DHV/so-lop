@@ -16,7 +16,8 @@ export type Member = { user_id: string; full_name: string | null; email: string 
 export type TaskStatus = "todo" | "doing" | "review" | "done";
 export type Priority = "normal" | "high" | "urgent";
 export type CatColor = "cyan" | "violet" | "emerald" | "amber" | "rose" | "fuchsia" | "sky" | "lime";
-export type Category = { id: string; department_id: string; name: string; color: CatColor; sort_order: number };
+/** Nhóm việc bộ môn; từ 0026 có mục con (parent_id) và ẩn được (hidden). */
+export type Category = { id: string; department_id: string; name: string; color: CatColor; sort_order: number; parent_id: string | null; hidden?: boolean };
 export type CheckItem = { id: string; text: string; done: boolean };
 export type Task = {
   id: string;
