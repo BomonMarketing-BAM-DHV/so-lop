@@ -192,8 +192,8 @@ export function ClassHub() {
       <ErrorText>{err}</ErrorText>
 
       {/* Điện thoại: Hôm nay → các lớp → Sắp tới. Máy tính: các lớp bên trái, Hôm nay + Sắp tới bên phải. */}
-      <div className="grid gap-5 xl:grid-cols-[1fr_360px] xl:grid-rows-[auto_1fr]">
-        <div className="xl:col-start-2 xl:row-start-1">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-rows-[auto_1fr]">
+        <div className="min-w-0 xl:col-start-2 xl:row-start-1">
           <TodayPanel refreshKey={reloadKey} />
         </div>
         <div className="min-w-0 space-y-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
@@ -217,7 +217,7 @@ export function ClassHub() {
                   <SchoolIcon size={16} className="text-cyan-300" aria-hidden /> {school}
                   <span className="font-normal text-slate-400">· {list.length} lớp</span>
                 </h2>
-                <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
                   {list.map((c) => {
                     const next = c.sessions.filter((s) => s.date && s.date >= today).sort((a, b) => (a.date! < b.date! ? -1 : 1))[0];
                     const pending = c.requests[0]?.count ?? 0;
@@ -231,7 +231,7 @@ export function ClassHub() {
                               <div className="text-xs text-slate-300">
                                 <span className="font-mono text-cyan-200">{c.courses?.code}</span> · {c.courses?.name}
                               </div>
-                              <div className="mt-0.5 text-base font-semibold leading-snug text-slate-50">
+                              <div className="mt-0.5 text-base font-semibold leading-snug break-words text-slate-50">
                                 {c.section_code}
                                 {c.label && <span className="font-normal text-slate-300"> · {c.label}</span>}
                               </div>
@@ -243,7 +243,7 @@ export function ClassHub() {
                             )}
                           </div>
                           {sched && (
-                            <div className="mt-2 flex items-start gap-1.5 text-xs text-slate-200">
+                            <div className="mt-2 flex min-w-0 items-start gap-1.5 text-xs break-words text-slate-200">
                               <Clock size={13} className="mt-0.5 shrink-0 text-violet-300" aria-hidden /> {sched}
                             </div>
                           )}
@@ -277,7 +277,7 @@ export function ClassHub() {
             ))}
           </motion.div>
         </div>
-        <div className="xl:col-start-2 xl:row-start-2">
+        <div className="min-w-0 xl:col-start-2 xl:row-start-2">
           <UpcomingPanel refreshKey={reloadKey} />
         </div>
       </div>

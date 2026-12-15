@@ -64,7 +64,7 @@ export function PostsTab({ cls }: { cls: ClassRow }) {
 
   const open = cls.portal?.open === true;
   return (
-    <div className="grid gap-4 lg:grid-cols-[380px_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
       <Card className="h-fit space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold">Đăng tin mới</h3>

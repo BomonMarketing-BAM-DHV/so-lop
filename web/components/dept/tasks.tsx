@@ -370,7 +370,7 @@ export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, 
 
   return (
     <Dialog open onClose={onClose} title={task ? "Chi tiết công việc" : "Thêm công việc"} wide>
-      <form onSubmit={save} className="grid gap-4 md:grid-cols-[1fr_16rem]">
+      <form onSubmit={save} className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="space-y-3">
           <Field label="Tên công việc">
             <Input value={title} onChange={(e) => setTitle(e.target.value)} required autoFocus={!task} placeholder="VD: Soạn đề thi cuối kỳ IMC" />

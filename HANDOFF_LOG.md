@@ -2,6 +2,13 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 29: điện thoại không còn trượt ngang (1 PR, chỉ giao diện)
+Thầy quay màn hình iPhone 17 Pro Max: trang Lớp học kéo lệch sang ngang, thẻ lớp và khung Hôm nay bị cắt bên phải.
+- Nguyên nhân: lưới trang (`grid` không khai báo cột) có cột ngầm `auto`, dòng chữ không xuống dòng trong "Hôm nay" (giờ · mã lớp · tên môn · phòng "Trực tuyến (LMS003)") làm cột rộng hơn màn hình, kéo cả cột danh sách lớp theo.
+- Sửa: các lưới bố cục chính dùng `grid-cols-1` / `minmax(0,1fr)` (Lớp học, trang lớp, Bảng tin lớp, Mục riêng, Báo cáo tháng, Lịch bộ môn, hộp việc bộ môn). "Hôm nay" trên điện thoại đưa phòng học xuống dòng thứ hai. `html, body { overflow-x: clip }` để không bao giờ cả trang trượt ngang; bảng rộng vẫn cuộn trong khung riêng.
+
+Cần A: không có.
+
 ## 2026-12-15 · Claude B — Bước 28: đầu mục nhiều cấp, phần 2: bộ môn + trang lớp (1 PR, không có SQL mới)
 Dùng database 0026 (đã chạy trên Supabase thật ngày 15/12).
 - Bộ môn: hộp "Nhóm việc" dùng trình sửa cây chung (mục con tới 5 cấp, đổi màu, thứ tự, ẩn, xoá có cảnh báo số việc). Thẻ việc hiện tên đầy đủ "Đào tạo › Tuyển sinh"; lọc theo nhóm cha thì gồm cả nhóm con; ô chọn thụt theo cấp, bỏ nhóm ẩn. Database chưa có 0026 thì lùi về một cấp.
