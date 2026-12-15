@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 28: đầu mục nhiều cấp, phần 2: bộ môn + trang lớp (1 PR, không có SQL mới)
+Dùng database 0026 (đã chạy trên Supabase thật ngày 15/12).
+- Bộ môn: hộp "Nhóm việc" dùng trình sửa cây chung (mục con tới 5 cấp, đổi màu, thứ tự, ẩn, xoá có cảnh báo số việc). Thẻ việc hiện tên đầy đủ "Đào tạo › Tuyển sinh"; lọc theo nhóm cha thì gồm cả nhóm con; ô chọn thụt theo cấp, bỏ nhóm ẩn. Database chưa có 0026 thì lùi về một cấp.
+- Trang lớp: nút tuỳ chỉnh cạnh dãy thẻ: đổi tên, thứ tự, ẩn thẻ (Bảng điểm luôn hiện), lưu ở `user_prefs.layout.classTabs` + bản trong máy, áp cho mọi lớp. `lib/class-layout.ts` (+ 3 kiểm thử).
+- Thẻ mới "Mục riêng" (`components/class-sections.tsx`): cây đầu mục riêng của giảng viên trong từng lớp, mỗi mục có ghi chú (tự lưu), mục con, bộ gợi ý ban đầu, hộp "Sắp xếp đầu mục" dùng trình sửa cây. Chỉ giảng viên lớp thấy (RLS `owns_class`).
+- Tình trạng hệ thống: thêm dòng dò file SQL 26.
+
+Cần A: không có.
+
 ## 2026-12-15 · Claude B — Bước 27: đầu mục nhiều cấp, phần 1: database + danh mục việc (1 PR, 1 file SQL)
 Thầy muốn mọi nội dung trong sổ lớp tự tạo, chỉnh được đầu mục, có mục con nhiều cấp.
 - `0026_dau_muc_nhieu_cap.sql` (+ 5 kiểm thử PGlite): trigger chung `tree_guard()` (không vòng lặp, tối đa 5 cấp, mục cha cùng chủ); `my_item_types` bỏ giới hạn 2 cấp, thêm `hidden`; `my_item_type_path()` cho báo cáo tháng (tên đầy đủ theo cây); `task_categories` thêm `parent_id`, `hidden`, `task_categories_reorder()`; bảng mới `class_sections` (mục riêng trong lớp, chỉ giảng viên lớp); `user_prefs.layout` (bố cục riêng). File chạy một lần: `supabase/nang-cap/2026-12-15-dau-muc-nhieu-cap.sql`. `app_schema_version()` = 26.
