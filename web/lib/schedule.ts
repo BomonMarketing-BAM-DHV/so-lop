@@ -101,7 +101,17 @@ export function weekdayOf(iso: string) {
 
 /** "T2 Tiết 1–4 · A.301; T5 13:00–15:30 · B.205" — lịch cố định của một lớp. */
 export function scheduleSummary(rows: { weekday: number; period_from: number | null; period_to: number | null; start_time: string | null; end_time: string | null; room: string | null }[]) {
-  return [...rows]
+  // Trường hay xếp cùng một ca thành nhiều dòng (tuần đầu tiết 6–9, các tuần sau tiết 6–10):
+  // cùng thứ, cùng giờ, cùng phòng thì gộp làm một, lấy khoảng tiết rộng nhất.
+  const merged = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    const key = [r.weekday, r.start_time?.slice(0, 5) ?? "", r.end_time?.slice(0, 5) ?? "", (r.room ?? "").trim().toLowerCase()].join("|");
+    const m = merged.get(key);
+    if (!m) { merged.set(key, { ...r }); continue; }
+    if (r.period_from != null && (m.period_from == null || r.period_from < m.period_from)) m.period_from = r.period_from;
+    if (r.period_to != null && (m.period_to == null || r.period_to > m.period_to)) m.period_to = r.period_to;
+  }
+  return [...merged.values()]
     .sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || (a.start_time ?? "").localeCompare(b.start_time ?? "") || (a.period_from ?? 0) - (b.period_from ?? 0))
     .map((r) => `${WEEKDAYS.find((w) => w.v === r.weekday)?.label} ${slotText(r)}`.trim())
     .join("; ");

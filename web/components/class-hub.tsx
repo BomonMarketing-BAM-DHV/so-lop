@@ -228,13 +228,12 @@ export function ClassHub() {
                           <Link href={`/lop/${c.id}`} className="absolute inset-0 z-[2] rounded-2xl focus-visible:outline-none" aria-label={`Mở lớp ${c.section_code} · ${c.courses?.name ?? ""}`} />
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="text-xs text-slate-300">
-                                <span className="font-mono text-cyan-200">{c.courses?.code}</span> · {c.courses?.name}
+                              <h3 className="text-lg font-bold leading-snug break-words text-slate-50">{c.courses?.name || "Chưa có tên môn"}</h3>
+                              <div className="mt-1 text-sm break-words text-slate-300">
+                                <span className="font-mono font-semibold text-cyan-200">{c.section_code}</span>
+                                {c.courses?.code && <span className="text-slate-400"> · mã môn {c.courses.code}</span>}
                               </div>
-                              <div className="mt-0.5 text-base font-semibold leading-snug break-words text-slate-50">
-                                {c.section_code}
-                                {c.label && <span className="font-normal text-slate-300"> · {c.label}</span>}
-                              </div>
+                              {c.label && <div className="mt-0.5 line-clamp-2 text-xs break-words text-slate-400" title={c.label}>Nhóm: {c.label}</div>}
                             </div>
                             {pending > 0 && (
                               <Badge tone="amber">

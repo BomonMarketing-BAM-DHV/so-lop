@@ -2,6 +2,14 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-15 · Claude B — Bước 30: tên môn to, đậm; trải nghiệm lại trên điện thoại (1 PR, không có SQL)
+Thầy muốn tên môn to và in đậm, nổi bật; đóng vai người dùng đi thử rồi hoàn thiện.
+- Tên môn thành dòng chính (đậm, cỡ lớn) ở: thẻ lớp (Trung tâm lớp học), khung Hôm nay, ô buổi dạy trên Thời khoá biểu / Lịch dạy 7 ngày tới, Lên lớp hôm nay, đầu trang lớp. Mã lớp học phần xuống dòng phụ; danh sách nhóm lớp (2405DL, …) thành dòng nhỏ "Nhóm: …" tối đa 2 dòng.
+- `scheduleSummary` gộp các dòng lịch cùng thứ, cùng giờ, cùng phòng (trường hay xếp "Tiết 6–9" và "Tiết 6–10" thành 2 dòng) và lấy khoảng tiết rộng nhất (+ 2 kiểm thử).
+- Trang lớp chưa có sinh viên: thẻ Bảng điểm hiện khung "Lớp chưa có sinh viên" với nút "Nhập danh sách sinh viên" (sang thẻ Sinh viên), thay cho bảng điểm rỗng bị cắt chữ trên điện thoại.
+
+Cần A: không có. (Đã thấy PR #35, #36 của A; PR này chỉ đổi cỡ chữ / thứ bậc, không đụng bảng màu mới.)
+
 ## 2026-12-15 · Claude B — Bước 29: điện thoại không còn trượt ngang (1 PR, chỉ giao diện)
 Thầy quay màn hình iPhone 17 Pro Max: trang Lớp học kéo lệch sang ngang, thẻ lớp và khung Hôm nay bị cắt bên phải.
 - Nguyên nhân: lưới trang (`grid` không khai báo cột) có cột ngầm `auto`, dòng chữ không xuống dòng trong "Hôm nay" (giờ · mã lớp · tên môn · phòng "Trực tuyến (LMS003)") làm cột rộng hơn màn hình, kéo cả cột danh sách lớp theo.
