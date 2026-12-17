@@ -1,8 +1,7 @@
 "use client";
 // Trang /viec/ke-khai (0029): đợt kê khai theo BM01-QTGLV. Mỗi phần một danh sách dòng; dòng phần III, IV chọn từ danh mục định mức
 // (số lượng × định mức), phần I, II nhập giờ tay. Gắn minh chứng trong Kho vào từng dòng; xuất Excel bản nháp BM01 và ZIP minh chứng.
-import { ChevronLeft, ClipboardList, Download, FileSpreadsheet, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
-import Link from "next/link";
+import { ChevronLeft, ClipboardList, Download, FileSpreadsheet, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   addLine, catalogOf, createDeclaration, deleteDeclaration, deleteLine, evidenceText, fetchDeclarations, fetchLines, guessSection, lineHours,
@@ -62,7 +61,6 @@ export function DeclarationPage() {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={create}><Plus size={15} aria-hidden /> Tạo đợt kê khai năm nay</Button>
-        <Link href="/viec/minh-chung" className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5"><ShieldCheck size={15} aria-hidden /> Kho minh chứng</Link>
       </div>
       <ErrorText>{err}</ErrorText>
       {list.length === 0 ? <p className="text-sm text-slate-400">Chưa có đợt kê khai nào.</p> : (
