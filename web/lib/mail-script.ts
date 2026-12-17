@@ -38,7 +38,7 @@ function chuyenEmail() {
       if (me && m.getFrom().toLowerCase().indexOf(me) >= 0) return; // bỏ thư mình gửi
       const ics = m.getAttachments().filter(function (a) {
         return /\.ics$/i.test(a.getName()) || /calendar/i.test(a.getContentType());
-      }).map(function (a) { return a.getDataAsString(); });
+      }).map(function (a) { return a.getDataAsString().slice(0, 300000); });
       msgs.push({ id: m.getId(), t: t, from: m.getFrom(), subject: m.getSubject(), date: m.getDate().toISOString(),
                   text: m.getPlainBody().slice(0, 15000), ics: ics });
     });
@@ -51,7 +51,8 @@ function chuyenEmail() {
       headers: { 'x-solop-token': SOLOP_TOKEN },
       payload: JSON.stringify({ source: 'gmail', messages: part }),
     });
-    if (res.getResponseCode() !== 200) { console.log('Sổ lớp báo lỗi ' + res.getResponseCode() + ': ' + res.getContentText()); return; }
+    if (res.getResponseCode() === 413) { console.log('Bỏ qua 5 thư quá lớn'); }
+    else if (res.getResponseCode() !== 200) { console.log('Sổ lớp báo lỗi ' + res.getResponseCode() + ': ' + res.getContentText()); return; }
     last = Math.max(last, part[part.length - 1].t);
     props.setProperty('solop_last', String(last));
   }

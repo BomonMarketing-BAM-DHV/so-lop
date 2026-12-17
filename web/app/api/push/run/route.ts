@@ -10,6 +10,18 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/public-co
 
 export const maxDuration = 60;
 
+// Chỉ gửi tới máy chủ push của trình duyệt (Chrome/Edge, Firefox, Safari, Windows): endpoint lưu trong database
+// do người dùng gửi lên, không cho máy chủ này gọi tới địa chỉ khác.
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/i;
+function pushHostOk(endpoint: string) {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && !u.port && PUSH_HOSTS.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 type Row = { notification_id: string; endpoint: string; p256dh: string; auth: string; title: string; body: string | null; link: string | null };
 
 export async function POST(req: Request) {
@@ -29,6 +41,10 @@ export async function POST(req: Request) {
   let sent = 0;
   await Promise.all(
     ((data ?? []) as Row[]).map(async (r) => {
+      if (!pushHostOk(r.endpoint)) {
+        gone.push(r.endpoint);
+        return;
+      }
       try {
         await webpush.sendNotification(
           { endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } },
