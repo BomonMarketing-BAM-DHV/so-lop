@@ -547,13 +547,18 @@ function ProgressView({ p, reload, setPlan, onSync }: { p: Plan; reload: () => v
   const [pendingOnly, setPendingOnly] = useState(false);
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<Task | null>(null);
+  const [err, setErr] = useState("");
   const byKey = useMemo(() => new Map(p.tasks.map((t) => [cellKey(t.milestone_id ?? "", t.offering_id, t.section_id), t])), [p.tasks]);
 
   async function toggle(t: Task) {
     const status = t.status === "done" ? "todo" : "done";
     setPlan({ ...p, tasks: p.tasks.map((x) => (x.id === t.id ? { ...x, status } : x)) });
+    setErr("");
     const { error } = await sb().from("dept_tasks").update({ status }).eq("id", t.id);
-    if (error) reload();
+    if (error) {
+      setErr(`Chưa lưu được “${t.title}”: ${viError(error)}`);
+      reload();
+    }
   }
 
   if (p.milestones.length === 0) return <Card dense className="p-5 text-sm text-slate-300">Học kỳ chưa có đầu việc. Thêm ở mục “Đầu việc học kỳ”.</Card>;
@@ -623,6 +628,7 @@ function ProgressView({ p, reload, setPlan, onSync }: { p: Plan; reload: () => v
 
   return (
     <div className="space-y-2">
+      <ErrorText>{err}</ErrorText>
       {people.length > 0 && (
         <Card dense className="overflow-x-auto p-3">
           <div className="mb-2 flex flex-wrap items-center gap-2">

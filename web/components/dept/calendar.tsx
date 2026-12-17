@@ -8,6 +8,7 @@ import { fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
 import { displayName, EVENT_KIND, type DeptEvent, type EventKind, type Task } from "@/lib/dept";
 import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
+import { isMissingObject } from "@/lib/system-status";
 import { Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Textarea } from "../ui";
 import { MemberPicker, useDept } from "./shared";
 import { CopyZaloButton } from "../copy-zalo";
@@ -31,7 +32,10 @@ export type TeachRow = {
 };
 export async function fetchDeptTeaching(deptId: string, from: string, to: string): Promise<TeachRow[]> {
   const { data, error } = await sb().rpc("dept_teaching_schedule", { p_dept: deptId, p_from: from, p_to: to });
-  if (error) return []; // chưa chạy nâng cấp 0016
+  if (error) {
+    if (isMissingObject(error)) return []; // chưa chạy nâng cấp 0016
+    throw error;
+  }
   return (data ?? []) as TeachRow[];
 }
 const TEACH_TONES = [
