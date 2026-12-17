@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 41: Lịch xuất có thêm Việc của tôi, ngày thi, hạn nộp điểm (migration 0031)
+- `calendar_export_items` thêm 3 loại: `item-` (my_items có ngày, không kèm ghi chú), `exam-` (ngày thi lớp, cả ngày), `gradedue-` (hạn nộp điểm theo `class_grade_due`, cả ngày). `buildIcs`: hạn chót / việc cả ngày nhắc `-PT15H` (9 giờ sáng hôm trước). Để thầy đăng ký link lịch một lần trong Google Calendar rồi widget iPhone / lịch Mac tự có. Migration đã chạy lên Supabase.
+
+## 2026-12-17 · Claude B — Bước 40: Kê khai lấy lớp đã dạy vào mục I (không có SQL)
+- Nút "Lấy lớp đã dạy" ở mục I của đợt kê khai: liệt kê lớp giao với kỳ (`fetchTaughtClasses`, số tiết theo `program_courses` hoặc tín chỉ × 15), bỏ chọn lớp thỉnh giảng, thêm thành dòng số tiết × hệ số 1. PR #47.
+
 ## 2026-12-17 · Claude B — Bước 39: Gom nhóm trang Việc của tôi (tối ưu luồng, không có SQL)
 - Thanh tab chung Việc · Báo cáo tháng · Minh chứng · Kê khai trên cả 4 trang (`web/components/viec-header.tsx`), tab Minh chứng hiện số thẻ chờ xác nhận; bỏ các link rời ở đầu Việc của tôi.
 - Ô Hôm nay ở trang Lớp học thêm dòng "N minh chứng đồng nghiệp gắn thẻ, chờ xác nhận".

@@ -1954,3 +1954,30 @@ describe("0030: tổng hợp minh chứng và kê khai cho trưởng bộ môn",
     expect(await as(H, `select app_schema_version() v`)).toEqual([{ v: 30 }]);
   });
 });
+
+describe("0031: lịch xuất có Việc của tôi, ngày thi, hạn nộp điểm", () => {
+  const T7 = "00000000-0000-0000-0000-000000000071";
+  beforeAll(async () => {
+    await db.exec(sql("0031_lich_xuat_them.sql"));
+  });
+
+  it("xuất thêm 3 loại, không kèm ghi chú việc", async () => {
+    const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    const C = (await as<{ id: string }>(T7, `select id from classes where section_code = 'DEMO01' limit 1`))[0].id;
+    await as(T7, `update classes set exam_date = $2::date + 10, grade_due_override = $2::date + 20 where id = $1`, [C, today]);
+    await as(T7, `insert into my_items (kind, title, notes, starts_at) values ('task', 'Nộp BM01', 'ghi chú riêng', now() + interval '2 days'), ('task', 'Việc chưa có hạn', null, null)`);
+    const token = (await as<{ t: string }>(T7, `select calendar_export_enable() t`))[0].t;
+    const items = await as<{ uid: string; kind: string; title: string; all_day: boolean; description: string | null }>(null, `select * from calendar_export_items($1)`, [token]);
+    expect(items.some((i) => i.kind === "event" && i.all_day && i.title.startsWith("Thi DEMO01 · "))).toBe(true);
+    expect(items.some((i) => i.kind === "deadline" && i.all_day && i.title.startsWith("Hạn nộp điểm: DEMO01 · "))).toBe(true);
+    const mine = items.filter((i) => i.uid.startsWith("item-"));
+    expect(mine.map((i) => i.title)).toEqual(["Việc: Nộp BM01"]);
+    expect(JSON.stringify(items)).not.toContain("ghi chú riêng");
+    await as(T7, `select calendar_export_disable()`);
+  });
+
+  it("phiên bản 31; chạy lại vẫn được", async () => {
+    await db.exec(sql("0031_lich_xuat_them.sql"));
+    expect(await as(T7, `select app_schema_version() v`)).toEqual([{ v: 31 }]);
+  });
+});
