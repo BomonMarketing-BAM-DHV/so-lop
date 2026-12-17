@@ -40,8 +40,27 @@ export type Evidence = {
   owner_share?: number | null;
   my_items?: { title: string } | null;
   dept_tasks?: { title: string; department_id: string } | null;
-  evidence_tags?: { id: string; status: TagStatus | null }[];
+  evidence_tags?: { id: string; status: TagStatus | null; user_id?: string | null }[];
 };
+
+/** Minh chứng của tôi: tôi tải lên, hoặc đã xác nhận thẻ. Trưởng bộ môn còn xem được minh chứng
+ *  việc bộ môn của người khác, nhưng không được kê khai hay xuất như của mình. */
+export function isMine(e: Pick<Evidence, "owner_id" | "evidence_tags">, uid: string) {
+  return e.owner_id === uid || !!e.evidence_tags?.some((t) => t.user_id === uid && t.status === "xac_nhan");
+}
+
+/** Ngày dùng để lọc theo kỳ: ngày diễn ra, không có thì ngày tải lên (giờ Việt Nam). */
+export function evidenceDay(e: Pick<Evidence, "happened_on" | "created_at">): string | null {
+  if (e.happened_on) return e.happened_on;
+  const t = new Date(e.created_at).getTime();
+  return Number.isFinite(t) ? new Date(t + 7 * 3600e3).toISOString().slice(0, 10) : null;
+}
+
+/** Có nằm trong kỳ không (không rõ ngày thì tính là có). */
+export function inPeriod(e: Pick<Evidence, "happened_on" | "created_at">, from: string, to: string) {
+  const d = evidenceDay(e);
+  return d == null || ((!from || d >= from) && (!to || d <= to));
+}
 
 // ===== Gắn thẻ người cùng làm (0028) =====
 export const ROLES = [
@@ -87,7 +106,7 @@ export const titleFromFile = (name: string) => name.replace(/\.[A-Za-z0-9]{1,6}$
 export const todayVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 
 const SELECT = "*, my_items(title), dept_tasks(title, department_id)";
-const SELECT_TAGS = SELECT + ", evidence_tags(id, status)";
+const SELECT_TAGS = SELECT + ", evidence_tags(id, status, user_id)";
 
 /** Lỗi "chưa có bảng / cột / hàm" (chưa chạy file SQL tương ứng). */
 const missing = (e: { code?: string; message?: string } | null) =>
@@ -210,7 +229,10 @@ export async function updateEvidence(id: string, p: EvidencePatch) {
 export async function deleteEvidence(e: Pick<Evidence, "id" | "storage_path" | "storage">) {
   const { error } = await sb().from("evidence").delete().eq("id", e.id);
   if (error) throw error;
-  if (e.storage_path) await removeStored("evidence", [{ key: e.storage_path, store: e.storage }]).catch(() => {});
+  if (e.storage_path) {
+    await removeStored("evidence", [{ key: e.storage_path, store: e.storage }]).catch((err) => console.warn("Không xoá được file minh chứng", e.storage_path, err));
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("evidence-changed"));
 }
 
 export async function openEvidence(e: Pick<Evidence, "kind" | "url" | "storage_path" | "storage" | "title" | "mime">, download = false) {

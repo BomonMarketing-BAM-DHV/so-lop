@@ -8,7 +8,7 @@ import { normalizeUrl } from "@/lib/dept";
 import { downloadExcel, downloadZip, exportRows } from "@/lib/evidence-export";
 import {
   addEvidenceFile, addEvidenceLink, CATEGORIES, categoryLabel, colleagueName, deleteEvidence, fetchColleagues, fetchEvidence, filterEvidence,
-  guessCategory, openEvidence, roleLabel, tagSummary, todayVN, updateEvidence, type Category, type Evidence, type Target,
+  guessCategory, inPeriod, openEvidence, roleLabel, tagSummary, todayVN, updateEvidence, type Category, type Evidence, type Target,
 } from "@/lib/evidence";
 import { viError } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
@@ -293,7 +293,7 @@ export function EvidenceStore({ uid }: { uid: string }) {
 
   const hasOthers = (list ?? []).some((e) => e.owner_id !== uid);
   const base = useMemo(() => (list ?? []).filter((e) => (!onlyMine || e.owner_id === uid)
-    && (!from || (e.happened_on ?? "") >= from) && (!to || (e.happened_on ?? "9999") <= to)), [list, onlyMine, uid, from, to]);
+    && inPeriod(e, from, to)), [list, onlyMine, uid, from, to]);
   const byOwner = useMemo(() => {
     const m = new Map<string, number>();
     for (const e of base) if (e.owner_id !== uid) m.set(e.owner_id, (m.get(e.owner_id) ?? 0) + 1);

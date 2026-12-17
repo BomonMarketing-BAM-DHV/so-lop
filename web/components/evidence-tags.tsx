@@ -196,6 +196,7 @@ export function PendingTags({ onChanged }: { onChanged: () => void }) {
     try {
       await updateTag(p.tag_id, ok ? { status: "xac_nhan", role: roles[p.tag_id] ?? p.role } : { status: "tu_choi" });
       await load();
+      window.dispatchEvent(new Event("evidence-changed"));
       if (ok) onChanged();
     } catch (e) {
       setErr(viError(e));

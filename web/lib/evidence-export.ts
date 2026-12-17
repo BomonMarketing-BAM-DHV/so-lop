@@ -36,7 +36,7 @@ export function exportRows(list: Evidence[], uid: string, nameOf?: (id: string) 
     "Loại": categoryLabel(e.category),
     "Thông tin kê khai": e.note ?? "",
     "Việc": e.my_items?.title ?? e.dept_tasks?.title ?? "",
-    "Vai trò của tôi": e.owner_id === uid ? roleLabel(e.owner_role) : "Được gắn thẻ",
+    "Vai trò của tôi": e.owner_id === uid ? roleLabel(e.owner_role) : e.evidence_tags?.some((t) => t.user_id === uid && t.status === "xac_nhan") ? "Được gắn thẻ" : "Xem với tư cách trưởng bộ môn",
     "% đóng góp": e.owner_id === uid && e.owner_share != null ? Number(e.owner_share) : "",
     "Người tải lên": e.owner_id === uid ? "Tôi" : (nameOf?.(e.owner_id) ?? "Đồng nghiệp"),
     "File trong ZIP / link": e.kind === "link" ? (e.url ?? "") : zipName(e, i),

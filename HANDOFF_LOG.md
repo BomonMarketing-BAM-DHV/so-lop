@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 42: Sửa lỗi Minh chứng và Kê khai sau khi rà (không có SQL)
+- Kê khai chỉ lấy minh chứng của mình (`isMine`: tự tải lên hoặc đã xác nhận thẻ), trưởng bộ môn không kê khai nhầm minh chứng việc bộ môn của người khác; bảng kê Excel ghi đúng "Xem với tư cách trưởng bộ môn".
+- Lọc theo kỳ dùng `inPeriod` (ngày diễn ra, không có thì ngày tải lên theo giờ VN) ở Kho và Kê khai.
+- "Lấy lớp đã dạy" thêm một lần (`addLines`), không còn thêm nửa chừng; số minh chứng trên dòng bỏ minh chứng đã xoá.
+- Số thẻ chờ trên tab Minh chứng cập nhật ngay sau khi xác nhận (sự kiện `evidence-changed`); tổng hợp bộ môn xoá số cũ khi khoảng ngày sai; lỗi xoá file minh chứng ghi ra console.
+
 ## 2026-12-17 · Claude B — Bước 41: Lịch xuất có thêm Việc của tôi, ngày thi, hạn nộp điểm (migration 0031)
 - `calendar_export_items` thêm 3 loại: `item-` (my_items có ngày, không kèm ghi chú), `exam-` (ngày thi lớp, cả ngày), `gradedue-` (hạn nộp điểm theo `class_grade_due`, cả ngày). `buildIcs`: hạn chót / việc cả ngày nhắc `-PT15H` (9 giờ sáng hôm trước). Để thầy đăng ký link lịch một lần trong Google Calendar rồi widget iPhone / lịch Mac tự có. Migration đã chạy lên Supabase.
 
