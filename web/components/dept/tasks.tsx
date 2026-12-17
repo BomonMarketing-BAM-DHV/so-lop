@@ -3,7 +3,7 @@
 // (danh mục màu, ưu tiên, người phụ trách, hạn chót ngày + giờ, checklist, tài liệu đính kèm, trao đổi).
 import { AnimatePresence, motion } from "framer-motion";
 import { CalendarClock, CheckSquare, Columns3, List, MessageSquare, Paperclip, Plus, Search, Settings2, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
 import {
   displayName, dueState, isOverdue, PRIORITY, sortTasks, STATUS,
@@ -316,6 +316,8 @@ export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, 
     setNewItem("");
   }
 
+  // Việc mới đã tạo nhưng bước sau lỗi: bấm Lưu lại thì sửa việc đó, không tạo việc thứ hai.
+  const createdId = useRef<string | null>(null);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return setErr("Nhập tên công việc.");
@@ -326,7 +328,7 @@ export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, 
         title: title.trim(), description: description.trim() || null, status, priority,
         category_id: categoryId || null, due_at: fromVNInput(due), checklist,
       };
-      let id = task?.id;
+      let id = task?.id ?? createdId.current ?? undefined;
       if (id) {
         const { error } = await sb().from("dept_tasks").update(fields).eq("id", id);
         if (error) throw error;
@@ -334,6 +336,7 @@ export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, 
         const { data, error } = await sb().from("dept_tasks").insert({ ...fields, department_id: dept.id, created_by: meId }).select("id").single();
         if (error) throw error;
         id = (data as { id: string }).id;
+        createdId.current = id;
       }
       const before = task?.assignees ?? [];
       const add = assignees.filter((a) => !before.includes(a));
@@ -343,7 +346,9 @@ export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, 
         if (error) throw error;
       }
       if (add.length) {
-        const { error } = await sb().from("dept_task_assignees").insert(add.map((user_id) => ({ task_id: id, user_id })));
+        const { error } = await sb()
+          .from("dept_task_assignees")
+          .upsert(add.map((user_id) => ({ task_id: id, user_id })), { onConflict: "task_id,user_id", ignoreDuplicates: true });
         if (error) throw error;
       }
       onSaved();
@@ -358,9 +363,10 @@ export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, 
     if (!task || !confirm(`Xoá công việc “${task.title}”? Bình luận và file đính kèm của việc này cũng bị xoá hẳn.`)) return;
     setBusy(true);
     try {
-      await removeTaskFiles(task.id);
-      const { error } = await sb().from("dept_tasks").delete().eq("id", task.id);
-      if (error) throw error;
+      await removeTaskFiles(task.id, async () => {
+        const { error } = await sb().from("dept_tasks").delete().eq("id", task.id);
+        if (error) throw error;
+      });
       onSaved();
     } catch (e) {
       setErr(viError(e));

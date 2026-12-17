@@ -62,8 +62,13 @@ export async function setupClass(id: string, o: { deptSectionId?: string | null;
     class_id: id, weekday: s.weekday, period_from: s.period_from || null, period_to: s.period_to || s.period_from || null,
     start_time: s.start_time || null, end_time: s.end_time || null, room: s.room.trim() || null,
   }));
-  const { error: e3 } = await c.from("class_schedules").insert(rows);
-  if (e3) throw e3;
+  // Bấm "Tạo" lại sau khi bước này lỗi: lịch đã ghi rồi thì không ghi thêm lần nữa.
+  const { count, error: ec } = await c.from("class_schedules").select("id", { count: "exact", head: true }).eq("class_id", id);
+  if (ec) throw ec;
+  if (!count) {
+    const { error: e3 } = await c.from("class_schedules").insert(rows);
+    if (e3) throw e3;
+  }
   const { error: e4 } = await c.rpc("apply_class_schedule", { p_class: id });
   if (e4) throw e4;
 }

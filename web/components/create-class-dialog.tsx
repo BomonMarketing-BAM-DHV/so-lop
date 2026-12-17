@@ -1,7 +1,7 @@
 "use client";
 import { CatalogWarning, CoursePicker } from "./course-picker";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SCHOOLS } from "@/lib/brand";
 import { setupClass, type ClassPrefill } from "@/lib/class-setup";
 import { guessYearName } from "@/lib/semesters";
@@ -61,6 +61,8 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
   const [slots, setSlots] = useState<ScheduleSlot[]>(() => (prefill?.slots.length ? prefill.slots : [{ weekday: 1, period_from: 1, period_to: 4, start_time: "", end_time: "", room: "" }]));
   const [classId, setClassId] = useState("");
   const [busy, setBusy] = useState(false);
+  // Lớp đã tạo nhưng bước xếp lịch lỗi: bấm Tạo lại thì làm tiếp lớp đó, không tạo trùng.
+  const createdId = useRef<string | null>(null);
   const [err, setErr] = useState("");
 
   useEffect(() => {
@@ -124,7 +126,9 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
       if (e1) throw e1;
       let id: string;
       const src = sources.find((x) => x.id === sourceId);
-      if (src) {
+      if (createdId.current) {
+        id = createdId.current;
+      } else if (src) {
         const { data, error } = await c.rpc("clone_class", {
           p_src: src.id,
           p_semester: semId,
@@ -161,7 +165,9 @@ export function CreateClassDialog({ onClose, years, semesters, defaultSemesterId
         if (error) throw error;
         id = data as string;
       }
+      createdId.current = id;
       await setupClass(id, { deptSectionId: prefill?.deptSectionId, examDate: prefill?.examDate, examForm: prefill?.examForm, start, end, slots });
+      createdId.current = null;
       setClassId(id);
       setStep(3);
       onCreated(semId as string);

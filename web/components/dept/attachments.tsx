@@ -14,9 +14,12 @@ export function openDeptFile(d: Pick<Doc, "storage_path" | "storage" | "title">,
 }
 
 /** Xoá file của các đính kèm trước khi xoá công việc (dòng tài liệu tự xoá theo công việc). */
-export async function removeTaskFiles(taskId: string) {
+/** Xoá việc rồi mới xoá file: lấy danh sách file trước, xoá dòng việc (deleteRow), thành công mới dọn file,
+ *  để xoá việc lỗi thì việc vẫn còn đủ file đính kèm. */
+export async function removeTaskFiles(taskId: string, deleteRow: () => Promise<void>) {
   const { data, error } = await sb().from("dept_documents").select("storage_path, storage").eq("task_id", taskId).not("storage_path", "is", null);
   if (error) throw error;
+  await deleteRow();
   await removeStored("department", (data ?? []).map((d) => ({ key: d.storage_path as string, store: d.storage as Store })));
 }
 
