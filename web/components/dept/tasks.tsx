@@ -14,6 +14,7 @@ import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, LoadError, Se
 import { CategoryBadge, CategoryManager, withPaths } from "./categories";
 import { subtreeIds, treeOptions } from "@/lib/tree";
 import { Attachments, removeTaskFiles } from "./attachments";
+import { EvidencePanel } from "../evidence";
 import { CopyZaloButton } from "../copy-zalo";
 import { taskZaloText } from "@/lib/zalo";
 import { Avatar, AvatarStack, MemberPicker, useDept } from "./shared";
@@ -398,9 +399,12 @@ export function TaskDialog({ task, initialStatus, categories, onClose, onSaved, 
             </div>
           </fieldset>
           {task ? (
-            <Attachments taskId={task.id} />
+            <>
+              <Attachments taskId={task.id} />
+              <EvidencePanel uid={meId} target={{ taskId: task.id }} shared nameOf={(id) => (byId.get(id) ? displayName(byId.get(id)) : undefined)} />
+            </>
           ) : (
-            <p className="flex items-center gap-1.5 text-xs text-slate-400"><Paperclip size={12} aria-hidden /> Lưu công việc xong thì mở lại để đính kèm tài liệu.</p>
+            <p className="flex items-center gap-1.5 text-xs text-slate-400"><Paperclip size={12} aria-hidden /> Lưu công việc xong thì mở lại để đính kèm tài liệu và minh chứng.</p>
           )}
           {task && <Comments taskId={task.id} />}
         </div>

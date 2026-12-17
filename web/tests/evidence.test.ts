@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { categoryLabel, evidencePath, filterEvidence, guessCategory, titleFromFile, type Evidence } from "@/lib/evidence";
+
+describe("lib/evidence", () => {
+  it("đường dẫn file mang id người tải lên, tên bỏ dấu", () => {
+    expect(evidencePath("u-1", "Bìa kỷ yếu Hội thảo.jpg", "ab12cd34")).toBe("mc/u-1/ab12cd34_Bia_ky_yeu_Hoi_thao.jpg");
+  });
+  it("đoán loại: ảnh → Ảnh hoạt động, còn lại giữ loại đã chọn", () => {
+    expect(guessCategory({ type: "image/jpeg", name: "a.jpg" })).toBe("anh");
+    expect(guessCategory({ type: "", name: "IMG_1.HEIC" })).toBe("anh");
+    expect(guessCategory({ type: "application/pdf", name: "qd.pdf" }, "quyet_dinh")).toBe("quyet_dinh");
+    expect(categoryLabel("xuat_ban")).toBe("Bìa, trang xuất bản, mục lục");
+    expect(categoryLabel("la")).toBe("Khác");
+  });
+  it("tên mặc định bỏ đuôi file", () => {
+    expect(titleFromFile("Quyết định 721.pdf")).toBe("Quyết định 721");
+    expect(titleFromFile("README")).toBe("README");
+  });
+  it("lọc theo loại và chữ không dấu (cả tên việc)", () => {
+    const e = (id: string, o: Partial<Evidence>) => ({ id, category: "khac", title: "", note: null, ...o }) as Evidence;
+    const list = [
+      e("1", { category: "anh", title: "Ảnh hội thảo", dept_tasks: { title: "Hội thảo khoa", department_id: "d" } }),
+      e("2", { category: "quyet_dinh", title: "QĐ coi thi", note: "Số 12" }),
+      e("3", { category: "anh", title: "Ảnh doanh nghiệp", my_items: { title: "Đi doanh nghiệp Vinamilk" } }),
+    ];
+    expect(filterEvidence(list, "anh", "").map((x) => x.id)).toEqual(["1", "3"]);
+    expect(filterEvidence(list, "", "hoi thao").map((x) => x.id)).toEqual(["1"]);
+    expect(filterEvidence(list, "", "vinamilk").map((x) => x.id)).toEqual(["3"]);
+    expect(filterEvidence(list, "", "so 12").map((x) => x.id)).toEqual(["2"]);
+  });
+});
