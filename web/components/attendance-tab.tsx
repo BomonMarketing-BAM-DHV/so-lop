@@ -5,9 +5,10 @@ import { CheckCheck, QrCode, Search, UserCheck, UserX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dmy, todayVN, weekdayOf } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import type { ClassRow, Enrollment } from "@/lib/types";
 import { QrProjector } from "./qr-projector";
-import { Badge, Button, Card, cx, ErrorText, Input, Spinner } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, Input, LoadError, Spinner } from "./ui";
 
 export type SessionRow = { id: string; no: number; date: string | null; counted: boolean; room: string | null };
 type Mark = { present: boolean; source: string };
@@ -35,7 +36,10 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
     const ids = list.map((s) => s.id);
     const m = new Map<string, Mark>();
     if (ids.length) {
-      const { data: at, error: e2 } = await sb().from("attendance").select("session_id, enrollment_id, present, source").in("session_id", ids);
+      // Lớp đông x nhiều buổi có thể quá 1000 dòng: đọc theo trang để không mất điểm danh các buổi sau.
+      const { data: at, error: e2 } = await fetchAllRows<{ session_id: string; enrollment_id: string; present: boolean; source: string }>(() =>
+        sb().from("attendance").select("session_id, enrollment_id, present, source").in("session_id", ids).order("session_id").order("enrollment_id"),
+      );
       if (e2) return setErr(viError(e2));
       for (const a of at as { session_id: string; enrollment_id: string; present: boolean; source: string }[]) m.set(`${a.session_id}|${a.enrollment_id}`, a);
     }
@@ -73,7 +77,8 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
   async function mark(list: Enrollment[], present: boolean | null) {
     if (!session || !list.length) return;
     setErr("");
-    const prev = new Map(marks);
+    const keys = list.map((e) => `${session.id}|${e.id}`);
+    const before = new Map(keys.map((k) => [k, marks.get(k)]));
     const next = new Map(marks);
     for (const e of list) {
       if (present === null) next.delete(`${session.id}|${e.id}`);
@@ -88,7 +93,15 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
             .from("attendance")
             .upsert(ids.map((id) => ({ session_id: session.id, enrollment_id: id, present, source: "teacher", marked_at: new Date().toISOString() })));
     if (error) {
-      setMarks(prev);
+      // trả lại đúng những ô vừa bấm, không đụng các bạn khác đã lưu trong lúc chờ
+      setMarks((cur) => {
+        const m = new Map(cur);
+        for (const [k, v] of before) {
+          if (v) m.set(k, v);
+          else m.delete(k);
+        }
+        return m;
+      });
       setErr(viError(error));
     } else onChanged();
   }
@@ -105,6 +118,7 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
   }
 
   if (loading) return <Spinner />;
+  if (err && !sessions.length) return <LoadError onRetry={() => { setErr(""); load(); }}>{err}</LoadError>;
   if (!sessions.length) return <Card className="p-6 text-sm text-slate-300">Lớp chưa có buổi học nào. Vào tab <b>Cài đặt</b> để đặt số buổi và lịch học.</Card>;
 
   const present = session ? countOf(session.id) : 0;
@@ -147,16 +161,31 @@ export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
             </div>
             <label className="text-xs text-slate-300">
               Ngày học
-              <Input type="date" value={session.date ?? ""} onChange={(e) => saveSession({ date: e.target.value || null })} className="w-40" />
+              <Input
+                key={session.id + (session.date ?? "")}
+                type="date"
+                defaultValue={session.date ?? ""}
+                onChange={(e) => {
+                  // gõ bằng phím: chỉ lưu khi đã đủ ngày với năm từ 2000 (tránh lưu năm 0002, 0020...)
+                  const v = e.target.value;
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000" && v !== session.date) saveSession({ date: v });
+                }}
+                onBlur={(e) => {
+                  if (!e.target.value && session.date) saveSession({ date: null });
+                }}
+                className="w-40"
+              />
             </label>
             <label className="flex items-center gap-2 pb-2 text-sm text-slate-200">
               <input type="checkbox" checked={session.counted} onChange={(e) => saveSession({ counted: e.target.checked })} className="h-4 w-4 accent-cyan-400" />
               Tính điểm danh buổi này
             </label>
             <div className="ml-auto flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => mark(enrollments, true)}>
-                <CheckCheck size={16} /> Cả lớp có mặt
-              </Button>
+              {marked < enrollments.length && (
+                <Button variant="secondary" onClick={() => mark(enrollments.filter((e) => !marks.has(`${session.id}|${e.id}`)), true)}>
+                  <CheckCheck size={16} /> {marked ? "Các bạn còn lại có mặt" : "Cả lớp có mặt"}
+                </Button>
+              )}
               <Button onClick={() => setQr(true)}>
                 <QrCode size={16} /> Chiếu mã QR
               </Button>
