@@ -44,4 +44,10 @@ describe("báo cáo tháng", () => {
     expect(t).toContain("Không có buổi dạy nào");
     expect(t).toContain("4. Việc chuyển sang tháng sau\n- Không có.");
   });
+  it("có minh chứng trong tháng thì liệt kê trước mục việc chuyển tháng sau", () => {
+    const t = buildReport("2026-12", { ...d, evidence: [{ title: "Bìa kỷ yếu hội thảo", category: "xuat_ban", happened_on: "2026-12-12", owner_id: "u" }] });
+    expect(t).toContain("Minh chứng trong tháng (đã lưu trong Kho minh chứng):\n- 12/12: Bìa kỷ yếu hội thảo.");
+    expect(t.indexOf("Minh chứng trong tháng")).toBeLessThan(t.indexOf("4. Việc chuyển sang tháng sau"));
+    expect(buildReport("2026-12", d)).not.toContain("Minh chứng trong tháng");
+  });
 });

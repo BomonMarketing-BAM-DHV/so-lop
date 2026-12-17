@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 36: Dùng lại kho minh chứng: Excel, ZIP, báo cáo tháng (PR 4 của phân hệ Minh chứng, không có SQL)
+- Kho minh chứng: lọc khoảng ngày; Xuất bảng kê Excel và Tải ZIP theo bộ lọc (`web/lib/evidence-export.ts`, thêm `fflate`); số thứ tự file trong ZIP trùng cột STT.
+- Tổng hợp theo người tải lên (trưởng / phó bộ môn thấy minh chứng công việc bộ môn của người khác).
+- Báo cáo tháng: thêm danh sách minh chứng trong tháng.
+- Kiểm thử: `tests/evidence-export.test.ts` (3 ca), `tests/report.test.ts` (1 ca).
+
 ## 2026-12-17 · Claude B — Bước 35: AI đọc minh chứng, nút Ghi nhanh (PR 3/4 của phân hệ Minh chứng, không có SQL)
 - Route `/api/ai/evidence` + `extractEvidence` (lib/ai.ts): gợi ý tên, loại, ngày, thông tin kê khai, họ tên người trên giấy. Số dài (≥ 9 chữ số) bị ẩn ở máy chủ, trừ ISBN / ISSN.
 - Nút "Ghi nhanh (AI)" trong khung Minh chứng và trang Kho: chụp / chọn ảnh hoặc PDF → xem lại, sửa → chọn người để gắn thẻ → Lưu. Không tự lưu.

@@ -15,7 +15,8 @@ export type ReportSession = {
 };
 export type ReportDeptTask = { id: string; title: string; status: string; due_at: string | null; completed_at: string | null; department: string; category: string | null };
 export type ReportItem = { id: string; kind: "task" | "event"; title: string; notes: string | null; status: string; starts_at: string | null; done_at: string | null; type: string | null };
-export type ReportData = { sessions: ReportSession[]; dept_tasks: ReportDeptTask[]; items: ReportItem[] };
+export type ReportEvidence = { title: string; category: string; happened_on: string | null; owner_id: string };
+export type ReportData = { sessions: ReportSession[]; dept_tasks: ReportDeptTask[]; items: ReportItem[]; evidence?: ReportEvidence[] };
 
 /** "2026-12" → ngày đầu, ngày cuối tháng (yyyy-mm-dd). */
 export function monthRange(month: string): { from: string; to: string } {
@@ -31,9 +32,13 @@ export function thisMonth(now = new Date()): string {
 
 export async function fetchReport(month: string): Promise<ReportData> {
   const { from, to } = monthRange(month);
-  const { data, error } = await sb().rpc("my_report", { p_from: from, p_to: to });
+  const [{ data, error }, ev] = await Promise.all([
+    sb().rpc("my_report", { p_from: from, p_to: to }),
+    // Minh chứng trong tháng (0027): của tôi hoặc được gắn thẻ đã xác nhận. Chưa chạy SQL thì bỏ qua.
+    sb().from("evidence").select("title, category, happened_on, owner_id").gte("happened_on", from).lte("happened_on", to).order("happened_on").limit(500),
+  ]);
   if (error) throw error;
-  return data as ReportData;
+  return { ...(data as ReportData), evidence: ev.error ? [] : (ev.data as ReportEvidence[]) };
 }
 
 const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -97,6 +102,12 @@ export function buildReport(month: string, d: ReportData, name?: string | null):
     }
   }
   lines.push("");
+
+  if (d.evidence?.length) {
+    lines.push("Minh chứng trong tháng (đã lưu trong Kho minh chứng):");
+    for (const e of d.evidence) lines.push(`- ${e.happened_on ? `${dm(e.happened_on)}: ` : ""}${e.title}.`);
+    lines.push("");
+  }
 
   const late = [...d.dept_tasks.filter((t) => !done(t.status)).map((t) => t.title), ...d.items.filter((i) => i.kind === "task" && !done(i.status)).map((i) => i.title)];
   lines.push("4. Việc chuyển sang tháng sau");
