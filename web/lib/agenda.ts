@@ -2,6 +2,7 @@
 import { fetchGradeDeadlines } from "./grade-due";
 import { fetchMyItemsRange } from "./my-items";
 import { sb } from "./supabase/client";
+import { isMissingObject } from "./system-status";
 
 export type AgendaItem = {
   kind: "session" | "deadline" | "task" | "grade" | "mine";
@@ -47,9 +48,16 @@ export function vnTime(ts: string | null) {
 export async function fetchAgendaAll(from: string, to: string): Promise<AgendaItem[]> {
   const [agenda, tasks, grades, mine] = await Promise.all([
     fetchAgenda(from, to),
-    sb().rpc("my_task_deadlines", { p_from: from, p_to: to }).then(({ data, error }) => (error ? [] : (data ?? []))),
+    sb().rpc("my_task_deadlines", { p_from: from, p_to: to }).then(({ data, error }) => {
+      // Chưa có bảng bộ môn (database cũ) thì bỏ qua; lỗi khác báo ra để trang hiện "chưa tải được".
+      if (error && !isMissingObject(error)) throw error;
+      return error ? [] : (data ?? []);
+    }),
     fetchGradeDeadlines(from, to),
-    fetchMyItemsRange(from, to).catch(() => []),
+    fetchMyItemsRange(from, to).catch((e) => {
+      if (isMissingObject(e)) return [];
+      throw e;
+    }),
   ]);
   const vnDay = (ts: string) => new Date(ts).toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10);
   const taskItems = (tasks as { task_id: string; department: string; title: string; due_at: string; status: string }[]).map((t): AgendaItem => ({
