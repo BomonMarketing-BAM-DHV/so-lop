@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { categoryLabel, evidencePath, filterEvidence, guessCategory, roleLabel, tagSummary, titleFromFile, type Evidence } from "@/lib/evidence";
+import { categoryLabel, evidencePath, filterEvidence, guessCategory, foldName, matchPeople, roleLabel, tagSummary, titleFromFile, type Evidence } from "@/lib/evidence";
 
 describe("lib/evidence", () => {
+  it("ghép tên trên giấy với đồng nghiệp: bỏ dấu, bỏ học vị, bỏ chính mình", () => {
+    expect(foldName("PGS.TS. Nguyễn Văn Đức")).toBe("nguyen van duc");
+    expect(foldName("ThS Lê  Thị Hoa.")).toBe("le thi hoa");
+    const cs = [
+      { user_id: "a", full_name: "Nguyễn Văn Đức", email: "a@x" },
+      { user_id: "b", full_name: "Lê Thị Hoa", email: "b@x" },
+      { user_id: "c", full_name: null, email: "c@x" },
+    ];
+    const r = matchPeople(["PGS.TS. Nguyễn Văn Đức", "ThS. Lê Thị Hoa", "nguyen van duc", "Trần Minh", "ThS. Tôi Đây"], cs, ["Tôi Đây"]);
+    expect(r.matched.map((c) => c.user_id)).toEqual(["a", "b"]);
+    expect(r.others).toEqual(["Trần Minh"]);
+  });
   it("tóm tắt thẻ người cùng làm và tên vai trò", () => {
     expect(tagSummary(undefined)).toBe("");
     expect(tagSummary([])).toBe("");

@@ -406,3 +406,31 @@ và các lịch họp / sự kiện / tập huấn / coi thi mà giảng viên �
 - Gộp các ý trùng nhau; tối đa 10 mục. Không bịa: không thấy ngày / giờ / địa điểm thì để null.
 - Viết tiếng Việt có dấu.`, input, opts);
 }
+
+// ===================== Minh chứng (ảnh chụp / PDF quyết định, bìa kỷ yếu, giấy chứng nhận…) =====================
+// Không giữ số dài (CCCD, số tài khoản, số điện thoại): dãy từ 9 chữ số trở lên (kể cả có dấu cách / chấm / gạch) bị thay bằng "[số đã ẩn]", trừ ISBN / ISSN.
+const LONG_NUMBER = /\d(?:[ .\-]?\d){8,}/g;
+// Giữ ISBN / ISSN (cần cho kê khai xuất bản).
+export const redactNumbers = (v: string) =>
+  v.replace(LONG_NUMBER, (m, at: number) => (/IS[BS]N(-1[03])?\s*[:：]?\s*$/i.test(v.slice(Math.max(0, at - 12), at)) ? m : "[số đã ẩn]"));
+const clean = z.string().nullish().transform((v) => (v?.trim() ? redactNumbers(v.trim()) : null));
+export const EVIDENCE_CATEGORIES = ["anh", "quyet_dinh", "giay_moi", "xuat_ban", "toan_van", "chung_nhan", "bien_ban", "khac"] as const;
+export const EvidenceResult = z.object({
+  title: z.string().nullish().transform((v) => redactNumbers(v?.trim() || "Minh chứng").slice(0, 200))
+    .describe("Tên minh chứng ngắn, đủ để tìm lại, vd 'Quyết định 721/QĐ-ĐHHV phân công coi thi HK1', 'Bìa kỷ yếu Hội thảo Marketing số 2026'"),
+  category: z.enum(EVIDENCE_CATEGORIES).nullish().catch(null).transform((v) => v ?? "khac")
+    .describe("anh = ảnh hoạt động; quyet_dinh = quyết định, phân công; giay_moi = giấy mời, thông báo, kế hoạch; xuat_ban = bìa, trang thông tin xuất bản, mục lục; toan_van = toàn văn bài, báo cáo; chung_nhan = giấy chứng nhận, xác nhận; bien_ban = biên bản, danh sách ký tên; khac = khác"),
+  happened_on: date.describe("Ngày diễn ra hoạt động / ngày ký YYYY-MM-DD nếu thấy"),
+  note: clean.describe("Thông tin để kê khai sau này nếu thấy: số và ngày quyết định, tên hội thảo / tạp chí / kỷ yếu, nhà xuất bản, ISBN / ISSN, số trang, đơn vị tổ chức. Một hai dòng, không bịa"),
+  people: z.array(z.string()).nullish().catch(null)
+    .transform((v) => [...new Set((v ?? []).map((x) => redactNumbers(x.trim())).filter((x) => x && x.length <= 80))].slice(0, 30))
+    .describe("Họ tên các tác giả / người tham gia / người được phân công ghi trên giấy, đúng như in (có thể kèm học hàm học vị)"),
+});
+export type EvidenceDraft = z.infer<typeof EvidenceResult>;
+
+export async function extractEvidence(input: AiPart[], today: string): Promise<EvidenceDraft> {
+  return aiJson(EvidenceResult, `Bạn giúp giảng viên đại học lưu minh chứng để kê khai cuối năm. Hôm nay là ${today} (giờ Việt Nam).
+Đọc ảnh / file ở trên (quyết định, giấy mời, bìa kỷ yếu, trang thông tin xuất bản, mục lục, giấy chứng nhận, ảnh hoạt động…) và ghi:
+tên minh chứng, loại, ngày diễn ra, thông tin để kê khai (số quyết định, tên hội thảo / tạp chí, nhà xuất bản, ISBN / ISSN, trang), họ tên những người có tên trên giấy.
+Không chép số CCCD / CMND, số tài khoản ngân hàng, số điện thoại, mã số sinh viên. Không bịa: không thấy thì để null.`, input, { fast: true });
+}

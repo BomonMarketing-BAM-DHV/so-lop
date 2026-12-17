@@ -68,7 +68,7 @@ export type Pending = { tag_id: string; evidence_id: string; title: string; cate
 export type NewTag = { user_id?: string; name?: string; role: Role; share?: number | null };
 
 export type Target = { itemId?: string | null; taskId?: string | null };
-export type Meta = { category: Category; happened_on: string | null; note?: string | null };
+export type Meta = { category: Category; happened_on: string | null; note?: string | null; title?: string | null };
 
 /** Đoán loại minh chứng theo file: ảnh → "Ảnh hoạt động", còn lại để người dùng chọn. */
 export function guessCategory(file: { type: string; name: string }, fallback: Category = "khac"): Category {
@@ -177,18 +177,20 @@ export async function fetchItemCounts(): Promise<Map<string, number>> {
   return m;
 }
 
-export async function addEvidenceFile(uid: string, file: File, t: Target, meta: Meta, onProgress?: (pct: number) => void) {
+/** Tải file lên rồi ghi minh chứng; trả id minh chứng mới. */
+export async function addEvidenceFile(uid: string, file: File, t: Target, meta: Meta, onProgress?: (pct: number) => void): Promise<string> {
   if (file.size > EVIDENCE_MAX_MB * 1048576) throw new Error(`“${file.name}” vượt ${EVIDENCE_MAX_MB} MB. File lớn hãy để trên Drive rồi gắn link.`);
   const key = evidencePath(uid, file.name);
   const store = await storeFile("evidence", key, file, onProgress);
-  const { error } = await sb().from("evidence").insert({
-    kind: "file", title: titleFromFile(file.name), storage: store, storage_path: key, size_bytes: file.size, mime: file.type || null,
+  const { data, error } = await sb().from("evidence").insert({
+    kind: "file", title: meta.title?.trim() || titleFromFile(file.name), storage: store, storage_path: key, size_bytes: file.size, mime: file.type || null,
     item_id: t.itemId ?? null, task_id: t.taskId ?? null, category: meta.category, happened_on: meta.happened_on, note: meta.note || null,
-  });
+  }).select("id").single();
   if (error) {
     await removeStored("evidence", [{ key, store }]).catch(() => {});
     throw error;
   }
+  return (data as { id: string }).id;
 }
 
 export async function addEvidenceLink(url: string, title: string, t: Target, meta: Meta) {
@@ -228,4 +230,31 @@ export function filterEvidence(list: Evidence[], category: string, q: string): E
     if (!needle) return true;
     return fold([e.title, e.note ?? "", e.my_items?.title ?? "", e.dept_tasks?.title ?? ""].join(" ")).includes(needle);
   });
+}
+
+/** Bỏ dấu, chữ thường, bỏ học hàm học vị ở đầu tên (ThS., TS., PGS.TS., NCS., GV., CN.…). */
+export function foldName(n: string) {
+  let x = n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 4; i++) x = x.replace(/^(gs|pgs|ts|ths|ncs|cn|ks|gv|gvc|tskh|bs|ds|thay|co|ong|ba)\.?\s*/, "");
+  return x.replace(/[.,;:]+$/, "").trim();
+}
+
+/** Ghép tên AI đọc được với đồng nghiệp cùng bộ môn (trùng họ tên sau khi bỏ dấu / học vị). Bỏ chính mình. */
+export function matchPeople(names: string[], colleagues: Colleague[], selfNames: string[] = []) {
+  const me = new Set(selfNames.map(foldName).filter(Boolean));
+  const byName = new Map<string, Colleague>();
+  for (const c of colleagues) if (c.full_name?.trim()) byName.set(foldName(c.full_name), c);
+  const matched: Colleague[] = [];
+  const others: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of names) {
+    const f = foldName(raw);
+    if (!f || me.has(f) || seen.has(f)) continue;
+    seen.add(f);
+    const c = byName.get(f);
+    if (c) {
+      if (!matched.includes(c)) matched.push(c);
+    } else others.push(raw.trim());
+  }
+  return { matched, others };
 }

@@ -13,6 +13,7 @@ import { viError } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
 import { mb } from "./assignments-tab";
 import { useAuth } from "./auth";
+import { EvidenceAiButton } from "./evidence-ai";
 import { PendingTags, TagDialog } from "./evidence-tags";
 import { Badge, Button, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "./ui";
 
@@ -77,6 +78,7 @@ function AddEvidence({ uid, target, onAdded }: { uid: string; target: Target; on
           onChange={(e) => { upload(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
         <Button type="button" variant="secondary" onClick={() => camRef.current?.click()} disabled={!!busy}><Camera size={14} aria-hidden /> Chụp ảnh</Button>
         <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()} disabled={!!busy}><Upload size={14} aria-hidden /> {busy || "Chọn file"}</Button>
+        <EvidenceAiButton uid={uid} target={target} onAdded={onAdded} onError={setErr} />
       </div>
       <div className="flex gap-2">
         <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="hoặc dán link Drive, bài báo…" className="min-w-0 flex-1 py-1.5" inputMode="url"
