@@ -7,6 +7,7 @@ Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một
 - `/api/ai/mail` nhánh .ics: kiểm tra đăng nhập thật (`auth.getUser`) và chặn thân quá 6 MB.
 - `draftToItems`: ngày / giờ AI trả sai thì bỏ phần sai, không làm lỗi cả thư.
 - Script Gmail (bản mới khi chép lại): cắt .ics 300 KB; gặp 413 thì bỏ qua lô đó, không kẹt mãi.
+- Nhắc việc (Web Push): chỉ gửi tới máy chủ push của trình duyệt, endpoint lạ thì bỏ (máy chủ không gọi tới địa chỉ tuỳ ý).
 
 ## 2026-12-17 · Claude B — Bước 47: Bài tập, Hỏi đáp, Cổng sinh viên, sửa lỗi sau rà soát (không có SQL)
 - Bài tập: đếm bài đã nộp theo trang (quá 1000 dòng); trước khi xoá bài đếm lại trên máy chủ, có bài nộp thì không cho xoá.
