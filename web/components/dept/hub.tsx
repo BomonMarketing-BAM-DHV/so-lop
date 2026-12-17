@@ -1,5 +1,5 @@
 "use client";
-// Trang Bộ môn: chọn bộ môn, các tab Tổng quan · Công việc · Học kỳ & phân công · Chương trình đào tạo · Lịch làm việc · Tài liệu · Thành viên.
+// Trang Bộ môn: chọn bộ môn, các tab Tổng quan · Công việc · Học kỳ & phân công · Chương trình đào tạo · Lịch làm việc · Tài liệu · Minh chứng & kê khai (trưởng bộ môn) · Thành viên.
 import { AnimatePresence, motion } from "framer-motion";
 import { Building2, Pencil, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,6 +10,7 @@ import { useAuth } from "../auth";
 import { Button, Card, cx, Dialog, ErrorText, Field, Input, LoadError, ScrollTabs, Select, Spinner, Textarea } from "../ui";
 import { DeptCalendar } from "./calendar";
 import { DocsLibrary } from "./docs";
+import { EvidenceSummary } from "./evidence-summary";
 import { MembersPanel } from "./members";
 import { DeptOverview, type DeptTab } from "./overview";
 import { DeptProvider, type DeptCtx } from "./shared";
@@ -24,6 +25,7 @@ const TABS: { k: DeptTab; label: string }[] = [
   { k: "ctdt", label: "Chương trình đào tạo" },
   { k: "lich", label: "Lịch làm việc" },
   { k: "tai-lieu", label: "Tài liệu" },
+  { k: "minh-chung", label: "Minh chứng & kê khai" },
   { k: "thanh-vien", label: "Thành viên" },
 ];
 const LAST = "solop.dept";
@@ -129,7 +131,7 @@ export function DepartmentHub() {
   }
 
   const member = dept?.my_role != null;
-  const tabs = member ? TABS : TABS.filter((t) => t.k === "thanh-vien");
+  const tabs = member ? TABS.filter((t) => t.k !== "minh-chung" || ctx?.canManage) : TABS.filter((t) => t.k === "thanh-vien");
   const activeTab = member ? tab : "thanh-vien";
 
   return (
@@ -180,6 +182,7 @@ export function DepartmentHub() {
               {activeTab === "ctdt" && <ProgramsPanel />}
               {activeTab === "lich" && <DeptCalendar />}
               {activeTab === "tai-lieu" && <DocsLibrary />}
+              {activeTab === "minh-chung" && ctx.canManage && <EvidenceSummary />}
               {activeTab === "thanh-vien" && <MembersPanel onLeft={() => { setMembers(null); loadDepts(); }} />}
             </motion.div>
           </AnimatePresence>
