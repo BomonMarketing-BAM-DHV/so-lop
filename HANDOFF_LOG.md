@@ -2,6 +2,13 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 45: Bảng điểm và điểm danh, sửa lỗi sau rà soát (không có SQL)
+- Bảng điểm: xuất "Phiếu điểm GK–CK" và các bạn đã chọn luôn lấy cả lớp, không bị ô tìm kiếm lọc mất; Esc trong ô điểm huỷ thật (trước đây vẫn lưu); tên file xuất theo ngày giờ VN.
+- Điểm danh: đọc theo trang (`fetchAllRows`, lớp đông nhiều buổi không mất dữ liệu quá 1000 dòng, cả ở "Xuất cả lớp"); lỗi tải hiện "Chưa tải được" thay vì "Lớp chưa có buổi học"; nút "Cả lớp có mặt" chỉ điền các bạn chưa điểm danh (không đè vắng / QR); ô ngày chỉ lưu khi gõ đủ ngày; lỗi lưu chỉ trả lại các ô vừa bấm.
+
+## 2026-12-17 · Claude B — Bước 44: Lịch báo lỗi thật (không có SQL)
+- `fetchAgendaAll` chỉ bỏ qua lỗi "chưa có bảng"; lỗi mạng khi tải hạn việc bộ môn / Việc của tôi giờ báo ra. PR #51.
+
 ## 2026-12-17 · Claude B — Bước 43: Lịch và Việc của tôi, sửa lỗi sau rà soát (migration 0032)
 - 0032: `calendar_export_items` bỏ nhánh `gradedue-` (0031 làm hạn nộp điểm hiện 2 lần, vì route đã gọi `calendar_export_grade_items`). Đã chạy lên Supabase.
 - `.ics`: thoát dấu `;` đúng chuẩn (`\\;`), việc đã xong (tiêu đề "✓") không đặt nhắc.

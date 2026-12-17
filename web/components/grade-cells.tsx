@@ -56,7 +56,12 @@ export function CellInput({ id, value, onCommit, className = "", placeholder, al
   const [draft, setDraft] = useState<string | null>(null);
   const [flash, setFlash] = useFlash();
   const shown = draft ?? value;
+  const cancelled = useRef(false);
   async function commit() {
+    if (cancelled.current) {
+      cancelled.current = false; // Esc: bỏ chữ vừa gõ, không lưu
+      return setDraft(null);
+    }
     if (draft === null) return;
     const v = draft;
     if (v.trim() === value.trim()) return setDraft(null);
@@ -78,6 +83,7 @@ export function CellInput({ id, value, onCommit, className = "", placeholder, al
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
+          cancelled.current = true;
           setDraft(null);
           e.currentTarget.blur();
         } else if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {

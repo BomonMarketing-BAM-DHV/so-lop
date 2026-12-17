@@ -52,7 +52,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     [groups],
   );
 
-  const rows = useMemo(() => {
+  const allRows = useMemo(() => {
     const list = enrollments.map((e) => {
       const db = grades.get(e.id);
       const tt = e.tt_group_id ? groupById.get(e.tt_group_id) : undefined;
@@ -82,13 +82,17 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
             lastName(a.e.students.full_name).localeCompare(lastName(b.e.students.full_name), "vi") ||
             a.e.students.full_name.localeCompare(b.e.students.full_name, "vi");
     list.sort((a, b) => cmp(a, b) * sort.dir);
+    return list;
+  }, [enrollments, grades, groupById, g, cls.session_total, sort]);
+  // Ô tìm kiếm chỉ lọc phần hiển thị; xuất file và "đã chọn" luôn dùng cả lớp (allRows).
+  const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return needle
-      ? list.filter(({ e, tt, ck }) =>
+      ? allRows.filter(({ e, tt, ck }) =>
           [e.students.student_code, e.students.full_name, tt?.name, ck?.name].some((s) => s?.toLowerCase().includes(needle)),
         )
-      : list;
-  }, [enrollments, grades, groupById, g, cls.session_total, q, sort]);
+      : allRows;
+  }, [allRows, q]);
 
   const stats = useMemo(() => {
     const gks = rows.map((x) => x.r.gk).filter((v) => v != null);
@@ -197,7 +201,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
       sectionCode: cls.section_code,
       semester: cls.semesters?.code ?? "",
       school: cls.school ?? "",
-      rows: rows.map(({ e, ck, r }) => ({
+      rows: allRows.map(({ e, ck, r }) => ({
         mssv: e.students.student_code,
         name: e.students.full_name,
         ckGroup: ck?.name ?? "",
@@ -208,7 +212,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     });
   }
 
-  const pickedRows = () => rows.filter(({ e }) => selected.has(e.id));
+  const pickedRows = () => allRows.filter(({ e }) => selected.has(e.id));
   function detailRows() {
     return pickedRows().map(({ e, db, tt, ck, r }) => ({
       MSSV: e.students.student_code,

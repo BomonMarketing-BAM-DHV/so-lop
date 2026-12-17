@@ -1,6 +1,7 @@
 // Xuất "Phiếu điểm GK–CK" ra Excel (LEGACY_LOGIC §8, bản rút gọn).
 // xlsx (~400 KB) chỉ tải khi bấm xuất, không nằm sẵn trong trang lớp.
 import { scoreInWords } from "./grading/words";
+import { todayVN } from "./schedule";
 
 export type ExportRow = { mssv: string; name: string; ckGroup: string; gk: number | null; ck: number | null; note: string };
 
@@ -50,7 +51,7 @@ export async function exportGradeSheet(opts: { courseName: string; sectionCode: 
 export type DetailRow = Record<string, string | number | null>;
 
 function detailFileName(sectionCode: string, ext: string) {
-  return `Bang-diem-${sectionCode}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  return `Bang-diem-${sectionCode}-${todayVN()}.${ext}`;
 }
 
 export async function exportDetailXlsx(sectionCode: string, rows: DetailRow[]) {

@@ -2,6 +2,7 @@
 // Không xuất email / số điện thoại sinh viên (CLAUDE.md §5.1). Chỉ đọc dữ liệu của 1 lớp, theo quyền RLS của người bấm.
 import type { WorkBook } from "xlsx";
 import { sb } from "./supabase/client";
+import { fetchAllRows } from "./supabase/fetch-all";
 import type { ClassRow, Enrollment } from "./types";
 
 type Cell = string | number | null;
@@ -40,9 +41,9 @@ export async function exportWholeClass(cls: ClassRow, enrollments: Enrollment[])
 
   const sessions = await q<S>(c.from("sessions").select("id, no, date, counted").eq("class_id", cls.id).order("no"));
   const [att, asg, subs, grades, groups, reqs] = await Promise.all([
-    sessions.length ? q<A>(c.from("attendance").select("session_id, enrollment_id, present, source").in("session_id", sessions.map((s) => s.id))) : Promise.resolve([] as A[]),
+    sessions.length ? q<A>(fetchAllRows<A>(() => c.from("attendance").select("session_id, enrollment_id, present, source").in("session_id", sessions.map((s) => s.id)).order("session_id").order("enrollment_id"))) : Promise.resolve([] as A[]),
     q<As>(c.from("assignments").select("id, no, title, mode, is_graded, due_at").eq("class_id", cls.id).order("no")),
-    q<Sub>(c.from("v_submissions").select("assignment_id, enrollment_id, submitted_at, score, final_score, timeliness").eq("class_id", cls.id)),
+    q<Sub>(fetchAllRows<Sub>(() => c.from("v_submissions").select("assignment_id, enrollment_id, submitted_at, score, final_score, timeliness").eq("class_id", cls.id).order("assignment_id").order("enrollment_id"))),
     q<G>(c.from("v_grades").select("*").eq("class_id", cls.id)),
     q<Gr>(c.from("class_groups").select("id, kind, name, topic, score, leader_id").eq("class_id", cls.id).order("kind").order("name")),
     q<R>(c.from("requests").select("enrollment_id, type, for_date, points, reason, status, created_at").eq("class_id", cls.id).order("created_at")),
