@@ -2,17 +2,18 @@
 // Minh chứng (0027): khung "Minh chứng" trong một việc (Việc của tôi, công việc bộ môn) và trang Kho minh chứng.
 // Chụp ảnh / chọn file / gắn link → chọn loại + ngày diễn ra → lưu. Người tải lên sửa / xoá được;
 // trưởng / phó bộ môn chỉ xem minh chứng của công việc bộ môn.
-import { Camera, Check, ExternalLink, FileText, ImageIcon, Link2, Pencil, Search, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { Camera, Check, ExternalLink, FileText, ImageIcon, Link2, Pencil, Search, ShieldCheck, Trash2, Upload, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeUrl } from "@/lib/dept";
 import {
-  addEvidenceFile, addEvidenceLink, CATEGORIES, categoryLabel, deleteEvidence, fetchEvidence, filterEvidence, guessCategory, openEvidence,
-  todayVN, updateEvidence, type Category, type Evidence, type Target,
+  addEvidenceFile, addEvidenceLink, CATEGORIES, categoryLabel, colleagueName, deleteEvidence, fetchColleagues, fetchEvidence, filterEvidence,
+  guessCategory, openEvidence, roleLabel, tagSummary, todayVN, updateEvidence, type Category, type Evidence, type Target,
 } from "@/lib/evidence";
 import { viError } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
 import { mb } from "./assignments-tab";
 import { useAuth } from "./auth";
+import { PendingTags, TagDialog } from "./evidence-tags";
 import { Badge, Button, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "./ui";
 
 export const NEED_SQL = "Kho minh chứng cần chạy file SQL 2026-12-17-kho-minh-chung.sql (Quản trị → Tình trạng hệ thống).";
@@ -93,10 +94,11 @@ function EvidenceIcon({ e }: { e: Evidence }) {
   return <FileText size={15} className="shrink-0 text-violet-300" aria-hidden />;
 }
 
-function EvidenceRow({ e, uid, showTarget, nameOf, onEdit, onChanged, onError }: {
+function EvidenceRow({ e, uid, showTarget, nameOf, onEdit, onTag, onChanged, onError }: {
   e: Evidence; uid: string; showTarget?: boolean; nameOf?: (id: string) => string | undefined;
-  onEdit: (e: Evidence) => void; onChanged: () => void; onError: (m: string) => void;
+  onEdit: (e: Evidence) => void; onTag?: (e: Evidence) => void; onChanged: () => void; onError: (m: string) => void;
 }) {
+  const tags = mineTags(e, uid);
   const mine = e.owner_id === uid;
   const target = e.my_items?.title ?? e.dept_tasks?.title;
   return (
@@ -110,12 +112,19 @@ function EvidenceRow({ e, uid, showTarget, nameOf, onEdit, onChanged, onError }:
           {e.happened_on && <span className="tabular-nums">{vnDay(e.happened_on)}</span>}
           {e.size_bytes ? <span>{mb(e.size_bytes)}</span> : null}
           {showTarget && (target ? <span className="min-w-0 break-words">Việc: {target}</span> : <span>Chưa gắn việc</span>)}
-          {!mine && <span>Người tải lên: {nameOf?.(e.owner_id) ?? "thành viên bộ môn"}</span>}
+          {!mine && <span>Người tải lên: {nameOf?.(e.owner_id) ?? "đồng nghiệp"}</span>}
+          {mine && e.owner_role && <span>Vai trò: {roleLabel(e.owner_role)}</span>}
+          {tags && <span>{tags}</span>}
         </div>
         {e.note && <p className="mt-0.5 line-clamp-2 text-xs whitespace-pre-wrap text-slate-400">{e.note}</p>}
       </div>
       {mine && (
         <>
+          {onTag && e.evidence_tags && (
+            <button type="button" onClick={() => onTag(e)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white" aria-label={`Gắn thẻ người cùng làm: ${e.title}`} title="Gắn thẻ người cùng làm">
+              <Users size={14} aria-hidden />
+            </button>
+          )}
           <button type="button" onClick={() => onEdit(e)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white" aria-label={`Sửa ${e.title}`}>
             <Pencil size={14} aria-hidden />
           </button>
@@ -127,6 +136,11 @@ function EvidenceRow({ e, uid, showTarget, nameOf, onEdit, onChanged, onError }:
       )}
     </li>
   );
+}
+
+/** Dòng tóm tắt thẻ của minh chứng tôi tải lên (chưa chạy 0028 thì không có). */
+function mineTags(e: Evidence, uid: string) {
+  return e.owner_id === uid ? tagSummary(e.evidence_tags) : "";
 }
 
 function EditDialog({ e, onClose, onSaved }: { e: Evidence | null; onClose: () => void; onSaved: () => void }) {
@@ -185,6 +199,7 @@ export function EvidencePanel({ uid, target, shared, nameOf, onCount }: {
   const [err, setErr] = useState("");
   const [missing, setMissing] = useState(false);
   const [editing, setEditing] = useState<Evidence | null>(null);
+  const [tagging, setTagging] = useState<Evidence[] | null>(null);
   const { itemId, taskId } = target;
 
   const load = useCallback(async () => {
@@ -204,19 +219,26 @@ export function EvidencePanel({ uid, target, shared, nameOf, onCount }: {
 
   return (
     <section className="space-y-2 border-t border-white/10 pt-3">
-      <h3 className="flex items-center gap-1.5 text-sm font-medium text-slate-200"><ShieldCheck size={14} aria-hidden /> Minh chứng {list && list.length > 0 && <Badge tone="emerald">{list.length}</Badge>}</h3>
+      <div className="flex items-center gap-2">
+        <h3 className="flex flex-1 items-center gap-1.5 text-sm font-medium text-slate-200"><ShieldCheck size={14} aria-hidden /> Minh chứng {list && list.length > 0 && <Badge tone="emerald">{list.length}</Badge>}</h3>
+        {mineList(list, uid).length > 1 && mineList(list, uid)[0].evidence_tags && (
+          <button type="button" onClick={() => setTagging(mineList(list, uid))} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-cyan-300 hover:bg-white/5">
+            <Users size={13} aria-hidden /> Gắn thẻ cả việc
+          </button>
+        )}
+      </div>
       {missing ? (
         <p className="text-xs text-amber-200">{NEED_SQL}</p>
       ) : (
         <>
           <p className="text-xs text-slate-400">
             {shared
-              ? "Chỉ người tải lên và trưởng / phó bộ môn xem được. Tài liệu cho cả bộ môn thì để ở Tài liệu đính kèm."
-              : "Chỉ thầy/cô xem được. File được giữ trong Kho minh chứng kể cả khi xoá việc."}
+              ? "Người tải lên, trưởng / phó bộ môn và người được gắn thẻ đã xác nhận xem được. Tài liệu cho cả bộ môn thì để ở Tài liệu đính kèm."
+              : "Chỉ thầy/cô và người được gắn thẻ đã xác nhận xem được. File được giữ trong Kho minh chứng kể cả khi xoá việc."}
           </p>
           {list === null ? <Spinner lines={1} /> : list.length > 0 && (
             <ul className="divide-y divide-white/10">
-              {list.map((e) => <EvidenceRow key={e.id} e={e} uid={uid} nameOf={nameOf} onEdit={setEditing} onChanged={load} onError={setErr} />)}
+              {list.map((e) => <EvidenceRow key={e.id} e={e} uid={uid} nameOf={nameOf} onEdit={setEditing} onTag={(x) => setTagging([x])} onChanged={load} onError={setErr} />)}
             </ul>
           )}
           <AddEvidence uid={uid} target={target} onAdded={load} />
@@ -224,9 +246,12 @@ export function EvidencePanel({ uid, target, shared, nameOf, onCount }: {
         </>
       )}
       <EditDialog e={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+      <TagDialog items={tagging} onClose={() => setTagging(null)} onSaved={load} />
     </section>
   );
 }
+
+const mineList = (list: Evidence[] | null, uid: string) => (list ?? []).filter((e) => e.owner_id === uid);
 
 /** Trang Kho minh chứng: mọi minh chứng thầy/cô xem được, lọc theo loại, tìm theo chữ. */
 export function EvidenceStore({ uid }: { uid: string }) {
@@ -238,6 +263,12 @@ export function EvidenceStore({ uid }: { uid: string }) {
   const [onlyMine, setOnlyMine] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Evidence | null>(null);
+  const [tagging, setTagging] = useState<Evidence[] | null>(null);
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+
+  useEffect(() => {
+    fetchColleagues().then((l) => setNames(new Map(l.map((c) => [c.user_id, colleagueName(c)]))), () => {});
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -268,8 +299,9 @@ export function EvidenceStore({ uid }: { uid: string }) {
     <div className="space-y-3">
       <p className="text-sm text-slate-300">
         Minh chứng thêm trong từng việc (Việc của tôi, Công việc bộ môn) đều nằm ở đây. Xoá việc không xoá minh chứng.
-        {hasOthers && " Phần của người khác là minh chứng công việc bộ môn, thầy/cô xem được vì là trưởng / phó bộ môn."}
+        {hasOthers && " Phần của người khác là minh chứng thầy/cô đã xác nhận cùng làm, hoặc minh chứng công việc bộ môn (trưởng / phó bộ môn xem được)."}
       </p>
+      <PendingTags onChanged={load} />
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => setAdding((v) => !v)}><Upload size={15} aria-hidden /> Thêm minh chứng riêng</Button>
         <label className="relative min-w-0 flex-1">
@@ -299,10 +331,11 @@ export function EvidenceStore({ uid }: { uid: string }) {
         <p className="text-sm text-slate-400">{list.length === 0 ? "Chưa có minh chứng nào. Mở một việc và bấm Chụp ảnh / Chọn file, hoặc thêm minh chứng riêng ở trên." : "Không có minh chứng khớp bộ lọc."}</p>
       ) : (
         <ul className="divide-y divide-white/10">
-          {shown.map((e) => <EvidenceRow key={e.id} e={e} uid={uid} showTarget onEdit={setEditing} onChanged={load} onError={setErr} />)}
+          {shown.map((e) => <EvidenceRow key={e.id} e={e} uid={uid} showTarget nameOf={(id) => names.get(id)} onEdit={setEditing} onTag={(x) => setTagging([x])} onChanged={load} onError={setErr} />)}
         </ul>
       )}
       <EditDialog e={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+      <TagDialog items={tagging} onClose={() => setTagging(null)} onSaved={load} />
     </div>
   );
 }

@@ -36,9 +36,36 @@ export type Evidence = {
   mime: string | null;
   url: string | null;
   created_at: string;
+  owner_role?: Role | null;
+  owner_share?: number | null;
   my_items?: { title: string } | null;
   dept_tasks?: { title: string; department_id: string } | null;
+  evidence_tags?: { id: string; status: TagStatus | null }[];
 };
+
+// ===== Gắn thẻ người cùng làm (0028) =====
+export const ROLES = [
+  { v: "chu_tri", label: "Chủ trì" },
+  { v: "tac_gia_chinh", label: "Tác giả chính" },
+  { v: "dong_tac_gia", label: "Đồng tác giả" },
+  { v: "huong_dan", label: "Hướng dẫn" },
+  { v: "thanh_vien", label: "Thành viên" },
+  { v: "khac", label: "Khác" },
+] as const;
+export type Role = (typeof ROLES)[number]["v"];
+export const roleLabel = (v: string | null | undefined) => ROLES.find((r) => r.v === v)?.label ?? "";
+export type TagStatus = "cho" | "xac_nhan" | "tu_choi";
+export const TAG_STATUS: Record<TagStatus, { label: string; tone: "amber" | "emerald" | "rose" }> = {
+  cho: { label: "Chờ xác nhận", tone: "amber" },
+  xac_nhan: { label: "Đã xác nhận", tone: "emerald" },
+  tu_choi: { label: "Không phải tôi", tone: "rose" },
+};
+export type Colleague = { user_id: string; full_name: string | null; email: string | null };
+export const colleagueName = (c: Colleague) => c.full_name?.trim() || c.email || "Đồng nghiệp";
+export type TagName = { tag_id: string; user_id: string | null; name: string; role: Role; share: number | null; status: TagStatus | null };
+export type Pending = { tag_id: string; evidence_id: string; title: string; category: string; happened_on: string | null; role: Role; owner_name: string; task_title: string | null; created_at: string };
+/** Người được thêm: có tài khoản (user_id) hoặc người ngoài ghi tên. */
+export type NewTag = { user_id?: string; name?: string; role: Role; share?: number | null };
 
 export type Target = { itemId?: string | null; taskId?: string | null };
 export type Meta = { category: Category; happened_on: string | null; note?: string | null };
@@ -60,14 +87,85 @@ export const titleFromFile = (name: string) => name.replace(/\.[A-Za-z0-9]{1,6}$
 export const todayVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 
 const SELECT = "*, my_items(title), dept_tasks(title, department_id)";
+const SELECT_TAGS = SELECT + ", evidence_tags(id, status)";
+
+/** Lỗi "chưa có bảng / cột / hàm" (chưa chạy file SQL tương ứng). */
+const missing = (e: { code?: string; message?: string } | null) =>
+  !!e && (["42P01", "42703", "42883", "PGRST200", "PGRST202", "PGRST204", "PGRST205"].includes(e.code ?? "") || /does not exist|schema cache/i.test(e.message ?? ""));
 
 export async function fetchEvidence(t: Target = {}): Promise<Evidence[]> {
-  let q = sb().from("evidence").select(SELECT).order("happened_on", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false });
-  if (t.itemId) q = q.eq("item_id", t.itemId);
-  if (t.taskId) q = q.eq("task_id", t.taskId);
-  const { data, error } = await q.limit(500);
+  const run = (sel: string) => {
+    let q = sb().from("evidence").select(sel).order("happened_on", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false });
+    if (t.itemId) q = q.eq("item_id", t.itemId);
+    if (t.taskId) q = q.eq("task_id", t.taskId);
+    return q.limit(500);
+  };
+  let { data, error } = await run(SELECT_TAGS);
+  // Chưa chạy 0028 (chưa có bảng thẻ): vẫn hiện kho như 0027.
+  if (missing(error)) ({ data, error } = await run(SELECT));
   if (error) throw error;
-  return data as Evidence[];
+  return data as unknown as Evidence[];
+}
+
+export async function fetchColleagues(): Promise<Colleague[]> {
+  const { data, error } = await sb().rpc("my_colleagues");
+  if (missing(error)) return [];
+  if (error) throw error;
+  return (data ?? []) as Colleague[];
+}
+
+export async function fetchTagNames(evidenceId: string): Promise<TagName[]> {
+  const { data, error } = await sb().rpc("evidence_tag_names", { p_evidence: evidenceId });
+  if (error) throw error;
+  return (data ?? []) as TagName[];
+}
+
+/** Minh chứng chờ tôi xác nhận (null: chưa chạy 0028). */
+export async function fetchPending(): Promise<Pending[] | null> {
+  const { data, error } = await sb().rpc("my_pending_evidence");
+  if (missing(error)) return null;
+  if (error) throw error;
+  return (data ?? []) as Pending[];
+}
+
+/** Gắn thẻ cho một hoặc nhiều minh chứng. Bỏ qua người đã có thẻ. Trả số thẻ mới. */
+export async function addTags(evidenceIds: string[], people: NewTag[]): Promise<number> {
+  let n = 0;
+  for (const evidence_id of evidenceIds) {
+    for (const p of people) {
+      const row: Record<string, unknown> = { evidence_id, role: p.role, share: p.share ?? null };
+      if (p.user_id) row.user_id = p.user_id;
+      else row.name = p.name?.trim();
+      const { error } = await sb().from("evidence_tags").insert(row);
+      if (error && error.code !== "23505") throw error;
+      if (!error) n++;
+    }
+  }
+  return n;
+}
+
+export async function updateTag(tagId: string, p: { role?: Role; share?: number | null; status?: TagStatus }) {
+  const { error } = await sb().from("evidence_tags").update(p).eq("id", tagId);
+  if (error) throw error;
+}
+
+export async function removeTag(tagId: string) {
+  const { error } = await sb().from("evidence_tags").delete().eq("id", tagId);
+  if (error) throw error;
+}
+
+/** Người được giao một công việc bộ môn (để gắn thẻ nhanh). */
+export async function fetchTaskAssignees(taskId: string): Promise<string[]> {
+  const { data, error } = await sb().from("dept_task_assignees").select("user_id").eq("task_id", taskId);
+  if (error) throw error;
+  return (data ?? []).map((r: { user_id: string }) => r.user_id);
+}
+
+/** "2 người · 1 chờ" cho dòng minh chứng của tôi. */
+export function tagSummary(tags: { status: TagStatus | null }[] | undefined): string {
+  if (!tags?.length) return "";
+  const wait = tags.filter((t) => t.status === "cho").length;
+  return `Cùng làm: ${tags.length} người${wait ? ` · ${wait} chờ xác nhận` : ""}`;
 }
 
 /** Số minh chứng của từng việc (để hiện số trên nút kẹp giấy). */
@@ -101,7 +199,7 @@ export async function addEvidenceLink(url: string, title: string, t: Target, met
   if (error) throw error;
 }
 
-export type EvidencePatch = Partial<Pick<Evidence, "title" | "category" | "happened_on" | "note" | "item_id" | "task_id">>;
+export type EvidencePatch = Partial<Pick<Evidence, "title" | "category" | "happened_on" | "note" | "item_id" | "task_id" | "owner_role" | "owner_share">>;
 export async function updateEvidence(id: string, p: EvidencePatch) {
   const { error } = await sb().from("evidence").update(p).eq("id", id);
   if (error) throw error;

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { categoryLabel, evidencePath, filterEvidence, guessCategory, titleFromFile, type Evidence } from "@/lib/evidence";
+import { categoryLabel, evidencePath, filterEvidence, guessCategory, roleLabel, tagSummary, titleFromFile, type Evidence } from "@/lib/evidence";
 
 describe("lib/evidence", () => {
+  it("tóm tắt thẻ người cùng làm và tên vai trò", () => {
+    expect(tagSummary(undefined)).toBe("");
+    expect(tagSummary([])).toBe("");
+    expect(tagSummary([{ status: "xac_nhan" }, { status: "cho" }, { status: null }])).toBe("Cùng làm: 3 người · 1 chờ xác nhận");
+    expect(tagSummary([{ status: "xac_nhan" }])).toBe("Cùng làm: 1 người");
+    expect(roleLabel("chu_tri")).toBe("Chủ trì");
+    expect(roleLabel(null)).toBe("");
+  });
   it("đường dẫn file mang id người tải lên, tên bỏ dấu", () => {
     expect(evidencePath("u-1", "Bìa kỷ yếu Hội thảo.jpg", "ab12cd34")).toBe("mc/u-1/ab12cd34_Bia_ky_yeu_Hoi_thao.jpg");
   });
