@@ -1,6 +1,6 @@
 "use client";
 // Việc của tôi (0019): việc / lịch cá nhân, email tự thành việc + hạn chót, thiết lập tự động (lịch + email).
-import { CalendarClock, CalendarDays, Check, ChevronDown, Copy, FileText, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { CalendarClock, CalendarDays, Check, ChevronDown, ClipboardList, Copy, FileText, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiEnabled, prepareFile } from "@/lib/ai-client";
@@ -116,6 +116,7 @@ export function MyWork() {
         {ai && <Button variant="secondary" onClick={() => setReading(true)}><Sparkles size={16} aria-hidden /> Đọc email (AI)</Button>}
         <Link href="/viec/bao-cao" className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5"><FileText size={15} aria-hidden /> Báo cáo tháng</Link>
         <Link href="/viec/minh-chung" className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5"><ShieldCheck size={15} aria-hidden /> Kho minh chứng</Link>
+        <Link href="/viec/ke-khai" className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5"><ClipboardList size={15} aria-hidden /> Kê khai</Link>
         <a href="#tu-dong" className="rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5">Tự động lấy lịch + email →</a>
       </div>
       <ErrorText>{err}</ErrorText>
