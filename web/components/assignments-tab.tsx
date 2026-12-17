@@ -8,6 +8,7 @@ import { dueIn, fromVNInput, lateDays, toVNInput, vnDateTime } from "@/lib/datet
 import { fmt } from "@/lib/grading/words";
 import { openStored, type Store } from "@/lib/files";
 import { sb, viError } from "@/lib/supabase/client";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { n, type ClassRow, type Enrollment } from "@/lib/types";
 import { FormAnswers, FormBuilder, type Answers, type Question } from "./form-fields";
 import { CellInput, parseNum } from "./grade-cells";
@@ -79,9 +80,13 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
     const l = (data as Assignment[]).map((a) => ({ ...a, max_score: Number(a.max_score), late_penalty_per_day: Number(a.late_penalty_per_day), late_penalty_max: n(a.late_penalty_max) }));
     setList(l);
     if (l.length) {
-      const { data: sd } = await sb().from("submissions").select("assignment_id").eq("submitted", true).in("assignment_id", l.map((a) => a.id));
+      // lớp đông nhiều bài có thể quá 1000 dòng: đọc theo trang để số "đã nộp" đúng
+      const { data: sd, error: e2 } = await fetchAllRows<{ assignment_id: string }>(() =>
+        sb().from("submissions").select("assignment_id, enrollment_id").eq("submitted", true).in("assignment_id", l.map((a) => a.id)).order("assignment_id").order("enrollment_id"),
+      );
+      if (e2) setErr(viError(e2));
       const m = new Map<string, number>();
-      for (const s of (sd ?? []) as { assignment_id: string }[]) m.set(s.assignment_id, (m.get(s.assignment_id) ?? 0) + 1);
+      for (const s of sd) m.set(s.assignment_id, (m.get(s.assignment_id) ?? 0) + 1);
       setCounts(m);
     }
     setSel((cur) => (cur && l.some((a) => a.id === cur) ? cur : l.at(-1)?.id ?? ""));
@@ -99,7 +104,10 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
   }
 
   async function remove(a: Assignment) {
-    if (counts.get(a.id)) return setErr(`“${a.title}” đã có bài nộp nên không xoá được (để giữ bài của sinh viên). Thầy/cô có thể bấm “Ẩn” để sinh viên không thấy nữa.`);
+    // đếm lại ngay trên máy chủ: xoá bài là xoá luôn bài nộp của sinh viên
+    const { count, error: ec } = await sb().from("submissions").select("assignment_id", { count: "exact", head: true }).eq("assignment_id", a.id).eq("submitted", true);
+    if (ec) return setErr(viError(ec));
+    if (count || counts.get(a.id)) return setErr(`“${a.title}” đã có bài nộp nên không xoá được (để giữ bài của sinh viên). Thầy/cô có thể bấm “Ẩn” để sinh viên không thấy nữa.`);
     if (!confirm(`Xoá bài “${a.title}”? Điểm đã nhập tay cho bài này cũng bị xoá.`)) return;
     const { error } = await sb().from("assignments").delete().eq("id", a.id);
     if (error) return setErr(viError(error));

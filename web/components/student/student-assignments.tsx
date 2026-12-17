@@ -34,6 +34,8 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
   const [list, setList] = useState<Assignment[] | null>(null);
   const [subs, setSubs] = useState<Map<string, MySub>>(new Map());
   const [err, setErr] = useState("");
+  // Thứ tự xếp một lần khi mở (chưa nộp lên đầu); nộp xong thẻ đứng yên để sinh viên thấy ngay dòng "Đã nộp lúc…".
+  const [order, setOrder] = useState<Map<string, number> | null>(null);
 
   const load = useCallback(async () => {
     const [a, s] = await Promise.all([
@@ -42,7 +44,14 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
     ]);
     if (a.error || s.error) return setErr(viError(a.error ?? s.error));
     setList((a.data as Assignment[]).map((x) => ({ ...x, late_penalty_per_day: Number(x.late_penalty_per_day), late_penalty_max: n(x.late_penalty_max) })));
-    setSubs(new Map((s.data as MySub[]).map((x) => [x.assignment_id, { ...x, score: n(x.score), final_score: n(x.final_score) }])));
+    const sm = new Map((s.data as MySub[]).map((x) => [x.assignment_id, { ...x, score: n(x.score), final_score: n(x.final_score) }]));
+    setSubs(sm);
+    setOrder((cur) => {
+      if (cur) return cur;
+      const ids = (a.data as Assignment[]).map((x) => x.id);
+      const sorted = [...ids].sort((x, y) => Number(!!sm.get(x)?.submitted) - Number(!!sm.get(y)?.submitted));
+      return new Map(sorted.map((id, i) => [id, i]));
+    });
   }, [cls.class_id, cls.enrollment_id]);
 
   useEffect(() => {
@@ -54,7 +63,8 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
   if (!list.length) return <Card className="p-5 text-sm text-slate-300">Chưa có bài tập nào được công bố.</Card>;
 
   // chưa nộp + còn hạn lên đầu
-  const sorted = [...list].sort((x, y) => Number(!!subs.get(x.id)?.submitted) - Number(!!subs.get(y.id)?.submitted));
+  const rank = (id: string) => order?.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const sorted = [...list].sort((x, y) => rank(x.id) - rank(y.id));
   return (
     <div className="space-y-3">
       {sorted.map((a) => (
