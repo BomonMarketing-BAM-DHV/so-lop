@@ -78,14 +78,19 @@ export function NoticeAiDialog({ classId, initialText = "", onClose, onPosted }:
     else setErr("Trình duyệt không cho chép tự động: bôi đen nội dung ở ô trên rồi chép tay.");
   }
 
+  const [posting, setPosting] = useState(false);
   async function post() {
+    if (posting) return;
     setErr("");
+    setPosting(true);
     try {
       await addPost(cid, msg);
       setPosted(true);
       onPosted?.();
     } catch (e) {
       setErr(viError(e));
+    } finally {
+      setPosting(false);
     }
   }
 
@@ -107,7 +112,7 @@ export function NoticeAiDialog({ classId, initialText = "", onClose, onPosted }:
             <Textarea rows={8} value={msg} onChange={(e) => { setMsg(e.target.value); setCopied(false); setPosted(false); }} aria-label="Thông báo AI soạn (sửa được)" />
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-xs text-slate-400">Xem lại ngày giờ cho đúng, sửa nếu cần. Chép rồi dán vào nhóm Zalo / Messenger (app không tự gửi), và/hoặc đăng lên Bảng tin trên Cổng sinh viên.</p>
-              <Button variant="secondary" className="ml-auto" onClick={post} disabled={posted || !cid}>{posted ? <Check size={15} /> : <Send size={15} />} {posted ? "Đã đăng" : "Đăng lên Bảng tin"}</Button>
+              <Button variant="secondary" className="ml-auto" onClick={post} disabled={posted || posting || !cid}>{posted ? <Check size={15} /> : <Send size={15} />} {posted ? "Đã đăng" : "Đăng lên Bảng tin"}</Button>
               <Button onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Đã chép" : "Chép thông báo"}</Button>
             </div>
           </div>

@@ -175,7 +175,8 @@ function ScheduleCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved:
       const c = sb();
       const { error: e1 } = await c.from("classes").update({ start_date: start, end_date: end || null }).eq("id", cls.id);
       if (e1) throw e1;
-      const { error: e2 } = await c.from("class_schedules").delete().eq("class_id", cls.id);
+      // Ghi lịch mới trước, được rồi mới xoá lịch cũ: ghi lỗi thì lớp vẫn còn lịch cũ.
+      const { data: old, error: e2 } = await c.from("class_schedules").select("id").eq("class_id", cls.id);
       if (e2) throw e2;
       const rows = slots.map((s) => ({
         class_id: cls.id,
@@ -188,6 +189,11 @@ function ScheduleCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved:
       }));
       const { data: saved, error: e3 } = await c.from("class_schedules").insert(rows).select("id, weekday, period_from, period_to, start_time, end_time, room");
       if (e3) throw e3;
+      const oldIds = ((old ?? []) as { id: string }[]).map((r) => r.id);
+      if (oldIds.length) {
+        const { error: e5 } = await c.from("class_schedules").delete().in("id", oldIds);
+        if (e5) throw e5;
+      }
       const { data: n, error: e4 } = await c.rpc("apply_class_schedule", { p_class: cls.id });
       if (e4) throw e4;
       onSaved({ start_date: start, end_date: end || null, class_schedules: saved as ScheduleRow[] });

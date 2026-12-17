@@ -24,6 +24,7 @@ export function QaQueue({ channel, scope, focus, onChanged }: { channel: QaChann
   const load = useCallback(async () => {
     const { data, error } = await sb().rpc("qa_list", { p_channel: channel.id, p_scope: scope });
     if (error) return setErr(viError(error));
+    setErr("");
     setRows((data ?? []) as Row[]);
   }, [channel.id, scope]);
   useEffect(() => {
@@ -37,12 +38,13 @@ export function QaQueue({ channel, scope, focus, onChanged }: { channel: QaChann
     onChanged();
   };
 
-  if (err) return <ErrorText>{err}</ErrorText>;
-  if (!rows) return <Spinner />;
+  // lỗi một lần tải lại (60 giây/lần) không che mất danh sách đang có
+  if (!rows) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
   const shown = scope === "done" && filter !== "all" ? rows.filter((r) => r.status === filter) : rows;
 
   return (
     <div className="space-y-2">
+      <ErrorText>{err}</ErrorText>
       {scope === "pending" && !rows.length && (
         <Card className="p-5 text-center text-sm text-slate-300">
           <CheckCircle2 className="mx-auto mb-2 text-emerald-300" aria-hidden />
@@ -99,7 +101,8 @@ function QuestionCard({ r, scope, focus, onDone }: { r: Row; scope: "pending" | 
   }
   const claim = (take: boolean) => run(() => sb().rpc("qa_claim", { p_q: r.id, p_take: take }));
   async function openAnswer() {
-    if (scope === "pending" && !r.claimed_by) await claim(true);
+    // người khác vừa nhận câu này thì không mở ô trả lời (tránh hai thầy cô trả lời đè nhau)
+    if (scope === "pending" && !r.claimed_by && !(await claim(true))) return;
     setOpen(true);
   }
   async function send(e: React.FormEvent) {

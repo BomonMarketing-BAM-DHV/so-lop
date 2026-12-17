@@ -2,6 +2,13 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 47: Bài tập, Hỏi đáp, Cổng sinh viên, sửa lỗi sau rà soát (không có SQL)
+- Bài tập: đếm bài đã nộp theo trang (quá 1000 dòng); trước khi xoá bài đếm lại trên máy chủ, có bài nộp thì không cho xoá.
+- Hỏi đáp: người khác đã nhận câu hỏi thì không mở ô trả lời; lỗi tải lại 60 giây/lần không che danh sách.
+- Cài đặt lớp: lưu lịch học ghi lịch mới trước rồi mới xoá lịch cũ. Thông báo AI: không đăng 2 lần khi bấm đúp.
+- Cổng sinh viên: đọc đánh giá nhóm lỗi thì không hiện ô (tránh gửi đè 100%); nộp bài xong thẻ đứng yên.
+- Còn để ngỏ: `activate_student` chỉ cần MSSV + họ tên (cần thầy quyết có thêm mã kích hoạt); `apply_class_schedule` để ngày cũ cho buổi vượt số buổi xếp được.
+
 ## 2026-12-17 · Claude B — Bước 46: Bộ môn và tạo lớp, sửa lỗi sau rà soát (không có SQL)
 - Công việc bộ môn: lưu lại sau lỗi thì sửa việc đã tạo (không tạo việc thứ hai), người phụ trách ghi bằng upsert; xoá việc thì xoá dòng việc trước rồi mới dọn file.
 - Lịch bộ môn: lỗi tải lịch dạy chung báo ra (chỉ bỏ qua khi chưa có hàm 0016). Tiến độ học kỳ: tick lỗi hiện thông báo.

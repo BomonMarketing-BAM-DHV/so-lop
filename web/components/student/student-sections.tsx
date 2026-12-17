@@ -217,12 +217,14 @@ function GroupCard({ cls, kind, title, open }: { cls: MyClass; kind: "TT" | "CK"
     const { data, error } = await sb().rpc("my_group_members", { p_class: cls.class_id, p_kind: kind });
     if (error) return setErr(viError(error));
     const list = data as Member[];
-    setM(list);
     if (list.length && open) {
-      const { data: pr } = await sb().from("peer_reviews").select("ratings").eq("group_id", list[0].group_id).eq("reviewer_id", cls.enrollment_id).maybeSingle();
+      // đọc đánh giá đã gửi; lỗi thì không hiện ô nhập (tránh gửi đè bằng 100% mặc định)
+      const { data: pr, error: e2 } = await sb().from("peer_reviews").select("ratings").eq("group_id", list[0].group_id).eq("reviewer_id", cls.enrollment_id).maybeSingle();
+      if (e2) return setErr(viError(e2));
       const r = (pr?.ratings ?? {}) as Record<string, number>;
       setRate(Object.fromEntries(list.map((x) => [x.enrollment_id, r[x.enrollment_id] != null ? String(r[x.enrollment_id]) : "100"])));
     }
+    setM(list);
   }, [cls.class_id, cls.enrollment_id, kind, open]);
   useLoad(load);
 
