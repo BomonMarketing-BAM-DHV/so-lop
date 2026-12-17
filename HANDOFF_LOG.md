@@ -2,6 +2,11 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 46: Bộ môn và tạo lớp, sửa lỗi sau rà soát (không có SQL)
+- Công việc bộ môn: lưu lại sau lỗi thì sửa việc đã tạo (không tạo việc thứ hai), người phụ trách ghi bằng upsert; xoá việc thì xoá dòng việc trước rồi mới dọn file.
+- Lịch bộ môn: lỗi tải lịch dạy chung báo ra (chỉ bỏ qua khi chưa có hàm 0016). Tiến độ học kỳ: tick lỗi hiện thông báo.
+- Tạo lớp: bấm Tạo lại sau lỗi bước xếp lịch thì làm tiếp lớp đã tạo; `setupClass` không ghi `class_schedules` lần hai.
+
 ## 2026-12-17 · Claude B — Bước 45: Bảng điểm và điểm danh, sửa lỗi sau rà soát (không có SQL)
 - Bảng điểm: xuất "Phiếu điểm GK–CK" và các bạn đã chọn luôn lấy cả lớp, không bị ô tìm kiếm lọc mất; Esc trong ô điểm huỷ thật (trước đây vẫn lưu); tên file xuất theo ngày giờ VN.
 - Điểm danh: đọc theo trang (`fetchAllRows`, lớp đông nhiều buổi không mất dữ liệu quá 1000 dòng, cả ở "Xuất cả lớp"); lỗi tải hiện "Chưa tải được" thay vì "Lớp chưa có buổi học"; nút "Cả lớp có mặt" chỉ điền các bạn chưa điểm danh (không đè vắng / QR); ô ngày chỉ lưu khi gõ đủ ngày; lỗi lưu chỉ trả lại các ô vừa bấm.
