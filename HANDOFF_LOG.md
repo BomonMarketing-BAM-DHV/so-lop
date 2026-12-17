@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 43: Lịch và Việc của tôi, sửa lỗi sau rà soát (migration 0032)
+- 0032: `calendar_export_items` bỏ nhánh `gradedue-` (0031 làm hạn nộp điểm hiện 2 lần, vì route đã gọi `calendar_export_grade_items`). Đã chạy lên Supabase.
+- `.ics`: thoát dấu `;` đúng chuẩn (`\\;`), việc đã xong (tiêu đề "✓") không đặt nhắc.
+- Việc của tôi: lưu lỗi thì tải lại (không còn hiện đã lưu mà chưa lưu); "Đọc lại hết" email lỗi thì đọc tiếp email sau.
+- Ô Hôm nay báo lỗi tải thay vì "không có buổi dạy"; trang Lịch xoá thông báo lỗi cũ khi tải được.
+
 ## 2026-12-17 · Claude B — Bước 42: Sửa lỗi Minh chứng và Kê khai sau khi rà (không có SQL)
 - Kê khai chỉ lấy minh chứng của mình (`isMine`: tự tải lên hoặc đã xác nhận thẻ), trưởng bộ môn không kê khai nhầm minh chứng việc bộ môn của người khác; bảng kê Excel ghi đúng "Xem với tư cách trưởng bộ môn".
 - Lọc theo kỳ dùng `inPeriod` (ngày diễn ra, không có thì ngày tải lên theo giờ VN) ở Kho và Kê khai.

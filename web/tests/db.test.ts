@@ -1981,3 +1981,24 @@ describe("0031: lịch xuất có Việc của tôi, ngày thi, hạn nộp đi�
     expect(await as(T7, `select app_schema_version() v`)).toEqual([{ v: 31 }]);
   });
 });
+
+describe("0032: lịch xuất không lặp hạn nộp điểm", () => {
+  const T7 = "00000000-0000-0000-0000-000000000071";
+  beforeAll(async () => {
+    await db.exec(sql("0032_lich_bo_trung.sql"));
+  });
+  it("hạn nộp điểm chỉ còn từ calendar_export_grade_items; việc và ngày thi vẫn có", async () => {
+    const token = (await as<{ t: string }>(T7, `select calendar_export_enable() t`))[0].t;
+    const items = await as<{ uid: string; title: string }>(null, `select * from calendar_export_items($1)`, [token]);
+    expect(items.some((i) => i.uid.startsWith("gradedue-"))).toBe(false);
+    expect(items.some((i) => i.uid.startsWith("exam-"))).toBe(true);
+    expect(items.some((i) => i.uid.startsWith("item-"))).toBe(true);
+    const grades = await as<{ title: string }>(null, `select * from calendar_export_grade_items($1)`, [token]);
+    expect(grades.filter((g) => g.title.startsWith("Hạn nộp điểm: DEMO01"))).toHaveLength(1);
+    await as(T7, `select calendar_export_disable()`);
+  });
+  it("phiên bản 32; chạy lại vẫn được", async () => {
+    await db.exec(sql("0032_lich_bo_trung.sql"));
+    expect(await as(T7, `select app_schema_version() v`)).toEqual([{ v: 32 }]);
+  });
+});

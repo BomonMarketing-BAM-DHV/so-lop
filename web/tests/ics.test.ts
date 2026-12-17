@@ -53,7 +53,7 @@ describe("xuất lịch .ics", () => {
     expect(ics).toContain("DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101");
     expect(ics).toContain("UID:session-1@so-lop.test");
     expect(ics).toContain("DTSTAMP:20261210T010203Z");
-    expect(ics).toContain("SUMMARY:Việc: Nộp đề thi\; đáp án");
+    expect(ics).toContain("SUMMARY:Việc: Nộp đề thi\\; đáp án");
     expect(ics).toContain("TRIGGER:-P1D");
     expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(3);
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
@@ -66,6 +66,8 @@ describe("xuất lịch .ics", () => {
     ], { name: "Sổ lớp", host: "so-lop.test" });
     expect(x.match(/TRIGGER:/g)).toEqual(["TRIGGER:"]);
     expect(x).toContain("TRIGGER:-PT15H");
+    const done = buildIcs([{ uid: "item-1", kind: "task", title: "✓ Việc: Nộp BM01", starts_at: null, ends_at: null, all_day: true, on_date: "2027-01-10", location: null, description: null }], { name: "x", host: "h" });
+    expect(done).not.toContain("VALARM");
   });
 
   it("đọc lại được bằng parser .ics của app (khứ hồi)", () => {
@@ -78,7 +80,7 @@ describe("xuất lịch .ics", () => {
     const folded = foldLine(line);
     for (const l of folded.split("\r\n")) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(75);
     expect(folded.split("\r\n").map((l, i) => (i ? l.slice(1) : l)).join("")).toBe(line);
-    expect(icsText("a,b;c\\d\ne")).toBe("a\\,b\;c\\\\d\\ne");
+    expect(icsText("a,b;c\\d\ne")).toBe("a\\,b\\;c\\\\d\\ne");
   });
 
   it("link đăng ký cho Google / iPhone / Outlook", () => {

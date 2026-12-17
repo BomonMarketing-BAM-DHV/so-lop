@@ -78,9 +78,10 @@ export function MyWork() {
   async function act(fn: () => Promise<unknown>) {
     try {
       await fn();
-      await load();
     } catch (e) {
       setErr(viError(e));
+    } finally {
+      await load(); // lỗi thì màn hình về đúng dữ liệu đã lưu
     }
   }
 
@@ -290,12 +291,14 @@ function StuckMails({ mails, ai, onChange }: { mails: MailItem[]; ai: boolean; o
   for (const m of mails) if (m.error) count.set(m.error, (count.get(m.error) ?? 0) + 1);
   const common = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const note = stuckNote(mails);
-  // Đọc lại lần lượt từng email (không song song, đỡ chạm giới hạn lượt của Google); lỗi thì dừng
+  // Đọc lại lần lượt từng email (không song song, đỡ chạm giới hạn lượt của Google); email lỗi thì bỏ qua, đọc tiếp
   const readAll = () => {
     setBusy(true);
     onChange(async () => {
       try {
-        for (const m of mails) await processMail(m.id);
+        let failed: unknown = null;
+        for (const m of mails) await processMail(m.id).catch((e) => { failed ??= e; });
+        if (failed) throw failed;
       } finally {
         setBusy(false);
       }

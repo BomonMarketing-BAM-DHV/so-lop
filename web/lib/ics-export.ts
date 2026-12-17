@@ -15,7 +15,7 @@ export type ExportItem = {
 
 /** Thoát ký tự đặc biệt trong giá trị TEXT. */
 export function icsText(s: string) {
-  return s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
 /** Gập dòng dài quá 75 byte (UTF-8), không cắt đôi ký tự tiếng Việt. */
@@ -76,7 +76,7 @@ export function buildIcs(items: ExportItem[], opts: { name: string; host: string
     const alarm = ALARM[it.kind];
     // Cả ngày: hạn chót / việc nhắc 9 giờ sáng hôm trước; buổi dạy, sự kiện cả ngày không nhắc.
     const trigger = it.all_day || !it.starts_at ? (it.kind === "deadline" || it.kind === "task" ? "-PT15H" : null) : alarm;
-    if (trigger) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(it.title)}`, `TRIGGER:${trigger}`, "END:VALARM");
+    if (trigger && !it.title.startsWith("✓")) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(it.title)}`, `TRIGGER:${trigger}`, "END:VALARM");
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");
