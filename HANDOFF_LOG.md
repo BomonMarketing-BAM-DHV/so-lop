@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 37: Đợt kê khai cuối năm, tính giờ theo BM01 (PR 5 của phân hệ Minh chứng, migration 0029)
+- SQL `0029_dot_ke_khai.sql` (bản chạy một lần `supabase/nang-cap/2026-12-17-dot-ke-khai.sql`): bảng `declarations`, `declaration_lines`, RLS chủ sở hữu.
+- `/viec/ke-khai`: tạo đợt (mặc định cả năm), 4 phần BM01, danh mục định mức phần III / IV, tổng giờ chuẩn, gắn minh chứng từ Kho, danh sách minh chứng trong kỳ chưa kê khai.
+- Xuất Excel bản nháp BM01 (`web/lib/declaration-export.ts`) và ZIP minh chứng đã gắn. Link "Kê khai" ở Việc của tôi.
+- Kiểm thử: `tests/db.test.ts` (2 ca 0029), `tests/declaration.test.ts` (6 ca).
+
 ## 2026-12-17 · Claude B — Bước 36: Dùng lại kho minh chứng: Excel, ZIP, báo cáo tháng (PR 4 của phân hệ Minh chứng, không có SQL)
 - Kho minh chứng: lọc khoảng ngày; Xuất bảng kê Excel và Tải ZIP theo bộ lọc (`web/lib/evidence-export.ts`, thêm `fflate`); số thứ tự file trong ZIP trùng cột STT.
 - Tổng hợp theo người tải lên (trưởng / phó bộ môn thấy minh chứng công việc bộ môn của người khác).

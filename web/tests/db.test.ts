@@ -1864,3 +1864,51 @@ describe("0028: gắn thẻ người cùng làm vào minh chứng và xác nhậ
     expect(await as(U, `select count(*)::int n from evidence_tags`)).toEqual([{ n: 3 }]);
   });
 });
+
+describe("0029: đợt kê khai và tính giờ", () => {
+  const P = "00000000-0000-0000-0000-000000002901"; // giảng viên
+  const Q = "00000000-0000-0000-0000-000000002902"; // giảng viên khác
+  let K = "";
+
+  beforeAll(async () => {
+    await db.exec(sql("0029_dot_ke_khai.sql"));
+    for (const [id, mail] of [[P, "gv2901@example.com"], [Q, "gv2902@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [mail]);
+      await signUp(id, mail);
+    }
+    K = (await as<{ id: string }>(P, `insert into declarations (title, from_date, to_date) values ('Năm 2026', '2026-01-01', '2026-12-31') returning id`))[0].id;
+  });
+
+  it("chủ đợt thêm dòng các phần; người khác không thấy, không ghi được vào đợt của người khác", async () => {
+    await as(P, `insert into declaration_lines (declaration_id, section, content, hours) values ($1, 'giang_day', 'HK II 2025-2026', 324)`, [K]);
+    await as(P, `insert into declaration_lines (declaration_id, section, code, content, unit, quantity, rate, hours) values ($1, 'huong_dan', '1.3a', 'Hướng dẫn BCTT', 'Khóa luận', 9, 3.125, 28.125)`, [K]);
+    await as(P, `insert into declaration_lines (declaration_id, section, code, content, unit, quantity, rate, hours) values ($1, 'hanh_chinh', '3', 'Dự giờ', 'Buổi', 3, 4, 12)`, [K]);
+    expect(await as(P, `select section, hours::float h from declaration_lines order by section`)).toEqual([
+      { section: "giang_day", h: 324 }, { section: "hanh_chinh", h: 12 }, { section: "huong_dan", h: 28.125 }]);
+    expect(await as(Q, `select id from declarations`)).toEqual([]);
+    expect(await as(Q, `select id from declaration_lines`)).toEqual([]);
+    await expect(as(Q, `insert into declaration_lines (declaration_id, section, content) values ($1, 'nckh', 'x')`, [K])).rejects.toThrow(/row-level/);
+    await expect(as(P, `insert into declaration_lines (declaration_id, section, content) values ($1, 'khac', 'x')`, [K])).rejects.toThrow(/check/);
+    await expect(as(P, `insert into declaration_lines (declaration_id, section, content, hours) values ($1, 'nckh', 'x', -1)`, [K])).rejects.toThrow(/check/);
+    await expect(as(P, `insert into declarations (title, from_date, to_date) values ('Sai', '2026-12-31', '2026-01-01')`)).rejects.toThrow(/check/);
+    await expect(as(null, `select id from declarations`)).rejects.toThrow();
+  });
+
+  it("không đổi được chủ; sửa dòng thì đợt cập nhật thời điểm; xoá đợt xoá dòng; phiên bản 29; chạy lại vẫn được", async () => {
+    const before = (await as<{ t: string }>(P, `select updated_at::text t from declarations where id = $1`, [K]))[0].t;
+    await new Promise((r) => setTimeout(r, 5));
+    await as(P, `update declaration_lines set hours = 330 where section = 'giang_day'`);
+    const after = (await as<{ t: string }>(P, `select updated_at::text t from declarations where id = $1`, [K]))[0].t;
+    expect(after > before).toBe(true);
+    await expect(as(P, `update declarations set owner_id = $1 where id = $2`, [Q, K])).rejects.toThrow(/row-level|Không đổi được/);
+    const fk = await db.query<{ c: string }>(`select c.conname c from pg_constraint c
+      where c.contype = 'f' and c.conrelid in ('public.declarations'::regclass, 'public.declaration_lines'::regclass)
+        and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] @> c.conkey)`);
+    expect(fk.rows).toEqual([]);
+    await db.exec(sql("0029_dot_ke_khai.sql"));
+    expect(await as(P, `select app_schema_version() v`)).toEqual([{ v: 29 }]);
+    expect(await as(P, `select count(*)::int n from declaration_lines`)).toEqual([{ n: 3 }]);
+    await as(P, `delete from declarations where id = $1`, [K]);
+    expect(await as(P, `select count(*)::int n from declaration_lines`)).toEqual([{ n: 0 }]);
+  });
+});
