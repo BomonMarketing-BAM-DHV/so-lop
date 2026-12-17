@@ -1,9 +1,11 @@
 "use client";
-// Ô "Hôm nay" ở Dashboard (0016): buổi dạy hôm nay + việc còn tồn (chưa điểm danh, đơn chờ duyệt, bài chưa chấm, khiếu nại điểm).
-import { AlertTriangle, ClipboardCheck, FileCheck2, Inbox, MapPin, PenLine, Sun } from "lucide-react";
+// Ô "Hôm nay" ở Dashboard (0016): buổi dạy hôm nay + việc còn tồn (chưa điểm danh, đơn chờ duyệt, bài chưa chấm, khiếu nại điểm)
+// + minh chứng đồng nghiệp gắn thẻ đang chờ mình xác nhận (0028).
+import { AlertTriangle, ClipboardCheck, Tags, FileCheck2, Inbox, MapPin, PenLine, Sun } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchAgendaAll, type AgendaItem } from "@/lib/agenda";
+import { fetchPending } from "@/lib/evidence";
 import { todayVN } from "@/lib/schedule";
 import { sb } from "@/lib/supabase/client";
 import { Card, Skeleton } from "./ui";
@@ -23,15 +25,18 @@ const timeOf = (s: AgendaItem) =>
 export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
   const [rows, setRows] = useState<TodayRow[] | null>(null);
   const [items, setItems] = useState<AgendaItem[]>([]);
+  const [tags, setTags] = useState(0);
   useEffect(() => {
     let alive = true;
     const d = todayVN();
     Promise.all([
       sb().rpc("my_today").then(({ data, error }) => (error ? [] : ((data ?? []) as TodayRow[]))),
       fetchAgendaAll(d, d).catch(() => [] as AgendaItem[]),
-    ]).then(([r, a]) => {
+      fetchPending().then((p) => p?.length ?? 0, () => 0),
+    ]).then(([r, a, t]) => {
       if (!alive) return;
       setRows(r);
+      setTags(t);
       setItems(a.filter((x) => x.at_date === d && (x.kind === "session" || x.kind === "grade")));
     });
     return () => {
@@ -49,7 +54,7 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
     );
   const sessions = items.filter((x) => x.kind === "session").sort((a, b) => (a.start_time ?? "").localeCompare(b.start_time ?? "") || (a.period_from ?? 0) - (b.period_from ?? 0));
   const grades = items.filter((x) => x.kind === "grade");
-  const empty = !sessions.length && !grades.length && !rows.length;
+  const empty = !sessions.length && !grades.length && !rows.length && !tags;
   return (
     <Card className="space-y-2.5 p-4" aria-labelledby="today-h">
       <h2 id="today-h" className="flex items-center gap-2 font-semibold"><Sun size={17} className="text-amber-300" aria-hidden /> Hôm nay
@@ -72,7 +77,7 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
           ))}
         </ul>
       )}
-      {(grades.length > 0 || rows.length > 0) && (
+      {(grades.length > 0 || rows.length > 0 || tags > 0) && (
         <ul className="space-y-1">
           {grades.map((g) => (
             <li key={`g-${g.class_id}`}>
@@ -93,6 +98,14 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
               </li>
             );
           })}
+          {tags > 0 && (
+            <li>
+              <Link href="/viec/minh-chung" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-white/[0.06]">
+                <Tags size={15} className="text-amber-200" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{tags} minh chứng đồng nghiệp gắn thẻ, chờ xác nhận</span>
+              </Link>
+            </li>
+          )}
         </ul>
       )}
     </Card>

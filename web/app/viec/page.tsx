@@ -1,10 +1,11 @@
 import { TeacherShell } from "@/components/app-shell";
+import { ViecHeader } from "@/components/viec-header";
 import { MyWork } from "@/components/my-work";
 
 export default function MyWorkPage() {
   return (
     <TeacherShell>
-      <h1 className="mb-3 text-xl font-semibold">Việc của tôi</h1>
+      <ViecHeader title="Việc của tôi" />
       <MyWork />
     </TeacherShell>
   );

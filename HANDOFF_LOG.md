@@ -2,6 +2,10 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 39: Gom nhóm trang Việc của tôi (tối ưu luồng, không có SQL)
+- Thanh tab chung Việc · Báo cáo tháng · Minh chứng · Kê khai trên cả 4 trang (`web/components/viec-header.tsx`), tab Minh chứng hiện số thẻ chờ xác nhận; bỏ các link rời ở đầu Việc của tôi.
+- Ô Hôm nay ở trang Lớp học thêm dòng "N minh chứng đồng nghiệp gắn thẻ, chờ xác nhận".
+
 ## 2026-12-17 · Claude B — Bước 38: Tổng hợp minh chứng và kê khai cho trưởng bộ môn (PR 6 của phân hệ Minh chứng, migration 0030)
 - SQL `0030_tong_hop_bo_mon.sql` (bản chạy một lần `supabase/nang-cap/2026-12-17-tong-hop-bo-mon.sql`): RPC `dept_evidence_summary`, chỉ trả số liệu, không trả nội dung.
 - Tab "Minh chứng & kê khai" ở Bộ môn (chỉ trưởng bộ môn / quản trị), chọn kỳ, xuất Excel.
