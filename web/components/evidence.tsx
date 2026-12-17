@@ -2,9 +2,10 @@
 // Minh chứng (0027): khung "Minh chứng" trong một việc (Việc của tôi, công việc bộ môn) và trang Kho minh chứng.
 // Chụp ảnh / chọn file / gắn link → chọn loại + ngày diễn ra → lưu. Người tải lên sửa / xoá được;
 // trưởng / phó bộ môn chỉ xem minh chứng của công việc bộ môn.
-import { Camera, Check, ExternalLink, FileText, ImageIcon, Link2, Pencil, Search, ShieldCheck, Trash2, Upload, Users } from "lucide-react";
+import { Camera, Check, Download, ExternalLink, FileSpreadsheet, FileText, ImageIcon, Link2, Pencil, Search, ShieldCheck, Trash2, Upload, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeUrl } from "@/lib/dept";
+import { downloadExcel, downloadZip, exportRows } from "@/lib/evidence-export";
 import {
   addEvidenceFile, addEvidenceLink, CATEGORIES, categoryLabel, colleagueName, deleteEvidence, fetchColleagues, fetchEvidence, filterEvidence,
   guessCategory, openEvidence, roleLabel, tagSummary, todayVN, updateEvidence, type Category, type Evidence, type Target,
@@ -267,6 +268,10 @@ export function EvidenceStore({ uid }: { uid: string }) {
   const [editing, setEditing] = useState<Evidence | null>(null);
   const [tagging, setTagging] = useState<Evidence[] | null>(null);
   const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [exporting, setExporting] = useState("");
+  const [info, setInfo] = useState("");
 
   useEffect(() => {
     fetchColleagues().then((l) => setNames(new Map(l.map((c) => [c.user_id, colleagueName(c)]))), () => {});
@@ -287,7 +292,13 @@ export function EvidenceStore({ uid }: { uid: string }) {
   }, [load]);
 
   const hasOthers = (list ?? []).some((e) => e.owner_id !== uid);
-  const base = useMemo(() => (list ?? []).filter((e) => !onlyMine || e.owner_id === uid), [list, onlyMine, uid]);
+  const base = useMemo(() => (list ?? []).filter((e) => (!onlyMine || e.owner_id === uid)
+    && (!from || (e.happened_on ?? "") >= from) && (!to || (e.happened_on ?? "9999") <= to)), [list, onlyMine, uid, from, to]);
+  const byOwner = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of base) if (e.owner_id !== uid) m.set(e.owner_id, (m.get(e.owner_id) ?? 0) + 1);
+    return [...m].sort((a, b) => b[1] - a[1]);
+  }, [base, uid]);
   const shown = useMemo(() => filterEvidence(base, cat, q), [base, cat, q]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -295,6 +306,29 @@ export function EvidenceStore({ uid }: { uid: string }) {
     return m;
   }, [base, q]);
 
+  const stamp = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10);
+  async function exportExcel() {
+    setInfo("");
+    try {
+      await downloadExcel(`Bang ke minh chung ${stamp()}.xlsx`, exportRows(shown, uid, (id) => names.get(id)));
+    } catch (e) {
+      setErr(viError(e));
+    }
+  }
+  async function exportZip() {
+    setInfo("");
+    const bytes = shown.reduce((a, e) => a + (e.size_bytes ?? 0), 0);
+    if (bytes > 300 * 1048576 && !confirm(`Các file đang lọc nặng khoảng ${mb(bytes)}. Tải ZIP có thể lâu và tốn dung lượng điện thoại. Tiếp tục?`)) return;
+    setExporting("Đang chuẩn bị…");
+    try {
+      const failed = await downloadZip(`Minh chung ${stamp()}.zip`, shown, (d, t) => setExporting(`Đang tải ${d}/${t} file…`));
+      setInfo(failed ? `Đã tải ZIP; ${failed} file không tải được (thử mở riêng từng file).` : "Đã tải ZIP. Số thứ tự tên file trùng cột STT của bảng kê Excel.");
+    } catch (e) {
+      setErr(viError(e));
+    } finally {
+      setExporting("");
+    }
+  }
   if (missing) return <p className="rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100 ring-1 ring-amber-300/30">{NEED_SQL}</p>;
   if (!list) return <Spinner label="Đang tải kho minh chứng…" />;
   return (
@@ -322,12 +356,35 @@ export function EvidenceStore({ uid }: { uid: string }) {
           <AddEvidence uid={uid} target={{}} onAdded={load} />
         </div>
       )}
+      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+        <span>Ngày diễn ra từ</span>
+        <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-auto py-1.5" aria-label="Từ ngày" />
+        <span>đến</span>
+        <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-auto py-1.5" aria-label="Đến ngày" />
+        {(from || to) && <button type="button" className="text-xs text-cyan-300 hover:underline" onClick={() => { setFrom(""); setTo(""); }}>Bỏ lọc ngày</button>}
+      </div>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo loại">
         <Chip on={!cat} onClick={() => setCat("")}>Tất cả <span className="text-slate-400">{filterEvidence(base, "", q).length}</span></Chip>
         {CATEGORIES.filter((c) => counts.get(c.v)).map((c) => (
           <Chip key={c.v} on={cat === c.v} onClick={() => setCat(cat === c.v ? "" : c.v)}>{c.label} <span className="text-slate-400">{counts.get(c.v)}</span></Chip>
         ))}
       </div>
+      {shown.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" onClick={exportExcel} disabled={!!exporting}><FileSpreadsheet size={14} aria-hidden /> Xuất bảng kê Excel ({shown.length})</Button>
+          <Button variant="secondary" onClick={exportZip} disabled={!!exporting}><Download size={14} aria-hidden /> {exporting || `Tải ZIP các file (${shown.filter((e) => e.kind === "file").length})`}</Button>
+          <span className="text-xs text-slate-400">Theo bộ lọc đang chọn. Dùng để nộp kèm bản kê khai.</span>
+        </div>
+      )}
+      {info && <p className="text-sm text-emerald-300" role="status">{info}</p>}
+      {byOwner.length > 0 && !onlyMine && (
+        <details className="rounded-xl bg-white/[0.03] p-3 text-sm ring-1 ring-white/10">
+          <summary className="cursor-pointer text-slate-200">Tổng hợp theo người tải lên ({byOwner.length} người)</summary>
+          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+            {byOwner.map(([id, n]) => <li key={id} className="flex justify-between gap-2 text-slate-300"><span className="truncate">{names.get(id) ?? "Đồng nghiệp"}</span><span>{n}</span></li>)}
+          </ul>
+        </details>
+      )}
       <ErrorText>{err}</ErrorText>
       {shown.length === 0 ? (
         <p className="text-sm text-slate-400">{list.length === 0 ? "Chưa có minh chứng nào. Mở một việc và bấm Chụp ảnh / Chọn file, hoặc thêm minh chứng riêng ở trên." : "Không có minh chứng khớp bộ lọc."}</p>
