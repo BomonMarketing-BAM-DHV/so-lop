@@ -38,6 +38,7 @@ export async function POST(req: Request) {
 
   webpush.setVapidDetails(process.env.VAPID_SUBJECT || "https://so-lop-two.vercel.app", pub, priv);
   const gone: string[] = [];
+  const ok = new Set<string>();
   let sent = 0;
   await Promise.all(
     ((data ?? []) as Row[]).map(async (r) => {
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
           { TTL: 6 * 3600, urgency: "normal" },
         );
         sent++;
+        ok.add(r.notification_id);
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
         if (code === 404 || code === 410) gone.push(r.endpoint);
@@ -59,5 +61,11 @@ export async function POST(req: Request) {
     }),
   );
   if (gone.length) await sb.rpc("push_drop", { p_secret: secret, p_endpoints: [...new Set(gone)] });
+  // 0033: chỉ đánh dấu đã đẩy khi gửi được tới ít nhất một thiết bị; còn lại lần chạy sau (10 phút) gửi lại.
+  // Thông báo mà mọi thiết bị đều đã gỡ (404/410) cũng đánh dấu, để không lặp.
+  const all = new Set(((data ?? []) as Row[]).map((r) => r.notification_id));
+  const live = new Set(((data ?? []) as Row[]).filter((r) => !gone.includes(r.endpoint)).map((r) => r.notification_id));
+  const done = [...all].filter((id) => ok.has(id) || !live.has(id));
+  if (done.length) await sb.rpc("push_mark_sent", { p_secret: secret, p_ids: done });
   return json({ sent, dropped: gone.length });
 }

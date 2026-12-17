@@ -2,6 +2,10 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 49: Nhắc việc gửi lỗi thì gửi lại (migration 0033)
+- 0033: `push_run` không đánh dấu `pushed_at` trước khi gửi; thêm `push_mark_sent(secret, ids)`. Route `/api/push/run` đánh dấu nhắc đã gửi được tới ít nhất một thiết bị (hoặc mọi thiết bị đã gỡ); lỗi tạm thời thì 10 phút sau gửi lại, trong 6 giờ. Đã chạy lên Supabase.
+- Web Push vẫn chưa chạy trên production vì Vercel chưa có VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (thầy tạo ở Quản trị → "Nhắc việc khi đã tắt app").
+
 ## 2026-12-17 · Claude B — Bước 48: Nhập Excel, đọc email, script Gmail (không có SQL)
 - Nhập danh sách: MSSV dài lưu dạng số không còn thành "2.2732E+12" (`readSheetRows` lấy lại số nguyên).
 - `/api/ai/mail` nhánh .ics: kiểm tra đăng nhập thật (`auth.getUser`) và chặn thân quá 6 MB.

@@ -28,6 +28,7 @@ export const SQL_STEPS: SqlStep[] = [
   { v: 30, file: "2026-12-17-tong-hop-bo-mon.sql", label: "Tổng hợp minh chứng, kê khai cho trưởng bộ môn", probe: () => atLeast(30) },
   { v: 31, file: "2026-12-17-lich-xuat-them.sql", label: "Lịch xuất có Việc của tôi, ngày thi, hạn nộp điểm", probe: () => atLeast(31) },
   { v: 32, file: "2026-12-17-lich-bo-trung.sql", label: "Lịch xuất không lặp hạn nộp điểm", probe: () => atLeast(32) },
+  { v: 33, file: "2026-12-17-nhac-viec-gui-lai.sql", label: "Nhắc việc gửi lỗi thì gửi lại", probe: () => atLeast(33) },
 ];
 
 /** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */

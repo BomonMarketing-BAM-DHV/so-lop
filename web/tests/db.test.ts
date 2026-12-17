@@ -2002,3 +2002,29 @@ describe("0032: lịch xuất không lặp hạn nộp điểm", () => {
     expect(await as(T7, `select app_schema_version() v`)).toEqual([{ v: 32 }]);
   });
 });
+
+describe("0033: nhắc việc chỉ đánh dấu đã đẩy sau khi gửi được", () => {
+  const T7 = "00000000-0000-0000-0000-000000000071";
+  let secret = "";
+  beforeAll(async () => {
+    await db.exec(sql("0033_nhac_viec_gui_lai.sql"));
+    await db.query(`update push_config set secret = repeat('a', 64)`);
+    secret = "a".repeat(64);
+    await db.query(`insert into push_subscriptions (endpoint, user_id, p256dh, auth) values ('https://fcm.googleapis.com/x', $1, 'k', 'a') on conflict do nothing`, [T7]);
+    await db.query(`insert into notifications (id, user_id, kind, title) values ('00000000-0000-0000-0000-0000000033aa', $1, 'task', 'Nhắc thử')`, [T7]);
+  });
+  it("push_run trả nhắc nhưng chưa đánh dấu; push_mark_sent đánh dấu, lần sau không trả lại", async () => {
+    const id = "00000000-0000-0000-0000-0000000033aa";
+    const first = await as<{ notification_id: string }>(null, `select * from push_run($1)`, [secret]);
+    expect(first.some((r) => r.notification_id === id)).toBe(true);
+    const again = await as<{ notification_id: string }>(null, `select * from push_run($1)`, [secret]);
+    expect(again.some((r) => r.notification_id === id)).toBe(true);
+    expect(await as(null, `select push_mark_sent($1, array[$2]::uuid[]) n`, [secret, id])).toEqual([{ n: 1 }]);
+    const after = await as<{ notification_id: string }>(null, `select * from push_run($1)`, [secret]);
+    expect(after.some((r) => r.notification_id === id)).toBe(false);
+  });
+  it("sai mã thì từ chối; phiên bản 33", async () => {
+    await expect(as(null, `select push_mark_sent($1, '{}')`, ["b".repeat(64)])).rejects.toThrow(/Sai mã/);
+    expect(await as(T7, `select app_schema_version() v`)).toEqual([{ v: 33 }]);
+  });
+});
