@@ -1912,3 +1912,45 @@ describe("0029: đợt kê khai và tính giờ", () => {
     expect(await as(P, `select count(*)::int n from declaration_lines`)).toEqual([{ n: 0 }]);
   });
 });
+
+describe("0030: tổng hợp minh chứng và kê khai cho trưởng bộ môn", () => {
+  const H = "00000000-0000-0000-0000-000000003001"; // trưởng bộ môn
+  const M = "00000000-0000-0000-0000-000000003002"; // thành viên
+  const O = "00000000-0000-0000-0000-000000003003"; // giảng viên ngoài bộ môn
+  let D = "";
+
+  beforeAll(async () => {
+    await db.exec(sql("0030_tong_hop_bo_mon.sql"));
+    for (const [id, mail] of [[H, "gv3001@example.com"], [M, "gv3002@example.com"], [O, "gv3003@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [mail]);
+      await signUp(id, mail);
+    }
+    D = (await as<{ id: string }>(T1, `select create_department('BM Tổng hợp') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2, 'head')`, [D, H]);
+    await as(T1, `select dept_set_member($1, $2)`, [D, M]);
+    await as(M, `insert into evidence (kind, title, url, category, happened_on) values ('link', 'Kỷ yếu', 'https://a.vn', 'xuat_ban', '2026-05-01'), ('link', 'Cũ', 'https://b.vn', 'khac', '2025-05-01')`);
+    const e = (await as<{ id: string }>(M, `select id from evidence where title = 'Kỷ yếu'`))[0].id;
+    await as(M, `insert into evidence_tags (evidence_id, user_id, role) values ($1, $2, 'dong_tac_gia')`, [e, H]);
+    const k = (await as<{ id: string }>(M, `insert into declarations (title, from_date, to_date) values ('Năm 2026', '2026-01-01', '2026-12-31') returning id`))[0].id;
+    await as(M, `insert into declaration_lines (declaration_id, section, content, hours) values ($1, 'giang_day', 'Giảng', 300), ($1, 'nckh', 'Bài', 150)`, [k]);
+    await as(M, `insert into declaration_lines (declaration_id, section, content, quantity, rate, hours) values ($1, 'hanh_chinh', 'Dự giờ', 3, 4, 0)`, [k]);
+  });
+
+  it("trưởng bộ môn thấy số liệu từng người trong kỳ; thành viên và người ngoài không gọi được", async () => {
+    const rows = await as<Record<string, unknown>>(H, `select user_id, evidence_count, by_category, tags_confirmed, tags_pending, declaration_title,
+      h_giang_day::float g, h_nckh::float n, h_hanh_chinh::float hc, h_tong::float t from dept_evidence_summary($1, '2026-01-01', '2026-12-31')`, [D]);
+    const m = rows.find((r) => r.user_id === M)!;
+    expect(m).toMatchObject({ evidence_count: 1, by_category: { xuat_ban: 1 }, declaration_title: "Năm 2026", g: 300, n: 150, hc: 12, t: 354 });
+    expect(rows.find((r) => r.user_id === H)).toMatchObject({ evidence_count: 0, tags_pending: 1, tags_confirmed: 0, declaration_title: null, t: 0 });
+    expect(rows.some((r) => r.user_id === O)).toBe(false);
+    await expect(as(M, `select * from dept_evidence_summary($1, '2026-01-01', '2026-12-31')`, [D])).rejects.toThrow(/trưởng bộ môn/);
+    await expect(as(O, `select * from dept_evidence_summary($1, '2026-01-01', '2026-12-31')`, [D])).rejects.toThrow(/trưởng bộ môn/);
+    await expect(as(H, `select * from dept_evidence_summary($1, '2026-12-31', '2026-01-01')`, [D])).rejects.toThrow(/Khoảng ngày/);
+    await expect(as(null, `select * from dept_evidence_summary($1, '2026-01-01', '2026-12-31')`, [D])).rejects.toThrow();
+  });
+
+  it("phiên bản 30; chạy lại vẫn được", async () => {
+    await db.exec(sql("0030_tong_hop_bo_mon.sql"));
+    expect(await as(H, `select app_schema_version() v`)).toEqual([{ v: 30 }]);
+  });
+});
