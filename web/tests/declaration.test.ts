@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogOf, evidenceText, guessSection, lineHours, thisYearPeriod, totals, unattached, type Line } from "@/lib/declaration";
+import { alreadyListed, catalogOf, classLine, overlapsPeriod, evidenceText, guessSection, lineHours, thisYearPeriod, totals, unattached, type Line } from "@/lib/declaration";
 import { declarationRows } from "@/lib/declaration-export";
 import type { Evidence } from "@/lib/evidence";
 
@@ -43,5 +43,25 @@ describe("lib/declaration", () => {
     expect(line[8]).toBe("002, 001");
     expect(rows.find((r) => r[2] === "Cộng phần III")![6]).toBe(6.25);
     expect(rows.find((r) => String(r[2]).startsWith("Tổng giờ chuẩn"))![6]).toBe(6.25);
+  });
+});
+
+describe("lấy lớp đã dạy", () => {
+  const c = { id: "1", section_code: "MAR42107", label: "Chiều T2", school: "ĐH Hùng Vương", course_code: "MAR421", course_name: "IMC", students: 42, periods: 45, start: "2026-09-07", end: "2026-12-20" };
+  it("giao kỳ: thiếu ngày thì vẫn tính", () => {
+    expect(overlapsPeriod(c, "2026-01-01", "2026-12-31")).toBe(true);
+    expect(overlapsPeriod(c, "2027-01-01", "2027-06-30")).toBe(false);
+    expect(overlapsPeriod({ start: null, end: null }, "2027-01-01", "2027-06-30")).toBe(true);
+  });
+  it("dòng mục I: số tiết × hệ số 1", () => {
+    const l = classLine(c);
+    expect(l.section).toBe("giang_day");
+    expect(l.content).toBe("IMC — lớp MAR42107 (Chiều T2, ĐH Hùng Vương), sĩ số 42");
+    expect(lineHours(l)).toBe(45);
+    expect(classLine({ ...c, periods: null }).rate).toBeNull();
+  });
+  it("nhận ra lớp đã có", () => {
+    expect(alreadyListed(c, [{ section: "giang_day", content: "IMC — lớp mar42107" }])).toBe(true);
+    expect(alreadyListed(c, [{ section: "nckh", content: "MAR42107" }])).toBe(false);
   });
 });

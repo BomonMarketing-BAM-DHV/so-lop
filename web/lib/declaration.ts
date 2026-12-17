@@ -162,3 +162,78 @@ export async function deleteLine(id: string) {
   const { error } = await sb().from("declaration_lines").delete().eq("id", id);
   if (error) throw error;
 }
+
+/* ── Mục I: lấy lớp đã dạy trong kỳ ─────────────────────────────── */
+
+export type TaughtClass = {
+  id: string; section_code: string; label: string | null; school: string | null;
+  course_code: string; course_name: string; students: number;
+  /** Số tiết theo CTĐT (LT + TH); không có thì tín chỉ × 15; không có nữa thì null. */
+  periods: number | null;
+  start: string | null; end: string | null;
+};
+
+/** Lớp có giao với kỳ kê khai không. Thiếu ngày thì coi như có (để người dùng tự bỏ chọn). */
+export function overlapsPeriod(c: Pick<TaughtClass, "start" | "end">, from: string, to: string) {
+  if (c.start && c.start > to) return false;
+  if (c.end && c.end < from) return false;
+  return true;
+}
+
+/** Dòng mục I cho một lớp: số tiết × hệ số 1, người dùng sửa hệ số nếu lớp đông hay ngoài giờ. */
+export function classLine(c: TaughtClass): LineInput {
+  const where = [c.label, c.school].filter(Boolean).join(", ");
+  return {
+    section: "giang_day",
+    code: c.course_code || null,
+    content: `${c.course_name} — lớp ${c.section_code}${where ? ` (${where})` : ""}, sĩ số ${c.students}`,
+    unit: "tiết",
+    quantity: c.periods,
+    rate: c.periods != null ? 1 : null,
+    hours: 0,
+    evidence_note: null,
+    evidence_ids: [],
+  };
+}
+
+/** Lớp đã có dòng trong bản kê khai (so theo mã lớp trong nội dung). */
+export function alreadyListed(c: Pick<TaughtClass, "section_code">, lines: Pick<Line, "section" | "content">[]) {
+  const code = c.section_code.toLowerCase();
+  return lines.some((l) => l.section === "giang_day" && l.content.toLowerCase().includes(code));
+}
+
+type ClassRaw = {
+  id: string; section_code: string; label: string | null; school: string | null; start_date: string | null; end_date: string | null;
+  courses: { code: string; name: string; credits: number | null } | null;
+  semesters: { teacher_id: string; start_date: string | null; end_date: string | null } | null;
+  enrollments: { count: number }[];
+};
+
+export async function fetchTaughtClasses(uid: string, from: string, to: string): Promise<TaughtClass[]> {
+  const { data, error } = await sb().from("classes")
+    .select("id, section_code, label, school, start_date, end_date, courses(code, name, credits), semesters!inner(teacher_id, start_date, end_date), enrollments(count)")
+    .eq("semesters.teacher_id", uid).order("section_code");
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as ClassRaw[];
+  const codes = [...new Set(rows.map((r) => r.courses?.code).filter(Boolean) as string[])];
+  const hours = new Map<string, number>();
+  if (codes.length) {
+    const { data: pc } = await sb().from("program_courses").select("course_code, theory_hours, practice_hours").in("course_code", codes);
+    for (const p of (pc ?? []) as { course_code: string | null; theory_hours: number | null; practice_hours: number | null }[]) {
+      const h = (p.theory_hours ?? 0) + (p.practice_hours ?? 0);
+      if (p.course_code && h > 0 && !hours.has(p.course_code.toUpperCase())) hours.set(p.course_code.toUpperCase(), h);
+    }
+  }
+  return rows.map((r) => {
+    const code = r.courses?.code ?? "";
+    const credits = r.courses?.credits;
+    return {
+      id: r.id, section_code: r.section_code, label: r.label, school: r.school,
+      course_code: code, course_name: r.courses?.name ?? "",
+      students: r.enrollments[0]?.count ?? 0,
+      periods: hours.get(code.toUpperCase()) ?? (credits ? credits * 15 : null),
+      start: r.start_date ?? r.semesters?.start_date ?? null,
+      end: r.end_date ?? r.semesters?.end_date ?? null,
+    };
+  }).filter((c) => overlapsPeriod(c, from, to));
+}
