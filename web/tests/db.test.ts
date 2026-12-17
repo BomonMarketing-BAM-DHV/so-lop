@@ -1653,3 +1653,115 @@ describe("0026: đầu mục nhiều cấp (việc, nhóm việc bộ môn, mụ
     expect(await as(H1, `select layout->'classTabs'->'hidden' h from user_prefs`)).toEqual([{ h: ["don"] }]);
   });
 });
+
+describe("0027: kho minh chứng gắn với công việc", () => {
+  const O = "00000000-0000-0000-0000-000000002701"; // giảng viên tải minh chứng (thành viên bộ môn)
+  const HD = "00000000-0000-0000-0000-000000002702"; // phó bộ môn (role head)
+  const M2 = "00000000-0000-0000-0000-000000002703"; // thành viên khác
+  const OUT = "00000000-0000-0000-0000-000000002704"; // giảng viên ngoài bộ môn
+  let D = "";
+  let TASK = "";
+  let ITEM = "";
+  const key = (uid: string, name: string) => `mc/${uid}/ab12cd34_${name}`;
+  const addFile = (uid: string, name: string, extra: Record<string, string | null> = {}) =>
+    as<{ id: string }>(uid, `insert into evidence (kind, title, storage, storage_path, size_bytes, mime, category, item_id, task_id)
+      values ('file', $1, 'r2', $2, 1000, 'image/jpeg', 'anh', $3, $4) returning id`, [name, key(uid, name), extra.item ?? null, extra.task ?? null]);
+
+  beforeAll(async () => {
+    await db.exec(sql("0027_kho_minh_chung.sql"));
+    for (const [id, mail] of [[O, "gv2701@example.com"], [HD, "gv2702@example.com"], [M2, "gv2703@example.com"], [OUT, "gv2704@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [mail]);
+      await signUp(id, mail);
+    }
+    D = (await as<{ id: string }>(T1, `select create_department('BM Minh chứng') id`))[0].id;
+    await as(T1, `select dept_set_member($1, $2)`, [D, O]);
+    await as(T1, `select dept_set_member($1, $2, 'head')`, [D, HD]);
+    await as(T1, `select dept_set_member($1, $2)`, [D, M2]);
+    TASK = (await as<{ id: string }>(HD, `insert into dept_tasks (department_id, title) values ($1, 'Hội thảo khoa 2026') returning id`, [D]))[0].id;
+    ITEM = (await as<{ id: string }>(O, `insert into my_items (kind, title) values ('task', 'Viết bài kỷ yếu') returning id`))[0].id;
+  });
+
+  it("minh chứng của việc riêng: chỉ người tải lên thấy, kể cả phó bộ môn cũng không thấy", async () => {
+    const e = (await addFile(O, "bia_ky_yeu.jpg", { item: ITEM }))[0].id;
+    expect(await as(O, `select title, item_id from evidence where id = $1`, [e])).toEqual([{ title: "bia_ky_yeu.jpg", item_id: ITEM }]);
+    for (const u of [HD, M2, OUT, T1]) expect(await as(u, `select id from evidence where id = $1`, [e])).toEqual([]);
+    await expect(as(null, `select * from evidence`)).rejects.toThrow(/permission/);
+    // không gắn được vào việc của người khác, không mạo danh người khác, đường dẫn file phải mang id của mình
+    await expect(addFile(M2, "lén.jpg", { item: ITEM })).rejects.toThrow(/row-level/);
+    await expect(as(M2, `insert into evidence (owner_id, kind, title, url) values ($1, 'link', 'x', 'https://a.vn')`, [O])).rejects.toThrow(/row-level/);
+    await expect(as(M2, `insert into evidence (kind, title, storage, storage_path) values ('file', 'x', 'r2', $1)`, [key(O, "x.pdf")])).rejects.toThrow(/check/);
+    await expect(as(O, `insert into evidence (kind, title, url) values ('link', 'x', 'javascript:alert(1)')`)).rejects.toThrow(/check/);
+  });
+
+  it("minh chứng của công việc bộ môn: người tải lên + trưởng / phó bộ môn xem; thành viên khác không thấy; người ngoài không gắn được", async () => {
+    const e = (await addFile(O, "anh_hoi_thao.jpg", { task: TASK }))[0].id;
+    expect(await as(HD, `select title from evidence where id = $1`, [e])).toEqual([{ title: "anh_hoi_thao.jpg" }]);
+    expect(await as(T1, `select title from evidence where id = $1`, [e])).toHaveLength(1); // quản trị
+    expect(await as(M2, `select id from evidence where id = $1`, [e])).toEqual([]);
+    expect(await as(OUT, `select id from evidence where id = $1`, [e])).toEqual([]);
+    await expect(addFile(OUT, "lén.jpg", { task: TASK })).rejects.toThrow(/row-level/);
+    await expect(as(O, `insert into evidence (kind, title, url, item_id, task_id) values ('link', 'x', 'https://a.vn', $1, $2)`, [ITEM, TASK])).rejects.toThrow(/check/);
+    // phó bộ môn chỉ xem: không sửa, không xoá
+    expect(await as(HD, `update evidence set title = 'đổi' where id = $1 returning id`, [e])).toEqual([]);
+    expect(await as(HD, `delete from evidence where id = $1 returning id`, [e])).toEqual([]);
+    // người tải lên sửa mô tả được, không đổi được người tải lên / đường dẫn file
+    await as(O, `update evidence set title = 'Ảnh hội thảo khoa', category = 'anh', happened_on = '2026-12-10', note = 'Phiên 2' where id = $1`, [e]);
+    await expect(as(O, `update evidence set owner_id = $2 where id = $1`, [e, M2])).rejects.toThrow(/permission/);
+    await expect(as(O, `update evidence set storage_path = 'mc/x/y.pdf' where id = $1`, [e])).rejects.toThrow(/permission/);
+    expect(await as(HD, `select title, happened_on::text d from evidence where id = $1`, [e])).toEqual([{ title: "Ảnh hội thảo khoa", d: "2026-12-10" }]);
+  });
+
+  it("xoá việc không xoá minh chứng: minh chứng còn trong kho của người tải lên", async () => {
+    const t2 = (await as<{ id: string }>(HD, `insert into dept_tasks (department_id, title) values ($1, 'Coi thi') returning id`, [D]))[0].id;
+    const i2 = (await as<{ id: string }>(O, `insert into my_items (kind, title) values ('task', 'Đi doanh nghiệp') returning id`))[0].id;
+    const a = (await addFile(O, "quyet_dinh_coi_thi.pdf", { task: t2 }))[0].id;
+    const b = (await addFile(O, "anh_doanh_nghiep.jpg", { item: i2 }))[0].id;
+    await as(HD, `delete from dept_tasks where id = $1`, [t2]);
+    await as(O, `delete from my_items where id = $1`, [i2]);
+    expect(await as(O, `select item_id, task_id from evidence where id in ($1, $2)`, [a, b])).toEqual([{ item_id: null, task_id: null }, { item_id: null, task_id: null }]);
+    expect(await as(HD, `select id from evidence where id = $1`, [a])).toEqual([]); // không còn gắn việc bộ môn
+    await as(O, `delete from evidence where id = $1`, [b]);
+  });
+
+  it("file trên R2: chỉ người tải lên ghi / xoá; trưởng bộ môn đọc được file của công việc bộ môn", async () => {
+    const own = key(O, "anh_hoi_thao.jpg");
+    expect(await as(O, `select r2_check('write', $1, 5000000) n`, [key(O, "moi.jpg")])).toEqual([{ n: 52428800 }]);
+    await expect(as(O, `select r2_check('write', $1, 60000000)`, [key(O, "to.mp4")])).rejects.toThrow(/50 MB/);
+    await expect(as(M2, `select r2_check('write', $1, 100)`, [key(O, "gia.jpg")])).rejects.toThrow(/Không có quyền/);
+    await expect(as(O, `select r2_check('write', $1, 100)`, [`mc/${O}/../x.jpg`])).rejects.toThrow(/không hợp lệ/);
+    await expect(as(O, `select r2_check('write', $1, 100)`, ["mc/khong-phai-id/x.jpg"])).rejects.toThrow(/Không có quyền/);
+    expect(await as(O, `select r2_check('read', $1) n`, [own])).toEqual([{ n: 0 }]);
+    expect(await as(HD, `select r2_check('read', $1) n`, [own])).toEqual([{ n: 0 }]);
+    await expect(as(M2, `select r2_check('read', $1)`, [own])).rejects.toThrow(/Không có quyền/);
+    await expect(as(HD, `select r2_check('read', $1)`, [key(O, "bia_ky_yeu.jpg")])).rejects.toThrow(/Không có quyền/); // việc riêng
+    await expect(as(HD, `select r2_check('delete', $1)`, [own])).rejects.toThrow(/Không có quyền/);
+    expect(await as(O, `select r2_check('delete', $1) n`, [own])).toEqual([{ n: 0 }]);
+    await expect(as(null, `select r2_check('read', $1)`, [own])).rejects.toThrow(/permission/);
+  });
+
+  it("file trên Supabase Storage (khi chưa có R2): cùng luật", async () => {
+    await as(O, `insert into storage.objects (bucket_id, name) values ('evidence', $1)`, [key(O, "scan.pdf")]);
+    await expect(as(M2, `insert into storage.objects (bucket_id, name) values ('evidence', $1)`, [key(O, "gia.pdf")])).rejects.toThrow(/row-level/);
+    expect(await as(O, `select name from storage.objects where bucket_id = 'evidence'`)).toHaveLength(1);
+    expect(await as(M2, `select name from storage.objects where bucket_id = 'evidence'`)).toEqual([]);
+  });
+
+  it("luật cũ của r2_check vẫn giữ (tài liệu bộ môn)", async () => {
+    expect(await as(M2, `select r2_check('write', $1, 100) n`, [`${D}/abc_bien_ban.pdf`])).toEqual([{ n: 52428800 }]);
+    await expect(as(OUT, `select r2_check('read', $1)`, [`${D}/abc_bien_ban.pdf`])).rejects.toThrow(/Không có quyền/);
+  });
+
+  it("hàm mới cố định search_path, khoá ngoại có chỉ mục; phiên bản database = 27; chạy lại file vẫn được", async () => {
+    const left = await db.query<{ f: string }>(`select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname in ('evidence_visible', 'storage_evidence_owner', 'evidence_can_read', 'evidence_can_write', 'r2_check')
+        and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')`);
+    expect(left.rows).toEqual([]);
+    const fk = await db.query<{ c: string }>(`select c.conname c from pg_constraint c
+      where c.contype = 'f' and c.conrelid = 'public.evidence'::regclass
+        and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] @> c.conkey)`);
+    expect(fk.rows).toEqual([]);
+    await db.exec(sql("0027_kho_minh_chung.sql"));
+    expect(await as(O, `select app_schema_version() v`)).toEqual([{ v: 27 }]);
+    expect(await as(O, `select count(*)::int n from evidence`)).toEqual([{ n: 3 }]);
+  });
+});

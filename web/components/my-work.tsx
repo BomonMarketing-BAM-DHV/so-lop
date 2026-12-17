@@ -1,11 +1,12 @@
 "use client";
 // Việc của tôi (0019): việc / lịch cá nhân, email tự thành việc + hạn chót, thiết lập tự động (lịch + email).
-import { CalendarClock, CalendarDays, Check, ChevronDown, Copy, FileText, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { CalendarClock, CalendarDays, Check, ChevronDown, Copy, FileText, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiEnabled, prepareFile } from "@/lib/ai-client";
 import { publicOrigin } from "@/lib/brand";
 import { dueIn, fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
+import { fetchItemCounts } from "@/lib/evidence";
 import { DEFAULT_QUERY, gmailScript } from "@/lib/mail-script";
 import {
   acceptMail, addItems, calendarCronOn, deleteItem, deleteMail, disableInbox, enableInbox, fetchInbox, fetchMails, fetchMyDeptTasks, fetchMyItems,
@@ -16,6 +17,7 @@ import { viError } from "@/lib/supabase/client";
 import { copyText } from "@/lib/zalo";
 import { useAuth } from "./auth";
 import { treeOptions } from "@/lib/tree";
+import { EvidencePanel } from "./evidence";
 import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
 
@@ -43,6 +45,8 @@ export function MyWork() {
   const [err, setErr] = useState("");
   const [adding, setAdding] = useState<ItemDraft[] | null>(null);
   const [reading, setReading] = useState(false);
+  const [evCounts, setEvCounts] = useState<Map<string, number> | null>(null); // null: chưa chạy SQL kho minh chứng
+  const [evItem, setEvItem] = useState<MyItem | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -53,6 +57,7 @@ export function MyWork() {
       setDept(dt);
       setV23(hasReportColumns());
       setErr("");
+      fetchItemCounts().then(setEvCounts, () => setEvCounts(null));
     } catch (e) {
       setErr(viError(e));
       setItems((x) => x ?? []);
@@ -101,7 +106,7 @@ export function MyWork() {
     act(() => updateItem(it.id, { in_report: on }));
   }
 
-  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, onType: setType, typeOf, types, v23 };
+  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, onType: setType, typeOf, types, v23, evCounts, onEvidence: setEvItem };
 
   if (!items) return <Spinner label="Đang tải việc của tôi…" />;
   return (
@@ -110,6 +115,7 @@ export function MyWork() {
         <Button onClick={() => setAdding([blank("task")])}><Plus size={16} aria-hidden /> Thêm việc / lịch</Button>
         {ai && <Button variant="secondary" onClick={() => setReading(true)}><Sparkles size={16} aria-hidden /> Đọc email (AI)</Button>}
         <Link href="/viec/bao-cao" className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5"><FileText size={15} aria-hidden /> Báo cáo tháng</Link>
+        <Link href="/viec/minh-chung" className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5"><ShieldCheck size={15} aria-hidden /> Kho minh chứng</Link>
         <a href="#tu-dong" className="rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5">Tự động lấy lịch + email →</a>
       </div>
       <ErrorText>{err}</ErrorText>
@@ -170,6 +176,9 @@ export function MyWork() {
 
       <ItemDialog drafts={adding} title="Thêm việc / lịch" types={v23 ? types : null} onClose={() => setAdding(null)} onSave={async (d) => { await addItems(d); setAdding(null); await load(); }} />
       <TypeManager open={managing} types={types} onClose={() => setManaging(false)} onChanged={load} countOf={(id) => (items ?? []).filter((i) => i.type_id === id).length} />
+      <Dialog open={evItem != null} onClose={() => { setEvItem(null); fetchItemCounts().then(setEvCounts, () => {}); }} title={`Minh chứng: ${evItem?.title ?? ""}`}>
+        {evItem && uid && <EvidencePanel uid={uid} target={{ itemId: evItem.id }} />}
+      </Dialog>
       <ReadMailDialog open={reading} onClose={() => setReading(false)} onSaved={async () => { setReading(false); await load(); }} />
     </div>
   );
@@ -187,9 +196,12 @@ type RowProps = {
   typeOf: Map<string, ItemType>;
   types: ItemType[];
   v23: boolean;
+  evCounts?: Map<string, number> | null;
+  onEvidence?: (it: MyItem) => void;
 };
 
-export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, typeOf, types, v23 }: RowProps) {
+export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, typeOf, types, v23, evCounts, onEvidence }: RowProps) {
+  const ev = evCounts?.get(it.id) ?? 0;
   const due = it.kind === "task" && !it.done_at ? dueIn(it.starts_at) : null;
   return (
     <li className="flex items-start gap-2.5 py-2.5">
@@ -205,6 +217,12 @@ export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, type
         <div className="flex items-start gap-1">
           <p className={cx("min-w-0 flex-1 pt-1.5 text-sm leading-snug font-medium break-words", it.done_at ? "text-slate-400 line-through" : "text-slate-50")}>{it.title}</p>
           {v23 && <ReportToggle on={it.in_report} title={it.title} onChange={(on) => onReport(it, on)} />}
+          {evCounts && onEvidence && (
+            <button type="button" onClick={() => onEvidence(it)} aria-label={`Minh chứng của ${it.title}${ev ? `: ${ev}` : ""}`} title="Minh chứng"
+              className={cx("flex h-8 min-w-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1 text-xs hover:bg-white/10", ev ? "text-emerald-300" : "text-slate-500 hover:text-white")}>
+              <ShieldCheck size={15} aria-hidden />{ev > 0 && <span className="tabular-nums">{ev}</span>}
+            </button>
+          )}
           <button className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white/10 hover:text-rose-300" aria-label={`Xoá ${it.title}`}
             onClick={() => confirm(`Xoá “${it.title}”?`) && onChange(() => deleteItem(it.id))}>
             <Trash2 size={15} aria-hidden />

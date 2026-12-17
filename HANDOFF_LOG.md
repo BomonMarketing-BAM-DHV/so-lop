@@ -2,6 +2,17 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 33: Kho minh chứng gắn với công việc (PR 1/4 của phân hệ Minh chứng, có SQL 0027)
+Thầy muốn quản lý công việc là chính, mỗi việc lưu được file, ảnh làm minh chứng để dùng lại sau này; cả việc cá nhân và việc bộ môn. Việc cá nhân riêng tư đã có sẵn (`my_items`, 0019), nên PR này chỉ thêm kho minh chứng.
+- Bảng `evidence` + RLS: người tải lên xem / sửa / xoá; minh chứng của công việc bộ môn thì trưởng / phó bộ môn chỉ xem; thành viên khác không thấy. Xoá việc không xoá minh chứng.
+- File `mc/<uid>/<ngẫu nhiên>_<tên>`: nhánh mới trong `r2_check` (giữ nguyên luật cũ) + bucket riêng tư `evidence` khi chưa có R2.
+- Giao diện: nút khiên ở mỗi dòng Việc của tôi (số minh chứng), khung Minh chứng trong hộp thoại công việc bộ môn (dưới Tài liệu đính kèm), trang `/viec/minh-chung` (lọc theo loại, tìm không dấu, thêm minh chứng riêng). Chụp ảnh thẳng bằng camera điện thoại.
+- Kiểm thử: 7 kiểm thử PGlite cho 0027 + 4 kiểm thử `lib/evidence`.
+- Thầy cần chạy `supabase/nang-cap/2026-12-17-kho-minh-chung.sql` trên Supabase sau khi duyệt PR. Không đổi biến môi trường Vercel.
+- Bước sau (PR riêng): gắn thẻ người cùng làm + xác nhận; AI đọc minh chứng (xem trước rồi mới lưu); tải ZIP, xuất Excel, đưa vào báo cáo tháng.
+
+Cần A: không có.
+
 ## 2026-12-15 · Claude B — Bước 32: Bảng điểm trên điện thoại thành danh sách gọn (1 PR, không có SQL)
 Thầy quay màn hình iPhone ở Bảng điểm lớp Kỹ năng giao tiếp: bảng rộng 19 cột phải kéo ngang trong khung cuộn riêng, khó thao tác.
 - Dưới `md`: Bảng điểm hiện danh sách mỗi sinh viên một dòng (số thứ tự, họ tên đậm, MSSV, có mặt, trạng thái chuyên cần nếu chưa đạt, GK và CK bên phải), không còn khung cuộn lồng. Có nút sắp xếp MSSV / Tên.
