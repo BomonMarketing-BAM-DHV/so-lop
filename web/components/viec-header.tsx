@@ -18,7 +18,10 @@ export function ViecHeader({ title }: { title: string }) {
   const path = usePathname() ?? "/viec";
   const [pending, setPending] = useState(0);
   useEffect(() => {
-    fetchPending().then((p) => setPending(p?.length ?? 0), () => setPending(0));
+    const load = () => fetchPending().then((p) => setPending(p?.length ?? 0), () => setPending(0));
+    load();
+    window.addEventListener("evidence-changed", load);
+    return () => window.removeEventListener("evidence-changed", load);
   }, []);
   return (
     <div className="mb-4 space-y-3">

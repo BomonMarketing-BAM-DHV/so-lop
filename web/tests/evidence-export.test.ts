@@ -18,7 +18,7 @@ describe("lib/evidence-export", () => {
   it("bảng kê: vai trò, người tải lên, cột file khớp ZIP, link giữ nguyên", () => {
     const rows = exportRows([
       e("Bìa kỷ yếu", { happened_on: "2026-12-05", category: "xuat_ban", owner_role: "tac_gia_chinh", owner_share: 60, note: "ISBN 978-604" }),
-      e("Bài báo", { kind: "link", url: "https://doi.org/x", storage_path: null, owner_id: "other", happened_on: "2026-12-06" }),
+      e("Bài báo", { kind: "link", url: "https://doi.org/x", storage_path: null, owner_id: "other", happened_on: "2026-12-06", evidence_tags: [{ id: "t", status: "xac_nhan", user_id: "me" }] }),
     ], "me", (id) => (id === "other" ? "Trần B" : undefined));
     expect(rows[0]).toMatchObject({ STT: 1, "Ngày diễn ra": "05/12/2026", "Loại": "Bìa, trang xuất bản, mục lục", "Vai trò của tôi": "Tác giả chính", "% đóng góp": 60, "Người tải lên": "Tôi", "File trong ZIP / link": "001_Bìa kỷ yếu.pdf" });
     expect(rows[1]).toMatchObject({ STT: 2, "Vai trò của tôi": "Được gắn thẻ", "Người tải lên": "Trần B", "File trong ZIP / link": "https://doi.org/x" });

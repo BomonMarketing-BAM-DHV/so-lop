@@ -49,3 +49,16 @@ describe("lib/evidence", () => {
     expect(filterEvidence(list, "", "so 12").map((x) => x.id)).toEqual(["2"]);
   });
 });
+
+describe("của tôi và theo kỳ", () => {
+  it("chỉ tính của mình khi tự tải lên hoặc đã xác nhận thẻ", async () => {
+    const { isMine, inPeriod } = await import("@/lib/evidence");
+    expect(isMine({ owner_id: "me" }, "me")).toBe(true);
+    expect(isMine({ owner_id: "x", evidence_tags: [{ id: "1", status: "xac_nhan", user_id: "me" }] }, "me")).toBe(true);
+    expect(isMine({ owner_id: "x", evidence_tags: [{ id: "1", status: "cho", user_id: "me" }] }, "me")).toBe(false);
+    expect(isMine({ owner_id: "x" }, "me")).toBe(false);
+    // không có ngày diễn ra: lấy ngày tải lên theo giờ Việt Nam
+    expect(inPeriod({ happened_on: null, created_at: "2026-12-31T18:00:00Z" }, "2027-01-01", "2027-12-31")).toBe(true);
+    expect(inPeriod({ happened_on: null, created_at: "2026-06-01T00:00:00Z" }, "2027-01-01", "2027-12-31")).toBe(false);
+  });
+});

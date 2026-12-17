@@ -2,7 +2,7 @@
 // Định mức lấy từ biểu mẫu BM01 của Trường (Phụ lục I, III, QĐ 721/2024/QĐ-ĐHHV). Giờ NCKH (Phụ lục II) và giờ giảng nhập tay.
 // Không có cột Mã CBGD, CCCD, số tài khoản: khi nộp, thầy cô tự điền Mã CBGD vào file của Khoa.
 import { sb } from "./supabase/client";
-import type { Category, Evidence } from "./evidence";
+import { inPeriod, type Category, type Evidence } from "./evidence";
 
 export type Section = "giang_day" | "nckh" | "huong_dan" | "hanh_chinh";
 export const SECTIONS: { v: Section; roman: string; label: string; unit: "giờ chuẩn" | "giờ NCKH" | "giờ hành chính"; hint: string }[] = [
@@ -118,7 +118,7 @@ export function evidenceText(list: Pick<Evidence, "title" | "note">[]) {
 /** Minh chứng có ngày trong kỳ (hoặc chưa có ngày) mà chưa gắn vào dòng nào. */
 export function unattached(evidence: Evidence[], lines: Pick<Line, "evidence_ids">[], d: Pick<Declaration, "from_date" | "to_date">) {
   const used = new Set(lines.flatMap((l) => l.evidence_ids));
-  return evidence.filter((e) => !used.has(e.id) && (!e.happened_on || (e.happened_on >= d.from_date && e.happened_on <= d.to_date)));
+  return evidence.filter((e) => !used.has(e.id) && inPeriod(e, d.from_date, d.to_date));
 }
 
 export const thisYearPeriod = (now = new Date()) => {
@@ -152,6 +152,12 @@ export async function fetchLines(declarationId: string): Promise<Line[]> {
 }
 export async function addLine(declarationId: string, l: LineInput, position: number) {
   const { error } = await sb().from("declaration_lines").insert({ ...l, hours: lineHours(l), declaration_id: declarationId, position });
+  if (error) throw error;
+}
+/** Thêm nhiều dòng một lần (tất cả hoặc không dòng nào). */
+export async function addLines(declarationId: string, ls: LineInput[], start: number) {
+  if (!ls.length) return;
+  const { error } = await sb().from("declaration_lines").insert(ls.map((l, i) => ({ ...l, hours: lineHours(l), declaration_id: declarationId, position: start + i })));
   if (error) throw error;
 }
 export async function updateLine(id: string, l: LineInput) {

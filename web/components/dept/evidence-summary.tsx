@@ -19,7 +19,10 @@ export function EvidenceSummary() {
   const [err, setErr] = useState("");
 
   const load = useCallback(async () => {
-    if (!range.from || !range.to || range.to < range.from) return setErr("Chọn khoảng ngày hợp lệ.");
+    if (!range.from || !range.to || range.to < range.from) {
+      setRows([]);
+      return setErr("Chọn khoảng ngày hợp lệ.");
+    }
     try {
       setRows(await fetchDeptSummary(dept.id, range.from, range.to));
       setErr("");

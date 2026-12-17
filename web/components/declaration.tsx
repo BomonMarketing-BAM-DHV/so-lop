@@ -4,11 +4,11 @@
 import { ChevronLeft, ClipboardList, GraduationCap, Download, FileSpreadsheet, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  addLine, alreadyListed, catalogOf, classLine, createDeclaration, deleteDeclaration, deleteLine, evidenceText, fetchDeclarations, fetchLines, fetchTaughtClasses, guessSection, lineHours,
+  addLine, addLines, alreadyListed, catalogOf, classLine, createDeclaration, deleteDeclaration, deleteLine, evidenceText, fetchDeclarations, fetchLines, fetchTaughtClasses, guessSection, lineHours,
   SECTIONS, sectionOf, thisYearPeriod, totals, unattached, updateDeclaration, updateLine, type Declaration, type Line, type LineInput, type Section, type TaughtClass,
 } from "@/lib/declaration";
 import { downloadDeclarationExcel } from "@/lib/declaration-export";
-import { categoryLabel, fetchEvidence, type Evidence } from "@/lib/evidence";
+import { categoryLabel, fetchEvidence, isMine, type Evidence } from "@/lib/evidence";
 import { downloadZip } from "@/lib/evidence-export";
 import { viError } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
@@ -92,6 +92,8 @@ function Editor({ d, onBack, onChanged }: { d: Declaration; onBack: () => void; 
   const [head, setHead] = useState({ title: d.title, from: d.from_date, to: d.to_date });
   const [busy, setBusy] = useState("");
   const [picking, setPicking] = useState(false);
+  const [evLoaded, setEvLoaded] = useState(false);
+  const uid = profile?.id ?? "";
 
   const load = useCallback(async () => {
     try {
@@ -103,12 +105,18 @@ function Editor({ d, onBack, onChanged }: { d: Declaration; onBack: () => void; 
   }, [d.id]);
   useEffect(() => {
     Promise.resolve().then(load);
-    fetchEvidence().then(setEvidence, () => setEvidence([]));
   }, [load]);
+  useEffect(() => {
+    if (!uid) return;
+    // Chỉ minh chứng của mình (tự tải lên hoặc đã xác nhận thẻ), không lấy minh chứng việc bộ môn của người khác.
+    fetchEvidence().then((l) => setEvidence(l.filter((e) => isMine(e, uid))), () => setEvidence([])).finally(() => setEvLoaded(true));
+  }, [uid]);
 
   const t = useMemo(() => totals(lines ?? []), [lines]);
   const byId = useMemo(() => new Map(evidence.map((e) => [e.id, e])), [evidence]);
   const loose = useMemo(() => unattached(evidence, lines ?? [], { from_date: head.from, to_date: head.to }), [evidence, lines, head.from, head.to]);
+  // Minh chứng đã xoá khỏi Kho thì không tính (id cũ còn nằm trong dòng). Chưa tải xong thì tin số đã lưu.
+  const live = (l: Line) => (evLoaded ? l.evidence_ids.filter((id) => byId.has(id)).length : l.evidence_ids.length);
   const attached = useMemo(() => [...new Set((lines ?? []).flatMap((l) => l.evidence_ids))].map((id) => byId.get(id)).filter(Boolean) as Evidence[], [lines, byId]);
 
   async function saveHead() {
@@ -193,8 +201,8 @@ function Editor({ d, onBack, onChanged }: { d: Declaration; onBack: () => void; 
                       <span className="block">{l.code ? <span className="text-slate-400">{l.code} </span> : null}{l.content}</span>
                       <span className="text-xs text-slate-400">
                         {l.quantity != null && l.rate != null ? `${fmt(l.quantity)} ${l.unit ?? ""} × ${fmt(l.rate)} = ` : ""}<b className="text-slate-200">{fmt(l.hours)}</b> {s.unit}
-                        {l.evidence_ids.length > 0 && <> · <Badge tone="emerald">{l.evidence_ids.length} minh chứng</Badge></>}
-                        {l.evidence_ids.length === 0 && !l.evidence_note && <> · <span className="text-amber-300">chưa có minh chứng</span></>}
+                        {live(l) > 0 && <> · <Badge tone="emerald">{live(l)} minh chứng</Badge></>}
+                        {live(l) === 0 && !l.evidence_note && <> · <span className="text-amber-300">chưa có minh chứng</span></>}
                       </span>
                     </span>
                     <button type="button" onClick={() => setEditing({ line: l, section: l.section })} className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white" aria-label={`Sửa dòng: ${l.content}`}><Pencil size={14} aria-hidden /></button>
@@ -225,8 +233,7 @@ function Editor({ d, onBack, onChanged }: { d: Declaration; onBack: () => void; 
       {picking && profile && (
         <ClassPicker uid={profile.id} period={{ from: head.from, to: head.to }} lines={lines} onClose={() => setPicking(false)}
           onAdd={async (cs) => {
-            let pos = lines.filter((l) => l.section === "giang_day").length;
-            for (const c of cs) await addLine(d.id, classLine(c), pos++);
+            await addLines(d.id, cs.map(classLine), lines.filter((l) => l.section === "giang_day").length);
             setPicking(false);
             setInfo(`Đã thêm ${cs.length} lớp vào mục I, hệ số 1. Sửa hệ số từng dòng nếu lớp đông hay dạy ngoài giờ.`);
             load();
