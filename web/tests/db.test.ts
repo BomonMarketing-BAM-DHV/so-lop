@@ -1765,3 +1765,102 @@ describe("0027: kho minh chứng gắn với công việc", () => {
     expect(await as(O, `select count(*)::int n from evidence`)).toEqual([{ n: 3 }]);
   });
 });
+
+describe("0028: gắn thẻ người cùng làm vào minh chứng và xác nhận", () => {
+  const U = "00000000-0000-0000-0000-000000002801"; // người tải lên
+  const A = "00000000-0000-0000-0000-000000002802"; // đồng nghiệp cùng bộ môn
+  const B = "00000000-0000-0000-0000-000000002803"; // đồng nghiệp cùng bộ môn
+  const H = "00000000-0000-0000-0000-000000002804"; // trưởng bộ môn
+  const X = "00000000-0000-0000-0000-000000002805"; // giảng viên bộ môn khác
+  let D = "";
+  let EV = "";
+  const path = (name: string) => `mc/${U}/cd34ef56_${name}`;
+
+  beforeAll(async () => {
+    await db.exec(sql("0028_gan_the_minh_chung.sql"));
+    for (const [id, mail] of [[U, "gv2801@example.com"], [A, "gv2802@example.com"], [B, "gv2803@example.com"], [H, "gv2804@example.com"], [X, "gv2805@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [mail]);
+      await signUp(id, mail);
+    }
+    D = (await as<{ id: string }>(T1, `select create_department('BM Gắn thẻ') id`))[0].id;
+    for (const m of [U, A, B]) await as(T1, `select dept_set_member($1, $2)`, [D, m]);
+    await as(T1, `select dept_set_member($1, $2, 'head')`, [D, H]);
+    EV = (await as<{ id: string }>(U, `insert into evidence (kind, title, storage, storage_path, size_bytes, category)
+      values ('file', 'Kỷ yếu hội thảo 2026', 'r2', $1, 1000, 'xuat_ban') returning id`, [path("ky_yeu.pdf")]))[0].id;
+  });
+
+  it("chỉ người tải lên gắn thẻ; chỉ gắn được người cùng bộ môn hoặc người ngoài ghi tên", async () => {
+    await as(U, `insert into evidence_tags (evidence_id, user_id, role, share, status) values ($1, $2, 'dong_tac_gia', 30, 'xac_nhan')`, [EV, A]);
+    expect(await as(U, `select status, role, share::int s from evidence_tags where user_id = $1`, [A])).toEqual([{ status: "cho", role: "dong_tac_gia", s: 30 }]);
+    await as(U, `insert into evidence_tags (evidence_id, name, role) values ($1, 'Nguyễn Văn Sinh Viên', 'thanh_vien')`, [EV]);
+    await expect(as(U, `insert into evidence_tags (evidence_id, user_id) values ($1, $2)`, [EV, X])).rejects.toThrow(/row-level/);
+    await expect(as(U, `insert into evidence_tags (evidence_id, user_id) values ($1, $2)`, [EV, U])).rejects.toThrow(/row-level/);
+    await expect(as(B, `insert into evidence_tags (evidence_id, user_id) values ($1, $2)`, [EV, B])).rejects.toThrow(/row-level/);
+    await expect(as(U, `insert into evidence_tags (evidence_id, user_id) values ($1, $2)`, [EV, A])).rejects.toThrow(/duplicate|unique/);
+    await expect(as(U, `insert into evidence_tags (evidence_id, user_id, name) values ($1, $2, 'x')`, [EV, B])).rejects.toThrow(/check/);
+  });
+
+  it("người được gắn thẻ: chưa xác nhận thì chỉ thấy tóm tắt, chưa đọc được minh chứng và file; có thông báo trong app", async () => {
+    expect(await as(A, `select id from evidence where id = $1`, [EV])).toEqual([]);
+    await expect(as(A, `select r2_check('read', $1)`, [path("ky_yeu.pdf")])).rejects.toThrow(/Không có quyền/);
+    expect(await as(A, `select title, role, owner_name from my_pending_evidence()`)).toEqual([{ title: "Kỷ yếu hội thảo 2026", role: "dong_tac_gia", owner_name: "gv2801@example.com" }]);
+    expect(await as(B, `select * from my_pending_evidence()`)).toEqual([]);
+    const n = await as<{ kind: string; title: string; link: string }>(A, `select kind, title, link from notifications where kind = 'evidence'`);
+    expect(n).toEqual([{ kind: "evidence", title: "Được gắn thẻ minh chứng: Kỷ yếu hội thảo 2026", link: "/viec/minh-chung" }]);
+    expect(await as(B, `select id from notifications where kind = 'evidence'`)).toEqual([]);
+  });
+
+  it("xác nhận: minh chứng và file vào kho của người được gắn thẻ, chỉ xem; người tải lên được báo", async () => {
+    // người tải lên không xác nhận hộ
+    await expect(as(U, `update evidence_tags set status = 'xac_nhan' where user_id = $1`, [A])).rejects.toThrow(/Chỉ người được gắn thẻ/);
+    await as(A, `update evidence_tags set status = 'xac_nhan', role = 'tac_gia_chinh' where user_id = $1 and evidence_id = $2`, [A, EV]);
+    expect(await as(A, `select title from evidence where id = $1`, [EV])).toEqual([{ title: "Kỷ yếu hội thảo 2026" }]);
+    expect(await as(A, `select r2_check('read', $1) n`, [path("ky_yeu.pdf")])).toEqual([{ n: 0 }]);
+    await expect(as(A, `select r2_check('delete', $1)`, [path("ky_yeu.pdf")])).rejects.toThrow(/Không có quyền/);
+    expect(await as(A, `update evidence set title = 'đổi' where id = $1 returning id`, [EV])).toEqual([]);
+    expect(await as(A, `delete from evidence where id = $1 returning id`, [EV])).toEqual([]);
+    expect(await as(A, `select * from my_pending_evidence()`)).toEqual([]);
+    // danh sách người cùng làm
+    const names = await as<{ name: string; status: string | null }>(A, `select name, status from evidence_tag_names($1)`, [EV]);
+    expect(names.map((r) => r.name).sort()).toEqual(["Nguyễn Văn Sinh Viên", "gv2802@example.com"]);
+    expect(await as(B, `select * from evidence_tag_names($1)`, [EV])).toEqual([]);
+    // người được gắn thẻ không xoá thẻ, không gắn thêm người
+    expect(await as(A, `delete from evidence_tags where evidence_id = $1 returning id`, [EV])).toEqual([]);
+    await expect(as(A, `insert into evidence_tags (evidence_id, user_id) values ($1, $2)`, [EV, B])).rejects.toThrow(/row-level/);
+    expect(await as(U, `select title from notifications where kind = 'evidence'`)).toEqual([{ title: "Đã xác nhận: Kỷ yếu hội thảo 2026" }]);
+    // B, trưởng bộ môn (minh chứng riêng, không gắn việc bộ môn) vẫn không thấy
+    for (const u of [B, H, X]) expect(await as(u, `select id from evidence where id = $1`, [EV])).toEqual([]);
+  });
+
+  it("không phải tôi: mất quyền xem, người tải lên được báo; người tải lên ghi vai trò của mình", async () => {
+    await as(U, `insert into evidence_tags (evidence_id, user_id) values ($1, $2)`, [EV, B]);
+    await as(B, `update evidence_tags set status = 'tu_choi' where user_id = $1`, [B]);
+    expect(await as(B, `select id from evidence where id = $1`, [EV])).toEqual([]);
+    expect(await as<{ title: string }>(U, `select title from notifications where kind = 'evidence' order by created_at`)).toContainEqual({ title: "Không phải tôi: Kỷ yếu hội thảo 2026" });
+    await as(U, `update evidence set owner_role = 'chu_tri', owner_share = 70 where id = $1`, [EV]);
+    await expect(as(U, `update evidence set owner_role = 'vua' where id = $1`, [EV])).rejects.toThrow(/check/);
+    expect(await as(U, `select user_id from my_colleagues() order by user_id`)).toEqual([{ user_id: T1 }, { user_id: A }, { user_id: B }, { user_id: H }]); // T1 tạo bộ môn nên là thành viên
+    expect(await as(X, `select * from my_colleagues()`)).toEqual([]);
+    // xoá minh chứng thì xoá thẻ
+    const e2 = (await as<{ id: string }>(U, `insert into evidence (kind, title, url) values ('link', 'Bài báo', 'https://a.vn') returning id`))[0].id;
+    await as(U, `insert into evidence_tags (evidence_id, user_id) values ($1, $2)`, [e2, A]);
+    await as(U, `delete from evidence where id = $1`, [e2]);
+    expect(await as(A, `select title from my_pending_evidence()`)).toEqual([]);
+  });
+
+  it("thông báo cũ vẫn ghi được; hàm mới cố định search_path; khoá ngoại có chỉ mục; phiên bản 28; chạy lại vẫn được", async () => {
+    await db.query(`insert into notifications (user_id, kind, title) values ($1, 'qa', 'x')`, [U]);
+    const left = await db.query<{ f: string }>(`select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname in ('shares_dept_with', 'evidence_is_mine', 'evidence_tagged_me', 'evidence_can_see', 'evidence_can_read',
+        'evidence_tags_guard', 'evidence_tags_notify', 'my_colleagues', 'my_pending_evidence', 'evidence_tag_names')
+        and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')`);
+    expect(left.rows).toEqual([]);
+    const fk = await db.query<{ c: string }>(`select c.conname c from pg_constraint c
+      where c.contype = 'f' and c.conrelid = 'public.evidence_tags'::regclass
+        and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] @> c.conkey)`);
+    expect(fk.rows).toEqual([]);
+    await db.exec(sql("0028_gan_the_minh_chung.sql"));
+    expect(await as(U, `select app_schema_version() v`)).toEqual([{ v: 28 }]);
+    expect(await as(U, `select count(*)::int n from evidence_tags`)).toEqual([{ n: 3 }]);
+  });
+});

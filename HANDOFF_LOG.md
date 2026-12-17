@@ -2,6 +2,14 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-17 · Claude B — Bước 34: Gắn thẻ người cùng làm vào minh chứng và xác nhận (PR 2/4 của phân hệ Minh chứng, có SQL 0028)
+Việc chung (hội thảo, coi thi, bài nhiều tác giả): một người tải minh chứng rồi gắn thẻ người cùng làm, người kia xác nhận là đúng rồi mới thấy.
+- Bảng `evidence_tags` + RLS + trigger chặn đổi trạng thái thay người khác; người ngoài trường ghi bằng tên.
+- Người được gắn thẻ nhận thông báo trong app (loại `evidence`), xác nhận ở mục Chờ xác nhận của Kho minh chứng; đã xác nhận thì xem và mở file, không sửa / xoá.
+- Vai trò và % đóng góp của người tải lên (`owner_role`, `owner_share`) để sau này kê khai.
+- File chạy một lần: `supabase/nang-cap/2026-12-17-gan-the-minh-chung.sql` (sau file 0027). Chưa chạy thì app vẫn chạy, chỉ ẩn phần gắn thẻ.
+- Kiểm thử: 5 ca mới trong `tests/db.test.ts`, 1 ca trong `tests/evidence.test.ts`.
+
 ## 2026-12-17 · Claude B — Bước 33: Kho minh chứng gắn với công việc (PR 1/4 của phân hệ Minh chứng, có SQL 0027)
 Thầy muốn quản lý công việc là chính, mỗi việc lưu được file, ảnh làm minh chứng để dùng lại sau này; cả việc cá nhân và việc bộ môn. Việc cá nhân riêng tư đã có sẵn (`my_items`, 0019), nên PR này chỉ thêm kho minh chứng.
 - Bảng `evidence` + RLS: người tải lên xem / sửa / xoá; minh chứng của công việc bộ môn thì trưởng / phó bộ môn chỉ xem; thành viên khác không thấy. Xoá việc không xoá minh chứng.
