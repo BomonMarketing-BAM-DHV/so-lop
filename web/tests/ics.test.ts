@@ -59,6 +59,15 @@ describe("xuất lịch .ics", () => {
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
   });
 
+  it("hạn chót cả ngày nhắc 9 giờ sáng hôm trước; sự kiện cả ngày không nhắc", () => {
+    const x = buildIcs([
+      { uid: "gradedue-1", kind: "deadline", title: "Hạn nộp điểm: MAR42107", starts_at: null, ends_at: null, all_day: true, on_date: "2027-01-10", location: null, description: null },
+      { uid: "exam-1", kind: "event", title: "Thi MAR42107", starts_at: null, ends_at: null, all_day: true, on_date: "2027-01-03", location: null, description: null },
+    ], { name: "Sổ lớp", host: "so-lop.test" });
+    expect(x.match(/TRIGGER:/g)).toEqual(["TRIGGER:"]);
+    expect(x).toContain("TRIGGER:-PT15H");
+  });
+
   it("đọc lại được bằng parser .ics của app (khứ hồi)", () => {
     const evs = parseIcs(ics, new Date("2026-12-10T00:00:00Z"));
     expect(evs.map((e) => e.title).sort()).toEqual(["Dạy DEMO01", "Dạy MAR42106 · Truyền thông marketing tích hợp (buổi 3)", "Việc: Nộp đề thi; đáp án"]);

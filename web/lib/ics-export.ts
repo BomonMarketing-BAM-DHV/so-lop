@@ -72,9 +72,11 @@ export function buildIcs(items: ExportItem[], opts: { name: string; host: string
     lines.push(`SUMMARY:${icsText(it.title)}`);
     if (it.location) lines.push(`LOCATION:${icsText(it.location)}`);
     if (it.description) lines.push(`DESCRIPTION:${icsText(it.description)}`);
-    lines.push(`CATEGORIES:${{ session: "Buổi dạy", deadline: "Hạn nộp bài", task: "Công việc bộ môn", event: "Lịch bộ môn" }[it.kind]}`);
+    lines.push(`CATEGORIES:${{ session: "Buổi dạy", deadline: "Hạn chót", task: "Công việc", event: "Lịch" }[it.kind]}`);
     const alarm = ALARM[it.kind];
-    if (alarm && !it.all_day) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(it.title)}`, `TRIGGER:${alarm}`, "END:VALARM");
+    // Cả ngày: hạn chót / việc nhắc 9 giờ sáng hôm trước; buổi dạy, sự kiện cả ngày không nhắc.
+    const trigger = it.all_day || !it.starts_at ? (it.kind === "deadline" || it.kind === "task" ? "-PT15H" : null) : alarm;
+    if (trigger) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(it.title)}`, `TRIGGER:${trigger}`, "END:VALARM");
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");

@@ -425,7 +425,7 @@ function ExportSection() {
       <div>
         <h2 className="flex items-center gap-2 font-semibold"><Share2 size={18} className="text-emerald-300" aria-hidden /> Xuất lịch sang app khác</h2>
         <p className="mt-1 text-slate-300">
-          Đưa <b>lịch dạy</b>, <b>hạn nộp bài</b>, <b>hạn công việc bộ môn</b> và <b>lịch họp bộ môn</b> sang Google Calendar, Lịch trên iPhone / Mac hoặc Outlook. App kia tự cập nhật (khoảng 1–12 giờ một lần, tuỳ app), có nhắc trước 30 phút với buổi dạy và trước 1 ngày với hạn chót.
+          Đưa <b>lịch dạy</b>, <b>ngày thi</b>, <b>hạn nộp điểm</b>, <b>hạn nộp bài</b>, <b>Việc của tôi</b>, <b>hạn công việc bộ môn</b> và <b>lịch họp bộ môn</b> sang Google Calendar, Lịch trên iPhone / Mac hoặc Outlook. App kia tự cập nhật (khoảng 1–12 giờ một lần, tuỳ app), có nhắc trước 30 phút với buổi dạy và trước 1 ngày với hạn chót. Widget lịch trên iPhone và lịch trên Mac hiện luôn các mục này.
         </p>
       </div>
       <ErrorText>{err}</ErrorText>
