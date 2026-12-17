@@ -1,11 +1,11 @@
 "use client";
 // Trang /viec/ke-khai (0029): đợt kê khai theo BM01-QTGLV. Mỗi phần một danh sách dòng; dòng phần III, IV chọn từ danh mục định mức
 // (số lượng × định mức), phần I, II nhập giờ tay. Gắn minh chứng trong Kho vào từng dòng; xuất Excel bản nháp BM01 và ZIP minh chứng.
-import { ChevronLeft, ClipboardList, Download, FileSpreadsheet, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ClipboardList, GraduationCap, Download, FileSpreadsheet, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  addLine, catalogOf, createDeclaration, deleteDeclaration, deleteLine, evidenceText, fetchDeclarations, fetchLines, guessSection, lineHours,
-  SECTIONS, sectionOf, thisYearPeriod, totals, unattached, updateDeclaration, updateLine, type Declaration, type Line, type LineInput, type Section,
+  addLine, alreadyListed, catalogOf, classLine, createDeclaration, deleteDeclaration, deleteLine, evidenceText, fetchDeclarations, fetchLines, fetchTaughtClasses, guessSection, lineHours,
+  SECTIONS, sectionOf, thisYearPeriod, totals, unattached, updateDeclaration, updateLine, type Declaration, type Line, type LineInput, type Section, type TaughtClass,
 } from "@/lib/declaration";
 import { downloadDeclarationExcel } from "@/lib/declaration-export";
 import { categoryLabel, fetchEvidence, type Evidence } from "@/lib/evidence";
@@ -91,6 +91,7 @@ function Editor({ d, onBack, onChanged }: { d: Declaration; onBack: () => void; 
   const [editing, setEditing] = useState<{ line: Line | null; section: Section; seed?: Evidence } | null>(null);
   const [head, setHead] = useState({ title: d.title, from: d.from_date, to: d.to_date });
   const [busy, setBusy] = useState("");
+  const [picking, setPicking] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -181,6 +182,7 @@ function Editor({ d, onBack, onChanged }: { d: Declaration; onBack: () => void; 
           <section key={s.v} className="space-y-2 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
             <div className="flex items-center gap-2">
               <h2 className="flex-1 font-medium">{s.roman}. {s.label} <span className="text-sm font-normal text-slate-400">({s.unit})</span></h2>
+              {s.v === "giang_day" && <Button variant="secondary" onClick={() => setPicking(true)}><GraduationCap size={14} aria-hidden /> Lấy lớp đã dạy</Button>}
               <Button variant="secondary" onClick={() => setEditing({ line: null, section: s.v })}><Plus size={14} aria-hidden /> Thêm dòng</Button>
             </div>
             {ls.length === 0 ? <p className="text-xs text-slate-400">{s.hint}</p> : (
@@ -220,6 +222,17 @@ function Editor({ d, onBack, onChanged }: { d: Declaration; onBack: () => void; 
         </section>
       )}
 
+      {picking && profile && (
+        <ClassPicker uid={profile.id} period={{ from: head.from, to: head.to }} lines={lines} onClose={() => setPicking(false)}
+          onAdd={async (cs) => {
+            let pos = lines.filter((l) => l.section === "giang_day").length;
+            for (const c of cs) await addLine(d.id, classLine(c), pos++);
+            setPicking(false);
+            setInfo(`Đã thêm ${cs.length} lớp vào mục I, hệ số 1. Sửa hệ số từng dòng nếu lớp đông hay dạy ngoài giờ.`);
+            load();
+          }} />
+      )}
+
       {editing && (
         <LineDialog key={editing.line?.id ?? `new-${editing.section}-${editing.seed?.id ?? ""}`} init={editing} evidence={evidence} period={{ from: head.from, to: head.to }}
           onClose={() => setEditing(null)}
@@ -240,6 +253,64 @@ function Stat({ label, value, strong }: { label: string; value: string; strong?:
       <div className="text-xs text-slate-400">{label}</div>
       <div className={strong ? "text-lg font-semibold text-cyan-100" : "font-medium"}>{value}</div>
     </div>
+  );
+}
+
+function ClassPicker({ uid, period, lines, onClose, onAdd }: {
+  uid: string; period: { from: string; to: string }; lines: Line[]; onClose: () => void; onAdd: (cs: TaughtClass[]) => Promise<void>;
+}) {
+  const [list, setList] = useState<TaughtClass[] | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    fetchTaughtClasses(uid, period.from, period.to).then((cs) => {
+      setList(cs);
+      setSel(new Set(cs.filter((c) => !alreadyListed(c, lines)).map((c) => c.id)));
+    }, (e) => { setErr(viError(e)); setList([]); });
+  }, [uid, period.from, period.to, lines]);
+  async function add() {
+    setBusy(true);
+    try {
+      await onAdd((list ?? []).filter((c) => sel.has(c.id)));
+    } catch (e) {
+      setErr(viError(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onClose={onClose} title="Lấy lớp đã dạy trong kỳ">
+      <div className="space-y-3">
+        <p className="text-sm text-slate-400">Các lớp trong Sổ lớp có ngày học giao với kỳ {vnDay(period.from)}–{vnDay(period.to)}. Bỏ chọn lớp thỉnh giảng hay lớp không tính giờ ở trường này.</p>
+        {!list ? <Spinner label="Đang tải lớp…" /> : list.length === 0 ? <p className="text-sm text-slate-400">Không có lớp nào trong kỳ này.</p> : (
+          <ul className="max-h-80 divide-y divide-white/10 overflow-y-auto">
+            {list.map((c) => {
+              const dup = alreadyListed(c, lines);
+              return (
+                <li key={c.id}>
+                  <label className="flex items-start gap-2 py-2 text-sm">
+                    <input type="checkbox" className="mt-1" checked={sel.has(c.id)}
+                      onChange={(x) => setSel((v) => { const n = new Set(v); if (x.target.checked) n.add(c.id); else n.delete(c.id); return n; })} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block">{c.course_name} <span className="text-slate-400">· {c.section_code}</span></span>
+                      <span className="text-xs text-slate-400">
+                        {c.school ?? "Chưa ghi trường"} · {c.students} SV · {c.periods != null ? `${c.periods} tiết` : "chưa rõ số tiết"}
+                        {dup && <> · <span className="text-amber-300">đã có trong mục I</span></>}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="flex items-center justify-end gap-2">
+          <ErrorText>{err}</ErrorText>
+          <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+          <Button onClick={add} disabled={busy || sel.size === 0}>Thêm {sel.size} lớp</Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
