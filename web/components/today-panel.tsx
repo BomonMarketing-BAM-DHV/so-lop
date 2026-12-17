@@ -26,15 +26,18 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
   const [rows, setRows] = useState<TodayRow[] | null>(null);
   const [items, setItems] = useState<AgendaItem[]>([]);
   const [tags, setTags] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
     const d = todayVN();
+    let bad = false;
     Promise.all([
-      sb().rpc("my_today").then(({ data, error }) => (error ? [] : ((data ?? []) as TodayRow[]))),
-      fetchAgendaAll(d, d).catch(() => [] as AgendaItem[]),
+      sb().rpc("my_today").then(({ data, error }) => { if (error) bad = true; return error ? [] : ((data ?? []) as TodayRow[]); }),
+      fetchAgendaAll(d, d).catch(() => { bad = true; return [] as AgendaItem[]; }),
       fetchPending().then((p) => p?.length ?? 0, () => 0),
     ]).then(([r, a, t]) => {
       if (!alive) return;
+      setFailed(bad);
       setRows(r);
       setTags(t);
       setItems(a.filter((x) => x.at_date === d && (x.kind === "session" || x.kind === "grade")));
@@ -59,7 +62,8 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
     <Card className="space-y-2.5 p-4" aria-labelledby="today-h">
       <h2 id="today-h" className="flex items-center gap-2 font-semibold"><Sun size={17} className="text-amber-300" aria-hidden /> Hôm nay
         <Link href="/len-lop" className="ml-auto inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-medium text-cyan-300 hover:bg-white/[0.06]">Lên lớp →</Link></h2>
-      {empty && <p className="text-sm text-slate-400">Hôm nay không có buổi dạy, cũng không còn việc tồn. 🎉</p>}
+      {failed && <p className="text-sm text-rose-300" role="alert">Chưa tải được đủ lịch hôm nay. Kiểm tra mạng rồi mở lại trang.</p>}
+      {empty && !failed && <p className="text-sm text-slate-400">Hôm nay không có buổi dạy, cũng không còn việc tồn. 🎉</p>}
       {sessions.length > 0 && (
         <ul className="space-y-1.5">
           {sessions.map((s) => (

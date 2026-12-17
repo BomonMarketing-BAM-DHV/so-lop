@@ -228,7 +228,11 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
   useEffect(() => {
     let alive = true;
     fetchAgendaAll(from, to).then(
-      (items) => alive && setData({ key, items }),
+      (items) => {
+        if (!alive) return;
+        setData({ key, items });
+        setErr("");
+      },
       (e) => alive && setErr(viError(e)),
     );
     return () => {
