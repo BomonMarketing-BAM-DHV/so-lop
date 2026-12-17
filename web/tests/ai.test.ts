@@ -1,7 +1,7 @@
 // Lớp gọi Gemini (lib/ai.ts): kiểm cách gửi yêu cầu và đọc kết quả bằng fetch giả (không cần khoá thật).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { AiError, extractMail, extractProgram, extractSchedule, extractTask } from "@/lib/ai";
+import { AiError, extractEvidence, extractMail, extractProgram, extractSchedule, extractTask, redactNumbers } from "@/lib/ai";
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[] = [];
@@ -126,5 +126,30 @@ describe("Gemini", () => {
     await expect(extractTask([{ kind: "text", text: "x" }], "")).rejects.toThrow(/không đúng dạng/);
     reply(ok({ courses: [] }, "MAX_TOKENS"));
     await expect(extractProgram({ kind: "text", text: "x" })).rejects.toThrow(/quá dài/);
+  });
+});
+
+describe("Minh chứng (AI)", () => {
+  it("ẩn số dài (CCCD, số tài khoản, số điện thoại), giữ số quyết định và năm", () => {
+    expect(redactNumbers("CCCD 079 088 001 234, STK 0071000123456")).toBe("CCCD [số đã ẩn], STK [số đã ẩn]");
+    expect(redactNumbers("ĐT 0903.123.456")).toBe("ĐT [số đã ẩn]");
+    expect(redactNumbers("QĐ 721/QĐ-ĐHHV ngày 12/3/2026, ISBN 978-604-12-3456-7")).toBe("QĐ 721/QĐ-ĐHHV ngày 12/3/2026, ISBN 978-604-12-3456-7");
+    expect(redactNumbers("ISBN: 9786041234567; số TK 9786041234567")).toBe("ISBN: 9786041234567; số TK [số đã ẩn]");
+  });
+  it("đọc gợi ý minh chứng: loại sai thì về Khác, tên người bỏ trùng, số dài bị ẩn", async () => {
+    reply(ok({ title: "Quyết định 721 phân công coi thi", category: "giay_lung_tung", happened_on: "2026-12-05",
+      note: "Số 721/QĐ-ĐHHV; STK 0071000123456", people: ["ThS. Lê Văn A", "ThS. Lê Văn A", " Trần Thị B ", "079088001234"] }));
+    const r = await extractEvidence([{ kind: "file", mime: "image/jpeg", base64: "AAAA" }], "2026-12-17 (Thứ 5)");
+    expect(r).toEqual({ title: "Quyết định 721 phân công coi thi", category: "khac", happened_on: "2026-12-05",
+      note: "Số 721/QĐ-ĐHHV; STK [số đã ẩn]", people: ["ThS. Lê Văn A", "Trần Thị B", "[số đã ẩn]"] });
+    const body = JSON.parse(calls[0].init.body as string);
+    expect(body.generationConfig.responseJsonSchema.properties.category.anyOf ?? body.generationConfig.responseJsonSchema.properties.category.enum).toBeTruthy();
+  });
+  it("AI không trả tên thì dùng tên mặc định", async () => {
+    reply(ok({ title: null, category: "anh" }));
+    const r = await extractEvidence([{ kind: "text", text: "x" }], "");
+    expect(r.title).toBe("Minh chứng");
+    expect(r.people).toEqual([]);
+    expect(r.happened_on).toBeNull();
   });
 });
