@@ -23,9 +23,13 @@ export function vnIso(date: string, time: string | null) {
   return new Date(`${date}T${time ?? "00:00"}:00+07:00`).toISOString();
 }
 
+const okDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00+07:00`)) ? s : null);
+const okTime = (s: string | null) => (s && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : null);
+
 export function draftToItems(d: MailDraft): ItemDraft[] {
   if (!d.relevant) return [];
-  return d.items.flatMap((i): ItemDraft[] => {
+  // AI đôi khi trả ngày / giờ sai (vd 25:00, 2026-02-30): bỏ phần sai, không để cả thư lỗi.
+  return d.items.map((i) => ({ ...i, date: okDate(i.date), time: okTime(i.time), end_time: okTime(i.end_time) })).flatMap((i): ItemDraft[] => {
     const title = i.title.replace(/\s+/g, " ").trim().slice(0, 300);
     if (!title) return [];
     if (i.kind === "event") {
