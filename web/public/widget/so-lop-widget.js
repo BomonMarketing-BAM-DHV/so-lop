@@ -10,22 +10,22 @@ const APP = "https://so-lop-two.vercel.app";
 const NOI = { ten: "TP.HCM", lat: 10.78, lon: 106.7 }; // vị trí xem thời tiết
 const TZ = "Asia/Ho_Chi_Minh";
 
-// ===== Màu (sáng / tối) =====
+// ===== Màu (nền trắng, chữ đậm; giữ nguyên cả khi máy để chế độ tối) =====
 const C = {
-  bg: Color.dynamic(new Color("#F7F7F5"), new Color("#101317")),
-  card: Color.dynamic(new Color("#FFFFFF"), new Color("#1A1E24")),
-  ink: Color.dynamic(new Color("#16181D"), new Color("#F2F3F5")),
-  sub: Color.dynamic(new Color("#5B616B"), new Color("#A3A9B3")),
-  faint: Color.dynamic(new Color("#8A9099"), new Color("#7C838E")),
-  line: Color.dynamic(new Color("#E4E4E0"), new Color("#2A2F37")),
-  teal: Color.dynamic(new Color("#0F766E"), new Color("#2DD4BF")),
-  violet: Color.dynamic(new Color("#6D28D9"), new Color("#C4B5FD")),
-  blue: Color.dynamic(new Color("#1D4ED8"), new Color("#93C5FD")),
-  rose: Color.dynamic(new Color("#BE123C"), new Color("#FDA4AF")),
-  amber: Color.dynamic(new Color("#B45309"), new Color("#FCD34D")),
-  sun: Color.dynamic(new Color("#D97706"), new Color("#FBBF24")),
-  tealSoft: Color.dynamic(new Color("#0F766E", 0.1), new Color("#2DD4BF", 0.16)),
-  amberSoft: Color.dynamic(new Color("#B45309", 0.1), new Color("#FCD34D", 0.16)),
+  bg: new Color("#FFFFFF"),
+  card: new Color("#F2F5F7"),
+  ink: new Color("#111418"),
+  sub: new Color("#4B525C"),
+  faint: new Color("#6F7680"),
+  line: new Color("#E3E6EA"),
+  teal: new Color("#0F766E"),
+  violet: new Color("#6D28D9"),
+  blue: new Color("#1D4ED8"),
+  rose: new Color("#BE123C"),
+  amber: new Color("#B45309"),
+  sun: new Color("#D97706"),
+  tealSoft: new Color("#0F766E", 0.1),
+  amberSoft: new Color("#B45309", 0.12),
 };
 const KIND = {
   teach: { color: C.teal, icon: "graduationcap.fill", label: "Dạy" },
@@ -216,7 +216,10 @@ const w = new ListWidget();
 w.backgroundColor = C.bg;
 w.url = appUrl;
 
+// Hệ số cỡ chữ: cỡ lớn dùng chữ to hơn để đọc nhanh trên màn hình chính.
+let FS = 1;
 function txt(stack, s, size, opt = {}) {
+  size = Math.round(size * FS * 2) / 2;
   const t = stack.addText(String(s));
   t.font = opt.mono ? Font.semiboldMonospacedSystemFont(size)
     : opt.weight === "bold" ? Font.boldRoundedSystemFont(size)
@@ -229,6 +232,7 @@ function txt(stack, s, size, opt = {}) {
   return t;
 }
 function icon(stack, name, size, color) {
+  size = Math.round(size * FS);
   const sym = SFSymbol.named(name) || SFSymbol.named("circle");
   sym.applyFont(Font.semiboldSystemFont(size));
   const img = stack.addImage(sym.image);
@@ -285,8 +289,9 @@ function header(stack, size) {
 function whenText(a) {
   const k = KIND[a.kind] || KIND.event;
   if (a === nextItem && nextNow) return `${k.label} · đang diễn ra`;
-  if (a.date === today) return `${k.label} · hôm nay lúc ${hm(a.start)}`;
-  return `${k.label} · ${ymdLabel(a.date, today, true)} lúc ${hm(a.start)}`;
+  const at = FS > 1 ? " " : " lúc ";
+  if (a.date === today) return `${k.label} · hôm nay${at}${hm(a.start)}`;
+  return `${k.label} · ${ymdLabel(a.date, today, true)}${at}${hm(a.start)}`;
 }
 // Ô đếm ngược: "còn 1 ngày 6 giờ" / "đến 20:30".
 function countdownPill(stack, size) {
@@ -301,7 +306,7 @@ function countdownPill(stack, size) {
     txt(pill, "còn", size, { color: C.teal, weight: "semibold" });
     const d = pill.addDate(new Date(nextItem.start));
     d.applyTimerStyle();
-    d.font = Font.semiboldMonospacedSystemFont(size);
+    d.font = Font.semiboldMonospacedSystemFont(Math.round(size * FS));
     d.textColor = C.teal;
     d.lineLimit = 1;
   } else {
@@ -338,8 +343,8 @@ function nextCard(stack, size) {
     top.addSpacer();
     countdownPill(top, 11);
   }
-  txt(card, itemTitle(nextItem), size === "tall" ? 20 : big ? 17 : 15, { weight: "bold", lines: 2, scale: 0.8 });
-  const meta = itemMeta(nextItem, { noCode: size === "small" });
+  txt(card, itemTitle(nextItem), size === "tall" ? 20 : big ? 17 : 15, { weight: "bold", lines: size === "large" ? 1 : 2, scale: 0.75 });
+  const meta = itemMeta(nextItem, { noCode: size === "small" || FS > 1 });
   if (meta) txt(card, meta, 11, { color: C.sub, lines: 1, scale: 0.8 });
   if (!big) {
     card.addSpacer(2);
@@ -360,7 +365,7 @@ function weekStrip(stack) {
     const items = agenda.filter((a) => a.date === ymd && !(a.kind === "cal" && a.allDay));
     if (i) strip.addSpacer();
     const cell = col(strip, 1);
-    cell.size = new Size(38, 46);
+    cell.size = new Size(Math.round(38 * FS), Math.round(46 * FS));
     cell.setPadding(3, 0, 3, 0);
     cell.cornerRadius = 10;
     if (i === 0) cell.backgroundColor = C.tealSoft;
@@ -381,7 +386,7 @@ function hourStrip(stack) {
   weather.hours.forEach((x, i) => {
     if (i) r.addSpacer();
     const c = col(r, 2);
-    c.size = new Size(52, 0);
+    c.size = new Size(Math.round(52 * FS), 0);
     centered(c, (q) => txt(q, x.hm, 10, { color: C.faint, weight: "semibold" }));
     centered(c, (q) => {
       q.spacing = 3;
@@ -399,7 +404,7 @@ function agendaRow(stack, a, opt = {}) {
   r.url = a.kind === "teach" && a.date === today ? `${appUrl}/len-lop` : `${appUrl}/lich`;
   const k = KIND[a.kind] || KIND.event;
   const bar = r.addStack();
-  bar.size = new Size(3, opt.compact ? 28 : 30);
+  bar.size = new Size(3, Math.round((opt.compact ? 28 : 30) * FS));
   bar.backgroundColor = k.color;
   bar.cornerRadius = 1.5;
   const when = a.allDay || !a.start ? "Cả ngày" : hm(a.start);
@@ -412,12 +417,12 @@ function agendaRow(stack, a, opt = {}) {
     return r;
   }
   const time = col(r, 0);
-  time.size = new Size(50, 0);
+  time.size = new Size(Math.round(50 * FS), 0);
   txt(time, dayShort(a.date, today), 10, { color: a.date === today ? C.teal : C.faint, weight: "semibold", scale: 0.8 });
   txt(time, when, 13, { mono: !a.allDay && !!a.start, color: C.ink, scale: 0.8 });
   const body = col(r, 0);
   txt(body, itemTitle(a), 13, { weight: "semibold", lines: 1, scale: 0.85 });
-  const meta = itemMeta(a);
+  const meta = itemMeta(a, { noCode: FS > 1 });
   if (meta) txt(body, meta, 11, { color: C.sub, lines: 1, scale: 0.85 });
   r.addSpacer();
   return r;
@@ -436,7 +441,7 @@ function taskRow(stack, t, size, lines) {
   if (due) {
     // Ô hạn có bề rộng cố định để tên việc dài không đè mất hạn.
     const box = r.addStack();
-    box.size = new Size(Math.ceil(due.text.length * size * 0.62) + 4, 0);
+    box.size = new Size(Math.ceil(due.text.length * size * FS * 0.62) + 4, 0);
     box.addSpacer();
     txt(box, due.text, size, { color: due.color, weight: "semibold" });
   }
@@ -550,6 +555,7 @@ if (fam === "accessoryInline") {
   const wide = fam === "extraLarge" && isPad && !forceTall;
   const tall = fam === "extraLarge" && (!isPad || forceTall);
   const shortScreen = typeof Device !== "undefined" && Device.screenSize().height < 900;
+  FS = wide ? 1.1 : 1.2;
   w.setPadding(14, 16, 12, 16);
   header(w, "large");
   w.addSpacer(8);
@@ -569,13 +575,13 @@ if (fam === "accessoryInline") {
     if (wide) {
       nTask = Math.min(list.length, 8); taskLines = 1; nAgenda = 8;
     } else if (tall) {
-      nTask = Math.min(list.length, 4);
-      taskLines = nTask <= 2 ? 2 : 1;
-      nAgenda = (nTask === 0 ? 8 : nTask === 1 ? 7 : nTask === 2 ? 6 : 5) - (shortScreen ? 1 : 0);
-    } else {
       nTask = Math.min(list.length, 3);
-      taskLines = nTask === 2 && !shortScreen ? 2 : 1;
-      nAgenda = shortScreen ? (nTask >= 3 ? 2 : 3) : nTask === 0 || nTask === 1 ? 4 : 3;
+      taskLines = nTask <= 1 ? 2 : 1;
+      nAgenda = (nTask === 0 ? 6 : nTask <= 2 ? 5 : 4) - (shortScreen ? 1 : 0);
+    } else {
+      nTask = Math.min(list.length, 2);
+      taskLines = 1;
+      nAgenda = (nTask <= 1 ? 3 : 2) - (shortScreen ? 1 : 0);
     }
     const body = wide ? row(w, 16) : w;
     if (wide) body.topAlignContent();
@@ -592,7 +598,7 @@ if (fam === "accessoryInline") {
     const second = wide ? col(body, 5) : w;
     sectionTitle(second, "Việc & hạn", taskSummary());
     second.addSpacer(4);
-    if (!nTask) txt(second, "Không còn việc mở.", 12, { color: C.sub });
+    if (!nTask && FS === 1) txt(second, "Không còn việc mở.", 12, { color: C.sub });
     list.slice(0, nTask).forEach((t, i) => {
       if (i && !wide) second.addSpacer(tall ? 6 : 3);
       taskRow(second, t, tall ? 12 : 11, taskLines);
