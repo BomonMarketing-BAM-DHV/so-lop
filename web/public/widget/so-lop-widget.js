@@ -154,9 +154,12 @@ async function getJson(url, cacheName) {
   }
 }
 
-const key = ((args.widgetParameter || "").trim() || KHOA).toLowerCase();
+// Ô "Parameter" của widget có thể chứa khoá và/hoặc chữ "cao" (ép kiểu khung đứng cao nếu máy báo sai cỡ).
+const params = (args.widgetParameter || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+const key = params.find((x) => /^[0-9a-f]{64}$/.test(x)) || KHOA.toLowerCase();
+const forceTall = params.includes("cao");
 const hasKey = /^[0-9a-f]{64}$/.test(key);
-const wxUrl = `https://api.open-meteo.com/v1/forecast?latitude=${NOI.lat}&longitude=${NOI.lon}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FHo_Chi_Minh&forecast_days=2`;
+const wxUrl = `https://api.open-meteo.com/v1/forecast?latitude=${NOI.lat}&longitude=${NOI.lon}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FHo_Chi_Minh&forecast_days=2`;
 const [feedRes, wxRes] = await Promise.all([
   hasKey ? getJson(`${APP}/api/widget/${key}`, "feed.json") : Promise.resolve({ data: null, stale: true, error: "Chưa có khoá widget" }),
   getJson(wxUrl, "weather.json"),
@@ -180,7 +183,22 @@ if (wxRes.data && wxRes.data.current) {
     hi: w.daily ? Math.round(w.daily.temperature_2m_max[0]) : null,
     lo: w.daily ? Math.round(w.daily.temperature_2m_min[0]) : null,
     rain: w.daily ? w.daily.precipitation_probability_max[0] : null,
+    hours: [],
   };
+  // Dự báo theo giờ cho khung cao: 5 mốc, cách nhau 3 giờ, từ giờ tới.
+  const h = w.hourly;
+  if (h && h.time) {
+    const nowKey = `${today}T${vn(now).hm.slice(0, 2)}:00`;
+    const start = h.time.findIndex((t) => t > nowKey);
+    for (let i = start; start >= 0 && i < h.time.length && weather.hours.length < 5; i += 3) {
+      weather.hours.push({
+        hm: h.time[i].slice(11, 13) + "h",
+        temp: Math.round(h.temperature_2m[i]),
+        rain: h.precipitation_probability ? h.precipitation_probability[i] : null,
+        ...wx(h.weather_code[i], h.is_day ? h.is_day[i] === 1 : true),
+      });
+    }
+  }
 }
 
 
@@ -193,7 +211,7 @@ const nextNow = !!nextItem && new Date(nextItem.start) <= now;
 const later = agenda.filter((a) => a !== nextItem && (a.allDay || !a.end || new Date(a.end) > now));
 
 // ===== Vẽ =====
-const fam = config.widgetFamily || "large";
+const fam = forceTall && config.widgetFamily !== "small" && config.widgetFamily !== "medium" && !String(config.widgetFamily || "").startsWith("accessory") ? "extraLarge" : config.widgetFamily || "large";
 const w = new ListWidget();
 w.backgroundColor = C.bg;
 w.url = appUrl;
@@ -295,7 +313,7 @@ function countdownPill(stack, size) {
 
 // Thẻ buổi kế tiếp: tên môn lớn, mã lớp + phòng + tiết ở dòng dưới, đếm ngược.
 function nextCard(stack, size) {
-  const big = size === "large";
+  const big = size === "large" || size === "tall";
   const card = col(stack, big ? 3 : 2);
   if (big) {
     card.backgroundColor = C.card;
@@ -320,7 +338,7 @@ function nextCard(stack, size) {
     top.addSpacer();
     countdownPill(top, 11);
   }
-  txt(card, itemTitle(nextItem), big ? 17 : 15, { weight: "bold", lines: 2, scale: 0.8 });
+  txt(card, itemTitle(nextItem), size === "tall" ? 20 : big ? 17 : 15, { weight: "bold", lines: 2, scale: 0.8 });
   const meta = itemMeta(nextItem, { noCode: size === "small" });
   if (meta) txt(card, meta, 11, { color: C.sub, lines: 1, scale: 0.8 });
   if (!big) {
@@ -355,6 +373,24 @@ function weekStrip(stack) {
     });
   }
   return strip;
+}
+
+// Dải thời tiết theo giờ (chỉ khung cao).
+function hourStrip(stack) {
+  const r = row(stack, 0);
+  weather.hours.forEach((x, i) => {
+    if (i) r.addSpacer();
+    const c = col(r, 2);
+    c.size = new Size(52, 0);
+    centered(c, (q) => txt(q, x.hm, 10, { color: C.faint, weight: "semibold" }));
+    centered(c, (q) => {
+      q.spacing = 3;
+      icon(q, x.icon, 11, x.rain >= 50 ? C.blue : C.sun);
+      txt(q, `${x.temp}°`, 13, { weight: "semibold" });
+    });
+    centered(c, (q) => txt(q, x.rain != null ? `mưa ${x.rain}%` : " ", 9, { color: x.rain >= 50 ? C.blue : C.faint }));
+  });
+  return r;
 }
 
 // Một dòng lịch: vạch màu, cột ngày-giờ, tên môn và phòng.
@@ -508,42 +544,58 @@ if (fam === "accessoryInline") {
     if (t) taskRow(right, t, 10, 1);
   }
 } else {
-  // large / extraLarge
-  const xl = fam === "extraLarge";
+  // large / extraLarge.
+  // extraLarge trên iPhone (iOS 27) là khung đứng cao gần gấp rưỡi cỡ lớn; trên iPad là khung ngang.
+  const isPad = typeof Device !== "undefined" && typeof Device.isPad === "function" && Device.isPad();
+  const wide = fam === "extraLarge" && isPad && !forceTall;
+  const tall = fam === "extraLarge" && (!isPad || forceTall);
+  const shortScreen = typeof Device !== "undefined" && Device.screenSize().height < 900;
   w.setPadding(14, 16, 12, 16);
   header(w, "large");
   w.addSpacer(8);
   if (!feed) { noKeyBody(w, true); w.addSpacer(); footer(w); }
   else {
-    nextCard(w, "large");
+    nextCard(w, tall ? "tall" : "large");
     w.addSpacer();
     weekStrip(w);
     w.addSpacer();
+    if (tall && weather && weather.hours.length >= 3) {
+      hourStrip(w);
+      w.addSpacer();
+    }
     const list = tasksSorted();
-    const shortScreen = typeof Device !== "undefined" && Device.screenSize().height < 900;
-    const nTask = Math.min(list.length, xl ? 8 : 3);
-    // Số dòng vừa khung widget lớn (đã thử với khung Pro Max 382 điểm và khung 354 điểm).
-    const taskLines = !xl && nTask === 2 && !shortScreen ? 2 : 1;
-    const nAgenda = xl ? 8 : shortScreen ? (nTask >= 3 ? 2 : 3) : nTask === 0 || nTask === 1 ? 4 : 3;
-    const body = xl ? row(w, 16) : w;
-    if (xl) body.topAlignContent();
-    const first = xl ? col(body, 5) : body;
+    // Số dòng vừa khung (đã thử với khung Pro Max và khung máy 6,1 inch).
+    let nTask, taskLines, nAgenda;
+    if (wide) {
+      nTask = Math.min(list.length, 8); taskLines = 1; nAgenda = 8;
+    } else if (tall) {
+      nTask = Math.min(list.length, 4);
+      taskLines = nTask <= 2 ? 2 : 1;
+      nAgenda = (nTask === 0 ? 8 : nTask === 1 ? 7 : nTask === 2 ? 6 : 5) - (shortScreen ? 1 : 0);
+    } else {
+      nTask = Math.min(list.length, 3);
+      taskLines = nTask === 2 && !shortScreen ? 2 : 1;
+      nAgenda = shortScreen ? (nTask >= 3 ? 2 : 3) : nTask === 0 || nTask === 1 ? 4 : 3;
+    }
+    const body = wide ? row(w, 16) : w;
+    if (wide) body.topAlignContent();
+    const first = wide ? col(body, 5) : body;
     sectionTitle(first, "Sắp tới", counts.teachToday ? { text: `${counts.teachToday} buổi dạy hôm nay`, color: C.teal } : null);
     first.addSpacer(5);
     const show = later.slice(0, nAgenda);
     if (!show.length) txt(first, "Không còn lịch trong 7 ngày tới.", 12, { color: C.sub });
     show.forEach((a, i) => {
-      if (i && !xl) first.addSpacer(5);
+      if (i && !wide) first.addSpacer(tall ? 7 : 5);
       agendaRow(first, a);
     });
-    if (!xl) w.addSpacer();
-    const second = xl ? col(body, 5) : w;
+    if (!wide) w.addSpacer();
+    const second = wide ? col(body, 5) : w;
     sectionTitle(second, "Việc & hạn", taskSummary());
     second.addSpacer(4);
     if (!nTask) txt(second, "Không còn việc mở.", 12, { color: C.sub });
     list.slice(0, nTask).forEach((t, i) => {
-      if (i && !xl) second.addSpacer(3);
-      taskRow(second, t, 11, taskLines);
+      if (i && !wide) second.addSpacer(tall ? 6 : 3);
+      taskRow(second, t, tall ? 12 : 11, taskLines);
     });
     w.addSpacer();
     footer(w);
