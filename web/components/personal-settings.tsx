@@ -1,5 +1,5 @@
 "use client";
-// Cài đặt cá nhân: tên hiển thị, kết nối lịch Outlook (.ics), bật thông báo trên trình duyệt, ghi chú Zalo.
+// Cài đặt cá nhân: tên hiển thị, kết nối lịch Outlook (.ics), widget iPhone, bật thông báo trên trình duyệt, ghi chú Zalo.
 import { publicOrigin } from "@/lib/brand";
 import { ArrowDown, ArrowUp, Bell, BellOff, CalendarRange, LayoutList, Orbit, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -19,6 +19,7 @@ import { applyNav, NAV_LOCKED, saveNav, useNavPrefs, type NavPrefs } from "@/lib
 import { isMissingObject } from "@/lib/system-status";
 import { FX_OPTIONS, getFx, setFx, type FxLevel } from "@/lib/fx";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Spinner, cx } from "./ui";
+import { WidgetSection } from "./widget-settings";
 
 export function PersonalSettings() {
   return (
@@ -28,6 +29,7 @@ export function PersonalSettings() {
       <MenuSection />
       <OutlookSection />
       <ExportSection />
+      <WidgetSection />
       <NotifySection />
       <FxSection />
       <Card dense className="space-y-2 p-5 text-sm">

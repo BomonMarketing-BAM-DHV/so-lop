@@ -2028,3 +2028,61 @@ describe("0033: nhắc việc chỉ đánh dấu đã đẩy sau khi gửi đư�
     expect(await as(T7, `select app_schema_version() v`)).toEqual([{ v: 33 }]);
   });
 });
+
+describe("0034: widget màn hình chính", () => {
+  const T7 = "00000000-0000-0000-0000-000000000071";
+  beforeAll(async () => {
+    await db.exec(sql("0034_widget.sql"));
+  });
+  it("chỉ giảng viên tạo được khoá; khoá sai trả null", async () => {
+    await expect(as(null, `select widget_key_enable()`)).rejects.toThrow(/permission denied/);
+    expect(await as(null, `select widget_feed($1) f`, ["0".repeat(64)])).toEqual([{ f: null }]);
+    expect(await as(null, `select widget_feed('abc') f`)).toEqual([{ f: null }]);
+  });
+  it("trả lịch 8 ngày, việc mở, hạn chót; không có ghi chú, không có sinh viên", async () => {
+    const C = (await as<{ id: string }>(T7, `select id from classes where section_code = 'DEMO01' limit 1`))[0].id;
+    await as(T7, `update sessions set date = (now() at time zone 'Asia/Ho_Chi_Minh')::date + 1 where class_id = $1 and no = 1`, [C]);
+    await as(T7, `insert into my_items (kind, title, notes, starts_at) values ('task', 'Việc widget quá hạn', 'ghi chú bí mật', now() - interval '2 days'), ('task', 'Việc widget chưa hạn', null, null), ('event', 'Họp riêng widget', 'ghi chú bí mật', now() + interval '1 day')`);
+    const token = (await as<{ t: string }>(T7, `select widget_key_enable() t`))[0].t;
+    const [{ f }] = await as<{ f: { agenda: { kind: string; title: string; code: string | null }[]; tasks: { kind: string; title: string; overdue: boolean }[]; counts: { open: number; overdue: number } } }>(null, `select widget_feed($1) f`, [token]);
+    expect(f.agenda.some((a) => a.kind === "teach" && a.code === "DEMO01")).toBe(true);
+    expect(f.agenda.some((a) => a.kind === "event" && a.title === "Họp riêng widget")).toBe(true);
+    expect(f.tasks.find((t) => t.title === "Việc widget quá hạn")?.overdue).toBe(true);
+    expect(f.tasks.find((t) => t.title === "Việc widget chưa hạn")?.overdue).toBe(false);
+    expect(f.counts.open).toBeGreaterThanOrEqual(2);
+    expect(f.counts.overdue).toBeGreaterThanOrEqual(1);
+    const text = JSON.stringify(f);
+    expect(text).not.toContain("ghi chú bí mật");
+    const students = await as<{ full_name: string }>(T7, `select s.full_name from students s join enrollments e on e.student_id = s.id where e.class_id = $1 limit 3`, [C]);
+    for (const s of students) expect(text).not.toContain(s.full_name);
+    expect((await as<{ token: string }>(T7, `select token from widget_keys`)).map((r) => r.token)).toEqual([token]);
+  });
+  it("lịch Outlook trùng giờ buổi dạy chỉ hiện buổi dạy", async () => {
+    const token = (await as<{ t: string }>(T7, `select widget_key_enable() t`))[0].t;
+    type Feed = { agenda: { kind: string; title: string; start: string | null }[] };
+    const before = (await as<{ f: Feed }>(null, `select widget_feed($1) f`, [token]))[0].f;
+    const teach = before.agenda.find((a) => a.kind === "teach" && a.start);
+    expect(teach).toBeTruthy();
+    const F = (await as<{ id: string }>(T7, `insert into calendar_feeds (name, url) values ('Outlook widget', 'https://x.example/w.ics') returning id`))[0].id;
+    await db.query(
+      `insert into calendar_events (feed_id, user_id, uid, title, starts_at, ends_at) values
+         ($1, $2, 'trung@lich', 'Buổi dạy chép sang Outlook', $3::timestamptz, $3::timestamptz + interval '2 hours'),
+         ($1, $2, 'khac@lich', 'Họp khoa widget', $3::timestamptz + interval '3 hours', $3::timestamptz + interval '4 hours')`,
+      [F, T7, teach!.start],
+    );
+    const after = (await as<{ f: Feed }>(null, `select widget_feed($1) f`, [token]))[0].f;
+    expect(after.agenda.some((a) => a.title === "Buổi dạy chép sang Outlook")).toBe(false);
+    expect(after.agenda.some((a) => a.kind === "cal" && a.title === "Họp khoa widget")).toBe(true);
+  });
+  it("tạo khoá mới thì khoá cũ hết hiệu lực; tắt thì trả null; phiên bản 34", async () => {
+    const t1 = (await as<{ t: string }>(T7, `select widget_key_enable() t`))[0].t;
+    const t2 = (await as<{ t: string }>(T7, `select widget_key_enable() t`))[0].t;
+    expect(t1).not.toBe(t2);
+    expect(await as(null, `select widget_feed($1) is null n`, [t1])).toEqual([{ n: true }]);
+    expect(await as(null, `select widget_feed($1) is null n`, [t2])).toEqual([{ n: false }]);
+    await as(T7, `select widget_key_disable()`);
+    expect(await as(null, `select widget_feed($1) is null n`, [t2])).toEqual([{ n: true }]);
+    await db.exec(sql("0034_widget.sql"));
+    expect(await as(T7, `select app_schema_version() v`)).toEqual([{ v: 34 }]);
+  });
+});
