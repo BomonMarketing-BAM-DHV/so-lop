@@ -24,6 +24,8 @@ const C = {
   rose: Color.dynamic(new Color("#BE123C"), new Color("#FDA4AF")),
   amber: Color.dynamic(new Color("#B45309"), new Color("#FCD34D")),
   sun: Color.dynamic(new Color("#D97706"), new Color("#FBBF24")),
+  tealSoft: Color.dynamic(new Color("#0F766E", 0.1), new Color("#2DD4BF", 0.16)),
+  amberSoft: Color.dynamic(new Color("#B45309", 0.1), new Color("#FCD34D", 0.16)),
 };
 const KIND = {
   teach: { color: C.teal, icon: "graduationcap.fill", label: "Dạy" },
@@ -51,16 +53,23 @@ const WD_FULL = { Sun: "Chủ nhật", Mon: "Thứ Hai", Tue: "Thứ Ba", Wed: "
 function dayDiff(ymdA, ymdB) {
   return Math.round((Date.parse(ymdA + "T00:00:00Z") - Date.parse(ymdB + "T00:00:00Z")) / 86400000);
 }
-function ymdLabel(ymd, today) {
+function ymdLabel(ymd, today, lower) {
+  const n = dayDiff(ymd, today);
+  if (n === 0) return lower ? "hôm nay" : "Hôm nay";
+  if (n === 1) return lower ? "ngày mai" : "Ngày mai";
+  const v = vn(new Date(ymd + "T05:00:00Z"));
+  return `${WD[v.wd]} ${v.d}/${v.m}`;
+}
+// Nhãn ngắn cho cột giờ: "Nay", "Mai", "T3 22/12".
+function dayShort(ymd, today) {
   const n = dayDiff(ymd, today);
   if (n === 0) return "Hôm nay";
-  if (n === 1) return "Ngày mai";
-  const d = new Date(ymd + "T05:00:00Z");
-  const v = vn(d);
+  if (n === 1) return "Mai";
+  const v = vn(new Date(ymd + "T05:00:00Z"));
   return `${WD[v.wd]} ${v.d}/${v.m}`;
 }
 function dueLabel(t, today) {
-  if (!t.date) return { text: "Chưa có hạn", color: C.faint };
+  if (!t.date) return null;
   const n = dayDiff(t.date, today);
   if (t.overdue) return { text: n === 0 ? "Quá giờ" : `Trễ ${-n} ngày`, color: C.rose };
   const time = t.due && !t.allDay ? " " + vn(new Date(t.due)).hm : "";
@@ -68,19 +77,32 @@ function dueLabel(t, today) {
   if (n === 1) return { text: "Mai" + time, color: C.ink };
   return { text: ymdLabel(t.date, today), color: n <= 3 ? C.ink : C.sub };
 }
+// Đếm ngược bằng tiếng Việt: "còn 1 ngày 6 giờ", "còn 2 giờ 15 phút", "còn 40 phút".
+function countdown(target) {
+  const m = Math.max(0, Math.round((target - Date.now()) / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  if (d > 0) return `còn ${d} ngày${h ? ` ${h} giờ` : ""}`;
+  if (h > 0) return `còn ${h} giờ${mm ? ` ${mm} phút` : ""}`;
+  return `còn ${mm} phút`;
+}
 function schoolShort(s) {
   if (!s) return "";
   if (/văn hiến/i.test(s)) return "VHU";
   if (/hùng vương/i.test(s)) return "DHV";
   return s.length > 10 ? s.slice(0, 10) : s;
 }
+function placeShort(p) {
+  if (!p) return "";
+  return p.replace(/^phòng\s+/i, "").replace(/cơ sở\s*/i, "CS ").replace(/\s*-\s*phòng\s*/i, " · P.").replace(/phòng\s+(\d)/i, "P.$1").trim();
+}
+// Tên môn trước, mã lớp để ở dòng phụ.
 function itemTitle(a) {
-  if (a.kind === "teach") return a.code ? `${a.code} · ${a.title}` : a.title;
-  if (a.kind === "exam") return `Thi ${a.code || ""} · ${a.title}`;
+  if (a.kind === "exam") return `Thi · ${a.title}`;
   return a.title;
 }
-function itemMeta(a) {
-  return [a.place ? "Phòng " + a.place.replace(/^phòng\s*/i, "") : "", a.detail, schoolShort(a.school)].filter(Boolean).join(" · ");
+function itemMeta(a, opt = {}) {
+  const parts = [opt.noCode ? "" : a.code, placeShort(a.place), opt.noDetail ? "" : a.detail, schoolShort(a.school)];
+  return parts.filter(Boolean).join(" · ");
 }
 
 // ===== Thời tiết (WMO) =====
@@ -161,12 +183,14 @@ if (wxRes.data && wxRes.data.current) {
   };
 }
 
-// Buổi dạy / họp kế tiếp (có giờ, chưa kết thúc); nếu đang diễn ra thì đếm tới lúc kết thúc.
+
+// Buổi dạy / họp kế tiếp (có giờ, chưa kết thúc); nếu đang diễn ra thì hiện giờ kết thúc.
 const timed = agenda.filter((a) => !a.allDay && a.start && a.end && new Date(a.end) > now)
   .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 const nextItem = timed[0] || null;
-const nextNow = nextItem && new Date(nextItem.start) <= now;
-const todayItems = agenda.filter((a) => a.date === today);
+const nextNow = !!nextItem && new Date(nextItem.start) <= now;
+// Các mục sau buổi kế tiếp (cả mục cả ngày từ hôm nay).
+const later = agenda.filter((a) => a !== nextItem && (a.allDay || !a.end || new Date(a.end) > now));
 
 // ===== Vẽ =====
 const fam = config.widgetFamily || "large";
@@ -208,92 +232,178 @@ function col(stack, spacing = 2) {
   s.spacing = spacing;
   return s;
 }
-
-function header(stack, big) {
-  const h = row(stack, 6);
-  const v = vn(now);
-  const left = col(h, 0);
-  txt(left, `${WD_FULL[v.wd]}`, big ? 13 : 11, { color: C.teal, weight: "semibold" });
-  txt(left, `${v.d}/${v.m}`, big ? 20 : 17, { weight: "bold" });
-  h.addSpacer();
-  if (weather) {
-    const r = col(h, 0);
-    const t = row(r, 4);
-    icon(t, weather.icon, big ? 16 : 14, C.sun);
-    txt(t, `${weather.temp}°`, big ? 20 : 17, { weight: "bold" });
-    if (big) {
-      const sub = [weather.text, weather.hi != null ? `${weather.lo}–${weather.hi}°` : "", weather.rain != null ? `mưa ${weather.rain}%` : ""].filter(Boolean).join(" · ");
-      const rr = row(r, 0); rr.addSpacer(); txt(rr, sub, 11, { color: C.sub });
-    } else if (weather.rain != null && weather.rain >= 40) {
-      const rr = row(r, 0); rr.addSpacer(); txt(rr, `mưa ${weather.rain}%`, 10, { color: C.blue });
-    }
-  }
+function centered(stack, fn) {
+  const r = row(stack, 0);
+  r.addSpacer();
+  fn(r);
+  r.addSpacer();
+  return r;
+}
+function hm(d) {
+  return vn(new Date(d)).hm;
 }
 
-// Thẻ "Tiếp theo": giờ lớn, tên, phòng, đếm ngược trực tiếp.
+// Dòng đầu: thứ, ngày bên trái; thời tiết bên phải.
+function header(stack, size) {
+  const v = vn(now);
+  const h = row(stack, 6);
+  if (size === "large") {
+    txt(h, `${WD_FULL[v.wd]} ${v.d}/${v.m}`, 17, { weight: "bold" });
+  } else {
+    txt(h, `${WD[v.wd]} ${v.d}/${v.m}`, 14, { weight: "bold" });
+  }
+  h.addSpacer();
+  if (!weather) return h;
+  icon(h, weather.icon, size === "large" ? 14 : 12, C.sun);
+  txt(h, `${weather.temp}°`, size === "large" ? 17 : 14, { weight: "bold" });
+  if (size === "large") {
+    const sub = [weather.hi != null ? `${weather.lo}–${weather.hi}°` : "", weather.rain != null ? `mưa ${weather.rain}%` : ""].filter(Boolean).join(" · ");
+    if (sub) txt(h, sub, 11, { color: weather.rain >= 50 ? C.blue : C.sub, scale: 0.8 });
+  }
+  return h;
+}
+
+// Dòng "Dạy · ngày mai lúc 18:00".
+function whenText(a) {
+  const k = KIND[a.kind] || KIND.event;
+  if (a === nextItem && nextNow) return `${k.label} · đang diễn ra`;
+  if (a.date === today) return `${k.label} · hôm nay lúc ${hm(a.start)}`;
+  return `${k.label} · ${ymdLabel(a.date, today, true)} lúc ${hm(a.start)}`;
+}
+// Ô đếm ngược: "còn 1 ngày 6 giờ" / "đến 20:30".
+function countdownPill(stack, size) {
+  const pill = row(stack, 3);
+  pill.setPadding(2, 7, 2, 7);
+  pill.cornerRadius = 8;
+  if (nextNow) {
+    pill.backgroundColor = C.amberSoft;
+    txt(pill, `đến ${hm(nextItem.end)}`, size, { color: C.amber, weight: "semibold" });
+  } else if (Date.parse(nextItem.start) - Date.now() < 3600000) {
+    pill.backgroundColor = C.tealSoft;
+    txt(pill, "còn", size, { color: C.teal, weight: "semibold" });
+    const d = pill.addDate(new Date(nextItem.start));
+    d.applyTimerStyle();
+    d.font = Font.semiboldMonospacedSystemFont(size);
+    d.textColor = C.teal;
+    d.lineLimit = 1;
+  } else {
+    pill.backgroundColor = C.tealSoft;
+    txt(pill, countdown(Date.parse(nextItem.start)), size, { color: C.teal, weight: "semibold" });
+  }
+  return pill;
+}
+
+// Thẻ buổi kế tiếp: tên môn lớn, mã lớp + phòng + tiết ở dòng dưới, đếm ngược.
 function nextCard(stack, size) {
-  const card = col(stack, 2);
-  card.backgroundColor = C.card;
-  card.cornerRadius = 14;
-  card.setPadding(9, 11, 9, 11);
-  card.borderColor = C.line;
-  card.borderWidth = 1;
+  const big = size === "large";
+  const card = col(stack, big ? 3 : 2);
+  if (big) {
+    card.backgroundColor = C.card;
+    card.cornerRadius = 16;
+    card.setPadding(8, 12, 8, 12);
+    card.borderColor = C.line;
+    card.borderWidth = 1;
+  }
   if (!nextItem) {
     const r = row(card, 6);
     icon(r, "checkmark.circle", 13, C.teal);
-    txt(r, "Không còn lịch trong 7 ngày", size === "small" ? 12 : 13, { color: C.sub, lines: 2 });
-    if (size !== "small") card.addSpacer();
+    txt(r, "Không còn lịch trong 7 ngày tới", 13, { color: C.sub, lines: 2 });
+    if (big) r.addSpacer();
     return card;
   }
   const k = KIND[nextItem.kind] || KIND.event;
-  if (nextItem.kind === "teach") card.url = `${appUrl}/len-lop`;
-  else card.url = `${appUrl}/lich`;
+  card.url = nextItem.kind === "teach" ? `${appUrl}/len-lop` : `${appUrl}/lich`;
   const top = row(card, 5);
-  icon(top, k.icon, 11, k.color);
-  const when = nextNow ? "Đang diễn ra" : nextItem.date === today ? `${k.label} lúc ${vn(new Date(nextItem.start)).hm}` : `${k.label} ${ymdLabel(nextItem.date, today)} ${vn(new Date(nextItem.start)).hm}`;
-  txt(top, when, 11, { color: k.color, weight: "semibold" });
-  if (size === "small") txt(card, nextItem.kind === "teach" && nextItem.code ? nextItem.code : itemTitle(nextItem), 15, { weight: "bold", lines: 1, scale: 0.8 });
-  else txt(card, itemTitle(nextItem), size === "medium" ? 14 : 16, { weight: "bold", lines: 2, scale: 0.85 });
-  const meta = itemMeta(nextItem);
+  icon(top, k.icon, 11, nextNow ? C.amber : k.color);
+  txt(top, whenText(nextItem), 12, { color: nextNow ? C.amber : k.color, weight: "semibold", scale: 0.85 });
+  if (big) {
+    top.addSpacer();
+    countdownPill(top, 11);
+  }
+  txt(card, itemTitle(nextItem), big ? 17 : 15, { weight: "bold", lines: 2, scale: 0.8 });
+  const meta = itemMeta(nextItem, { noCode: size === "small" });
   if (meta) txt(card, meta, 11, { color: C.sub, lines: 1, scale: 0.8 });
-  const cd = row(card, 3);
-  txt(cd, nextNow ? "Kết thúc" : "Bắt đầu", 11, { color: C.faint });
-  const d = cd.addDate(new Date(nextNow ? nextItem.end : nextItem.start));
-  d.applyRelativeStyle();
-  d.font = Font.semiboldRoundedSystemFont(11);
-  d.textColor = nextNow ? C.amber : C.teal;
-  d.lineLimit = 1;
+  if (!big) {
+    card.addSpacer(2);
+    const r = row(card, 0);
+    countdownPill(r, 11);
+    r.addSpacer();
+  }
   return card;
 }
 
-function taskRow(stack, t, size) {
-  const r = row(stack, 6);
-  r.url = t.kind === "assign" || t.kind === "grade" ? `${appUrl}/lich` : t.kind === "dept" ? `${appUrl}/bo-mon` : `${appUrl}/viec`;
-  const m = TASK[t.kind] || TASK.item;
-  icon(r, t.overdue ? "exclamationmark.circle.fill" : m.icon, size, t.overdue ? C.rose : m.color);
-  const prefix = t.kind === "assign" ? "Hạn nộp bài: " : "";
-  txt(r, prefix + t.title, size + 1, { lines: 1, weight: t.priority === "urgent" || t.overdue ? "semibold" : "regular" });
-  r.addSpacer(4);
-  const due = dueLabel(t, today);
-  txt(r, due.text, size, { color: due.color, weight: "medium" });
-  return r;
+// Dải 7 ngày: mỗi ngày một chấm cho mỗi buổi dạy / họp / thi.
+function weekStrip(stack) {
+  const strip = row(stack, 0);
+  strip.url = `${appUrl}/lich`;
+  for (let i = 0; i < 7; i++) {
+    const ymd = vn(new Date(Date.parse(today + "T05:00:00Z") + i * 86400000)).ymd;
+    const v = vn(new Date(ymd + "T05:00:00Z"));
+    const items = agenda.filter((a) => a.date === ymd && !(a.kind === "cal" && a.allDay));
+    if (i) strip.addSpacer();
+    const cell = col(strip, 1);
+    cell.size = new Size(38, 46);
+    cell.setPadding(3, 0, 3, 0);
+    cell.cornerRadius = 10;
+    if (i === 0) cell.backgroundColor = C.tealSoft;
+    centered(cell, (r) => txt(r, i === 0 ? "Nay" : WD[v.wd], 10, { color: i === 0 ? C.teal : C.faint, weight: "semibold" }));
+    centered(cell, (r) => txt(r, v.d.replace(/^0/, ""), 15, { weight: "bold", color: i === 0 ? C.teal : C.ink }));
+    centered(cell, (r) => {
+      r.spacing = 2;
+      if (!items.length) { txt(r, "·", 9, { color: C.line }); return; }
+      for (const a of items.slice(0, 4)) txt(r, "●", 6, { color: (KIND[a.kind] || KIND.event).color });
+    });
+  }
+  return strip;
 }
-function agendaRow(stack, a) {
-  const r = row(stack, 6);
+
+// Một dòng lịch: vạch màu, cột ngày-giờ, tên môn và phòng.
+function agendaRow(stack, a, opt = {}) {
+  const r = row(stack, 7);
   r.url = a.kind === "teach" && a.date === today ? `${appUrl}/len-lop` : `${appUrl}/lich`;
   const k = KIND[a.kind] || KIND.event;
   const bar = r.addStack();
-  bar.size = new Size(3, 24);
+  bar.size = new Size(3, opt.compact ? 28 : 30);
   bar.backgroundColor = k.color;
   bar.cornerRadius = 1.5;
+  const when = a.allDay || !a.start ? "Cả ngày" : hm(a.start);
+  if (opt.compact) {
+    // Cỡ vừa: ngày giờ ở dòng nhỏ phía trên để tên môn có đủ chỗ.
+    const body = col(r, 0);
+    txt(body, `${dayShort(a.date, today)} · ${when}`, 10, { color: a.date === today ? C.teal : C.faint, weight: "semibold" });
+    txt(body, itemTitle(a), 12, { weight: "semibold", lines: 1, scale: 0.85 });
+    r.addSpacer();
+    return r;
+  }
   const time = col(r, 0);
-  time.size = new Size(40, 0);
-  txt(time, a.allDay || !a.start ? "Cả ngày" : vn(new Date(a.start)).hm, 12, { mono: !a.allDay && !!a.start, color: a.allDay ? C.sub : C.ink, scale: 0.8 });
+  time.size = new Size(50, 0);
+  txt(time, dayShort(a.date, today), 10, { color: a.date === today ? C.teal : C.faint, weight: "semibold", scale: 0.8 });
+  txt(time, when, 13, { mono: !a.allDay && !!a.start, color: C.ink, scale: 0.8 });
   const body = col(r, 0);
-  txt(body, itemTitle(a), 13, { weight: "medium", lines: 1 });
+  txt(body, itemTitle(a), 13, { weight: "semibold", lines: 1, scale: 0.85 });
   const meta = itemMeta(a);
-  if (meta) txt(body, meta, 10, { color: C.sub, lines: 1 });
+  if (meta) txt(body, meta, 11, { color: C.sub, lines: 1, scale: 0.85 });
   r.addSpacer();
+  return r;
+}
+
+function taskRow(stack, t, size, lines) {
+  const r = row(stack, 6);
+  r.url = t.kind === "assign" || t.kind === "grade" ? `${appUrl}/lich` : t.kind === "dept" ? `${appUrl}/bo-mon` : `${appUrl}/viec`;
+  if (lines > 1) r.topAlignContent();
+  const m = TASK[t.kind] || TASK.item;
+  icon(r, t.overdue ? "exclamationmark.circle.fill" : m.icon, size, t.overdue ? C.rose : m.color);
+  const prefix = t.kind === "assign" ? "Hạn nộp bài: " : "";
+  txt(r, prefix + t.title, size + 1, { lines, scale: 0.9, weight: t.priority === "urgent" || t.overdue ? "semibold" : "regular" });
+  r.addSpacer(4);
+  const due = dueLabel(t, today);
+  if (due) {
+    // Ô hạn có bề rộng cố định để tên việc dài không đè mất hạn.
+    const box = r.addStack();
+    box.size = new Size(Math.ceil(due.text.length * size * 0.62) + 4, 0);
+    box.addSpacer();
+    txt(box, due.text, size, { color: due.color, weight: "semibold" });
+  }
   return r;
 }
 function sectionTitle(stack, s, extra) {
@@ -301,25 +411,34 @@ function sectionTitle(stack, s, extra) {
   txt(r, s.toUpperCase(), 10, { color: C.faint, weight: "semibold" });
   r.addSpacer();
   if (extra) txt(r, extra.text, 10, { color: extra.color || C.faint, weight: "semibold" });
+  return r;
 }
 function taskSummary() {
   if (!feed) return null;
   const n = counts.open || 0;
   const o = counts.overdue || 0;
+  if (!n && !tasks.length) return { text: "Không còn việc", color: C.faint };
   return { text: o ? `${n} việc · ${o} trễ hạn` : `${n} việc đang mở`, color: o ? C.rose : C.faint };
 }
-function footer(stack) {
-  if (!feedRes.stale && !wxRes.stale) return;
-  const r = row(stack, 4);
-  if (!hasKey) { txt(r, "Chưa có khoá widget: dán khoá vào dòng KHOA", 10, { color: C.rose, lines: 2 }); return; }
-  if (!feed) { txt(r, feedRes.error || "Không tải được Sổ lớp", 10, { color: C.rose, lines: 2 }); return; }
-  icon(r, "wifi.slash", 9, C.faint);
-  txt(r, "Dữ liệu lúc " + vn(new Date(feedRes.at)).hm, 10, { color: C.faint });
-}
 function tasksSorted() {
-  return tasks.slice().sort((a, b) => (b.overdue === true) - (a.overdue === true));
+  // Trễ hạn trước, rồi theo ngày; việc chưa có hạn để cuối.
+  return tasks.slice().sort((a, b) => (b.overdue === true) - (a.overdue === true) || (a.date || "9999").localeCompare(b.date || "9999"));
 }
-
+// Dòng cuối: giờ cập nhật (hoặc báo mất mạng) và đường vào Sổ lớp.
+function footer(stack) {
+  const r = row(stack, 4);
+  if (!feed) {
+    // Lý do đã hiện ở thân widget (noKeyBody), dòng cuối chỉ còn đường vào Sổ lớp.
+    r.addSpacer();
+    txt(r, "Mở Sổ lớp ›", 10, { color: C.faint, weight: "semibold" });
+    return r;
+  }
+  icon(r, feedRes.stale ? "wifi.slash" : "arrow.clockwise", 8, feedRes.stale ? C.amber : C.faint);
+  txt(r, feedRes.stale ? `Chưa có mạng · dữ liệu lúc ${hm(feedRes.at)}` : `Cập nhật ${hm(feedRes.at)}`, 10, { color: feedRes.stale ? C.amber : C.faint });
+  r.addSpacer();
+  txt(r, "Mở Sổ lớp ›", 10, { color: C.faint, weight: "semibold" });
+  return r;
+}
 function noKeyBody(stack, big) {
   const c = col(stack, 4);
   txt(c, "Sổ lớp", big ? 17 : 15, { weight: "bold" });
@@ -327,14 +446,13 @@ function noKeyBody(stack, big) {
 }
 
 if (fam === "accessoryInline") {
-  const t = nextItem ? `${nextNow ? "Đang" : vn(new Date(nextItem.start)).hm} ${nextItem.code || nextItem.title}` : `${counts.open || 0} việc`;
+  const t = nextItem ? `${nextNow ? "Đến " + hm(nextItem.end) : (nextItem.date === today ? "" : dayShort(nextItem.date, today) + " ") + hm(nextItem.start)} ${nextItem.title}` : `${counts.open || 0} việc`;
   txt(w, (weather ? `${weather.temp}° · ` : "") + t, 12);
 } else if (fam === "accessoryCircular") {
   w.addAccessoryWidgetBackground = true;
   const c = col(w, 0);
-  c.centerAlignContent();
-  const r1 = row(c, 0); r1.addSpacer(); txt(r1, String(counts.open || 0), 20, { weight: "bold" }); r1.addSpacer();
-  const r2 = row(c, 0); r2.addSpacer(); txt(r2, counts.overdue ? `${counts.overdue} trễ` : "việc", 10); r2.addSpacer();
+  centered(c, (r) => txt(r, String(counts.open || 0), 20, { weight: "bold" }));
+  centered(c, (r) => txt(r, counts.overdue ? `${counts.overdue} trễ` : "việc", 10));
   w.url = `${appUrl}/viec`;
 } else if (fam === "accessoryRectangular") {
   const c = col(w, 1);
@@ -342,87 +460,101 @@ if (fam === "accessoryInline") {
     const k = KIND[nextItem.kind] || KIND.event;
     const r = row(c, 4);
     icon(r, k.icon, 11, Color.white());
-    txt(r, nextNow ? "Đang diễn ra" : `${nextItem.date === today ? "" : ymdLabel(nextItem.date, today) + " "}${vn(new Date(nextItem.start)).hm}`, 12, { weight: "semibold" });
-    txt(c, itemTitle(nextItem), 13, { weight: "bold", lines: 1 });
-    const meta = itemMeta(nextItem);
-    txt(c, [meta, `${counts.open || 0} việc`].filter(Boolean).join(" · "), 11, { lines: 1 });
+    txt(r, nextNow ? `Đến ${hm(nextItem.end)}` : `${nextItem.date === today ? "" : dayShort(nextItem.date, today) + " "}${hm(nextItem.start)} · ${countdown(Date.parse(nextItem.start))}`, 12, { weight: "semibold", scale: 0.8 });
+    txt(c, itemTitle(nextItem), 13, { weight: "bold", lines: 1, scale: 0.8 });
+    txt(c, [placeShort(nextItem.place), `${counts.open || 0} việc`].filter(Boolean).join(" · "), 11, { lines: 1 });
   } else {
     txt(c, "Sổ lớp", 13, { weight: "bold" });
     txt(c, `${counts.open || 0} việc đang mở${counts.overdue ? `, ${counts.overdue} trễ` : ""}`, 12, { lines: 2 });
   }
 } else if (fam === "small") {
-  w.setPadding(12, 12, 12, 12);
-  header(w, false);
-  w.addSpacer(6);
+  w.setPadding(14, 14, 12, 14);
+  header(w, "small");
+  w.addSpacer();
   if (!feed) noKeyBody(w, false);
   else nextCard(w, "small");
   w.addSpacer();
   const s = taskSummary();
   if (s) {
     const r = row(w, 4);
+    r.url = `${appUrl}/viec`;
     icon(r, counts.overdue ? "exclamationmark.circle.fill" : "checklist", 10, s.color);
     txt(r, s.text, 11, { color: s.color, weight: "semibold" });
   }
   if (nextItem && nextItem.kind === "teach" && nextItem.date === today) w.url = `${appUrl}/len-lop`;
 } else if (fam === "medium") {
-  w.setPadding(12, 14, 12, 14);
+  w.setPadding(14, 16, 12, 16);
   const main = row(w, 12);
   main.topAlignContent();
-  const left = col(main, 6);
-  left.size = new Size(140, 0);
-  header(left, false);
+  const left = col(main, 0);
+  left.size = new Size(150, 0);
+  header(left, "medium");
+  left.addSpacer();
   if (!feed) noKeyBody(left, false);
   else nextCard(left, "medium");
-  const right = col(main, 5);
-  sectionTitle(right, "Việc & hạn", taskSummary());
-  const list = tasksSorted().slice(0, 4);
-  if (!feed) txt(right, "", 11);
-  else if (!list.length) txt(right, "Không còn việc mở.", 12, { color: C.sub, lines: 2 });
-  for (const t of list) taskRow(right, t, 10);
-  right.addSpacer();
-  footer(right);
+  const sep = main.addStack();
+  sep.size = new Size(1, 120);
+  sep.backgroundColor = C.line;
+  const right = col(main, 4);
+  if (!feed) { right.addSpacer(); }
+  else {
+    sectionTitle(right, "Sắp tới");
+    const show = later.slice(0, 2);
+    if (!show.length) txt(right, "Không còn lịch trong tuần.", 12, { color: C.sub });
+    for (const a of show) agendaRow(right, a, { compact: true });
+    right.addSpacer();
+    sectionTitle(right, "Việc", taskSummary());
+    const t = tasksSorted()[0];
+    if (t) taskRow(right, t, 10, 1);
+  }
 } else {
   // large / extraLarge
   const xl = fam === "extraLarge";
-  w.setPadding(14, 16, 14, 16);
-  header(w, true);
+  w.setPadding(14, 16, 12, 16);
+  header(w, "large");
   w.addSpacer(8);
   if (!feed) { noKeyBody(w, true); w.addSpacer(); footer(w); }
   else {
+    nextCard(w, "large");
+    w.addSpacer();
+    weekStrip(w);
+    w.addSpacer();
+    const list = tasksSorted();
+    const shortScreen = typeof Device !== "undefined" && Device.screenSize().height < 900;
+    const nTask = Math.min(list.length, xl ? 8 : 3);
+    // Số dòng vừa khung widget lớn (đã thử với khung Pro Max 382 điểm và khung 354 điểm).
+    const taskLines = !xl && nTask === 2 && !shortScreen ? 2 : 1;
+    const nAgenda = xl ? 8 : shortScreen ? (nTask >= 3 ? 2 : 3) : nTask === 0 || nTask === 1 ? 4 : 3;
     const body = xl ? row(w, 16) : w;
     if (xl) body.topAlignContent();
-    const first = xl ? col(body, 6) : body;
-    nextCard(first, "large");
-    first.addSpacer(8);
-    const rest = todayItems.filter((a) => a !== nextItem);
-    const upcoming = agenda.filter((a) => a.date !== today && a !== nextItem);
-    const show = (rest.length ? rest : upcoming).slice(0, xl ? 6 : 2);
-    sectionTitle(first, rest.length ? "Còn lại hôm nay" : "Sắp tới", counts.teachToday ? { text: `${counts.teachToday} buổi dạy hôm nay`, color: C.teal } : null);
-    first.addSpacer(3);
-    if (!show.length) txt(first, "Không còn lịch.", 12, { color: C.sub });
-    for (const a of show) {
-      if (!rest.length) {
-        const r = row(first, 0);
-        txt(r, ymdLabel(a.date, today), 10, { color: C.faint, weight: "semibold" });
-      }
+    const first = xl ? col(body, 5) : body;
+    sectionTitle(first, "Sắp tới", counts.teachToday ? { text: `${counts.teachToday} buổi dạy hôm nay`, color: C.teal } : null);
+    first.addSpacer(5);
+    const show = later.slice(0, nAgenda);
+    if (!show.length) txt(first, "Không còn lịch trong 7 ngày tới.", 12, { color: C.sub });
+    show.forEach((a, i) => {
+      if (i && !xl) first.addSpacer(5);
       agendaRow(first, a);
-    }
-    const second = xl ? col(body, 6) : w;
-    if (!xl) second.addSpacer(8);
+    });
+    if (!xl) w.addSpacer();
+    const second = xl ? col(body, 5) : w;
     sectionTitle(second, "Việc & hạn", taskSummary());
-    second.addSpacer(3);
-    const list = tasksSorted().slice(0, xl ? 12 : 5);
-    if (!list.length) txt(second, "Không còn việc mở.", 12, { color: C.sub });
-    for (const t of list) { taskRow(second, t, 11); }
+    second.addSpacer(4);
+    if (!nTask) txt(second, "Không còn việc mở.", 12, { color: C.sub });
+    list.slice(0, nTask).forEach((t, i) => {
+      if (i && !xl) second.addSpacer(3);
+      taskRow(second, t, 11, taskLines);
+    });
     w.addSpacer();
     footer(w);
   }
 }
 
-// Làm mới: ngay sau khi buổi kế tiếp bắt đầu / kết thúc, và ít nhất 30 phút một lần.
+// Làm mới: ngay khi buổi kế tiếp bắt đầu / kết thúc; 15 phút một lần khi sắp tới giờ, còn lại 30 phút.
 let refresh = Date.now() + 30 * 60000;
 if (nextItem) {
   const edge = Date.parse(nextNow ? nextItem.end : nextItem.start) + 60000;
+  if (edge - Date.now() < 6 * 3600000) refresh = Date.now() + 15 * 60000;
   if (edge > Date.now() && edge < refresh) refresh = edge;
 }
 w.refreshAfterDate = new Date(refresh);
