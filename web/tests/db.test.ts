@@ -2057,6 +2057,23 @@ describe("0034: widget màn hình chính", () => {
     for (const s of students) expect(text).not.toContain(s.full_name);
     expect((await as<{ token: string }>(T7, `select token from widget_keys`)).map((r) => r.token)).toEqual([token]);
   });
+  it("lịch Outlook trùng giờ buổi dạy chỉ hiện buổi dạy", async () => {
+    const token = (await as<{ t: string }>(T7, `select widget_key_enable() t`))[0].t;
+    type Feed = { agenda: { kind: string; title: string; start: string | null }[] };
+    const before = (await as<{ f: Feed }>(null, `select widget_feed($1) f`, [token]))[0].f;
+    const teach = before.agenda.find((a) => a.kind === "teach" && a.start);
+    expect(teach).toBeTruthy();
+    const F = (await as<{ id: string }>(T7, `insert into calendar_feeds (name, url) values ('Outlook widget', 'https://x.example/w.ics') returning id`))[0].id;
+    await db.query(
+      `insert into calendar_events (feed_id, user_id, uid, title, starts_at, ends_at) values
+         ($1, $2, 'trung@lich', 'Buổi dạy chép sang Outlook', $3::timestamptz, $3::timestamptz + interval '2 hours'),
+         ($1, $2, 'khac@lich', 'Họp khoa widget', $3::timestamptz + interval '3 hours', $3::timestamptz + interval '4 hours')`,
+      [F, T7, teach!.start],
+    );
+    const after = (await as<{ f: Feed }>(null, `select widget_feed($1) f`, [token]))[0].f;
+    expect(after.agenda.some((a) => a.title === "Buổi dạy chép sang Outlook")).toBe(false);
+    expect(after.agenda.some((a) => a.kind === "cal" && a.title === "Họp khoa widget")).toBe(true);
+  });
   it("tạo khoá mới thì khoá cũ hết hiệu lực; tắt thì trả null; phiên bản 34", async () => {
     const t1 = (await as<{ t: string }>(T7, `select widget_key_enable() t`))[0].t;
     const t2 = (await as<{ t: string }>(T7, `select widget_key_enable() t`))[0].t;

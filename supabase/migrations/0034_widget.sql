@@ -4,7 +4,7 @@
 --                      để thu hồi riêng. Chỉ chủ đọc được. Bật / tạo khoá mới (khoá cũ hết hiệu lực) / tắt.
 -- widget_feed(token)   Gọi được không cần đăng nhập (app widget trên điện thoại tự tải), trả jsonb gọn:
 --                      agenda  = buổi dạy, lịch họp bộ môn, lịch cá nhân, ngày thi, lịch Outlook/Google đã nhập,
---                                từ hôm nay đến 7 ngày tới (bỏ buổi ghi chú "Nghỉ…");
+--                                từ hôm nay đến 7 ngày tới (bỏ buổi ghi chú "Nghỉ…", bỏ lịch Outlook trùng giờ buổi dạy);
 --                      tasks   = việc chưa xong (Việc của tôi + việc bộ môn mình phụ trách), hạn nộp bài của lớp mình
 --                                (−1 → +14 ngày), hạn nộp điểm từng lớp (−7 → +30 ngày, bỏ lớp đã xong bước điểm CK);
 --                      counts  = số việc mở, số quá hạn, số buổi dạy hôm nay.
@@ -99,10 +99,14 @@ begin
            'school', left(a.school, 40))
          order by greatest(a.on_date, v_today), a.all_day desc, a.starts_at nulls first), '[]'::jsonb)
   into v_agenda
-  from (select * from a
-        where case when a.all_day then a.on_date >= v_today or a.ends_at > (v_today::timestamp at time zone 'Asia/Ho_Chi_Minh')
-                   else a.ends_at >= now() - interval '10 minutes' end
-        order by greatest(a.on_date, v_today), a.starts_at nulls first limit 60) a;
+  from (select * from a x
+        where case when x.all_day then x.on_date >= v_today or x.ends_at > (v_today::timestamp at time zone 'Asia/Ho_Chi_Minh')
+                   else x.ends_at >= now() - interval '10 minutes' end
+          -- lịch Outlook trùng giờ một buổi dạy (lịch dạy đã chép sang Outlook): chỉ giữ buổi dạy
+          and not (x.kind = 'cal' and not x.all_day and exists (
+                select 1 from a y where y.kind = 'teach' and y.starts_at is not null
+                  and abs(extract(epoch from (y.starts_at - x.starts_at))) <= 1800))
+        order by greatest(x.on_date, v_today), x.starts_at nulls first limit 60) a;
 
   -- ===== Việc & hạn chót =====
   with t as (
