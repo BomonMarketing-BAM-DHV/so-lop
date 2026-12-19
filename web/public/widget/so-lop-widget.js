@@ -312,7 +312,7 @@ function countdownPill(stack, size) {
     d.lineLimit = 1;
   } else {
     pill.backgroundColor = C.tealSoft;
-    txt(pill, countdown(Date.parse(nextItem.start)), size, { color: C.teal, weight: "semibold" });
+    txt(pill, countdown(Date.parse(nextItem.start)), size, { color: C.teal, weight: "semibold", scale: 0.75 });
   }
   return pill;
 }
@@ -366,7 +366,9 @@ function weekStrip(stack) {
     const items = agenda.filter((a) => a.date === ymd && !(a.kind === "cal" && a.allDay));
     if (i) strip.addSpacer();
     const cell = col(strip, 1);
-    cell.size = new Size(Math.round(38 * FS), Math.round(44 * FS));
+    // Bề rộng ô cố định 36: 7 ô + 6 khoảng trống (mỗi khoảng tối thiểu ~8) vẫn lọt khung hẹp nhất,
+    // nếu không cả widget bị đẩy lệch sang trái.
+    cell.size = new Size(36, Math.round(42 * FS));
     cell.setPadding(3, 0, 3, 0);
     cell.cornerRadius = 10;
     if (i === 0) cell.backgroundColor = C.tealSoft;
@@ -388,7 +390,7 @@ function hourStrip(stack) {
   weather.hours.forEach((x, i) => {
     if (i) r.addSpacer();
     const c = col(r, 2);
-    c.size = new Size(Math.round(52 * FS), 0);
+    c.size = new Size(52, 0);
     centered(c, (q) => txt(q, x.hm, 10, { color: C.faint, weight: "semibold" }));
     centered(c, (q) => {
       q.spacing = 3;
