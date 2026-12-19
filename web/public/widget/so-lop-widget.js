@@ -266,11 +266,11 @@ function hm(d) {
 }
 
 // Dòng đầu: thứ, ngày bên trái; thời tiết bên phải.
-function header(stack, size) {
+function header(stack, size, tall) {
   const v = vn(now);
   const h = row(stack, 6);
   if (size === "large") {
-    txt(h, `${WD_FULL[v.wd]} ${v.d}/${v.m}`, 17, { weight: "bold" });
+    txt(h, `${WD_FULL[v.wd]} ${v.d}/${v.m}`, 17, { weight: "bold", scale: 0.8 });
   } else {
     txt(h, `${WD[v.wd]} ${v.d}/${v.m}`, 14, { weight: "bold" });
   }
@@ -279,8 +279,9 @@ function header(stack, size) {
   icon(h, weather.icon, size === "large" ? 14 : 12, C.sun);
   txt(h, `${weather.temp}°`, size === "large" ? 17 : 14, { weight: "bold" });
   if (size === "large") {
-    const sub = [weather.hi != null ? `${weather.lo}–${weather.hi}°` : "", weather.rain != null ? `mưa ${weather.rain}%` : ""].filter(Boolean).join(" · ");
-    if (sub) txt(h, sub, 11, { color: weather.rain >= 50 ? C.blue : C.sub, scale: 0.8 });
+    // Cỡ lớn trên iPhone chỉ giữ % mưa để dòng đầu không tràn ngang (tràn làm cả widget lệch trái).
+    const sub = [weather.hi != null && (tall || FS === 1) ? `${weather.lo}–${weather.hi}°` : "", weather.rain != null ? `mưa ${weather.rain}%` : ""].filter(Boolean).join(" · ");
+    if (sub) txt(h, sub, 11, { color: weather.rain >= 50 ? C.blue : C.sub, scale: 0.7 });
   }
   return h;
 }
@@ -365,7 +366,7 @@ function weekStrip(stack) {
     const items = agenda.filter((a) => a.date === ymd && !(a.kind === "cal" && a.allDay));
     if (i) strip.addSpacer();
     const cell = col(strip, 1);
-    cell.size = new Size(Math.round(38 * FS), Math.round(46 * FS));
+    cell.size = new Size(Math.round(38 * FS), Math.round(44 * FS));
     cell.setPadding(3, 0, 3, 0);
     cell.cornerRadius = 10;
     if (i === 0) cell.backgroundColor = C.tealSoft;
@@ -373,7 +374,8 @@ function weekStrip(stack) {
     centered(cell, (r) => txt(r, v.d.replace(/^0/, ""), 15, { weight: "bold", color: i === 0 ? C.teal : C.ink }));
     centered(cell, (r) => {
       r.spacing = 2;
-      if (!items.length) { txt(r, "·", 9, { color: C.line }); return; }
+      // Ngày trống vẫn có một chấm trong suốt để số ngày thẳng hàng với các ngày có lịch.
+      if (!items.length) { txt(r, "●", 6, { color: new Color("#FFFFFF", 0) }); return; }
       for (const a of items.slice(0, 4)) txt(r, "●", 6, { color: (KIND[a.kind] || KIND.event).color });
     });
   }
@@ -556,8 +558,10 @@ if (fam === "accessoryInline") {
   const tall = fam === "extraLarge" && (!isPad || forceTall);
   const shortScreen = typeof Device !== "undefined" && Device.screenSize().height < 900;
   FS = wide ? 1.1 : 1.2;
+  // Dòng "Cập nhật" chỉ hiện khi mất mạng (cả widget đã bấm được để mở Sổ lớp), nhường chỗ cho chữ to.
+  const showFooter = wide || !feed || (feedRes && feedRes.stale);
   w.setPadding(14, 16, 12, 16);
-  header(w, "large");
+  header(w, "large", tall);
   w.addSpacer(8);
   if (!feed) { noKeyBody(w, true); w.addSpacer(); footer(w); }
   else {
@@ -580,7 +584,7 @@ if (fam === "accessoryInline") {
       nAgenda = (nTask === 0 ? 6 : nTask <= 2 ? 5 : 4) - (shortScreen ? 1 : 0);
     } else {
       nTask = Math.min(list.length, 2);
-      taskLines = 1;
+      taskLines = shortScreen || showFooter || nTask === 1 ? 1 : 2;
       nAgenda = (nTask <= 1 ? 3 : 2) - (shortScreen ? 1 : 0);
     }
     const body = wide ? row(w, 16) : w;
@@ -604,7 +608,7 @@ if (fam === "accessoryInline") {
       taskRow(second, t, tall ? 12 : 11, taskLines);
     });
     w.addSpacer();
-    footer(w);
+    if (showFooter) footer(w);
   }
 }
 
