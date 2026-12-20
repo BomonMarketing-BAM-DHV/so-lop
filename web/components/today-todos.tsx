@@ -47,7 +47,7 @@ export function TodayTodos({ refreshKey, demo }: { refreshKey?: number; demo?: M
     <div className="space-y-1.5">
       <QuickAdd
         defaultDate={today}
-        placeholder="Việc hôm nay… (gõ “mai 9h”, “t6”, “15/1” để hẹn ngày)"
+        placeholder="Thêm việc hôm nay… (vd: mai 9h, t6, 15/1)"
         onAdd={(it) => setItems((x) => [...(x ?? []), it])}
         onFail={(id) => setItems((x) => x?.filter((i) => i.id !== id) ?? x)}
         dry={!!demo}

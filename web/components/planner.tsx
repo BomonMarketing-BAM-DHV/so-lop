@@ -246,7 +246,7 @@ export function Planner({ demo }: { demo?: PlannerData } = {}) {
 
       <QuickAdd
         defaultDate={anchor}
-        placeholder={`Thêm việc vào ${dayLabel(anchor, today).toLowerCase()}… (gõ “t6 9h”, “15/1” để chọn ngày khác)`}
+        placeholder={`Thêm việc vào ${dayLabel(anchor, today).toLowerCase()}… (vd: t6 9h, 15/1)`}
         onAdd={added}
         onFail={failed}
         dry={!!demo}
@@ -284,7 +284,7 @@ export function Planner({ demo }: { demo?: PlannerData } = {}) {
       )}
 
       <p className="text-xs text-slate-400">
-        <span className="hidden md:inline">Kéo việc (thẻ có <GripVertical size={12} className="inline" aria-hidden />) sang ngày khác để đổi hạn.</span>
+        <span className="hidden md:inline">Kéo việc (thẻ màu xanh lá) sang ngày khác để đổi hạn,</span>
         <span className="md:hidden">Giữ ngón tay trên một việc rồi kéo lên dải ngày để đổi hạn,</span> hoặc bấm <CalendarArrowUp size={12} className="inline" aria-hidden /> để chọn ngày.
         {" "}Lịch dạy, lịch bộ môn và lịch ngoài chỉ xem ở đây; sửa ở <Link href="/lich" className="text-cyan-300 hover:underline">Thời khoá biểu</Link> hoặc <Link href="/bo-mon?tab=lich" className="text-cyan-300 hover:underline">Bộ môn</Link>.
       </p>
@@ -358,7 +358,8 @@ function DayCard({ day, plan, over, full, compact, selected, onPick, ...p }: Ent
 }
 
 function Entry({ e, compact, ...p }: EntryProps & { e: DayEntry; compact?: boolean }) {
-  if (e.k === "agenda") return <AgendaChip it={e.it} compact={compact} />;
+  // Buổi dạy luôn hiện đủ tên môn, giờ, phòng (lập kế hoạch cần biết giờ); các mục khác thu gọn trong cột hẹp.
+  if (e.k === "agenda") return <AgendaChip it={e.it} compact={compact && e.it.kind !== "session"} />;
   if (e.k === "outlook") return <OutlookChip ev={e.ev} color={p.colors.get(e.ev.feed_id)?.color} compact={compact} onOpen={p.onOpenOutlook} />;
   if (e.k === "dept") {
     const k = EVENT_KIND[e.ev.kind] ?? EVENT_KIND.other;
@@ -401,7 +402,7 @@ function TaskChip({ it, compact, bind, onTick, onMove, today, showDay }: EntryPr
   const day = it.starts_at ? vnDay(it.starts_at) : null;
   const late = !done && day != null && day < today;
   const meta = [
-    showDay && day ? (late ? `quá hạn ${dayLabel(day, today)}` : dayLabel(day, today)) : null,
+    showDay && day ? (late ? `quá hạn ${dayLabel(day, today)}` : dayLabel(day, today)) : late ? "quá hạn" : null,
     it.starts_at && !it.all_day ? vnHm(it.starts_at) : null,
     it.priority === "urgent" ? "Gấp" : it.priority === "high" ? "Quan trọng" : null,
   ].filter(Boolean);
@@ -424,7 +425,7 @@ function TaskChip({ it, compact, bind, onTick, onMove, today, showDay }: EntryPr
         {meta.length > 0 && <p className={cx("text-xs tabular-nums", late ? "text-rose-300" : "text-slate-400")}>{meta.join(" · ")}</p>}
       </div>
       <MoveButton it={it} onMove={onMove} />
-      <GripVertical size={14} className="mt-2 hidden shrink-0 text-slate-500 md:block" aria-hidden />
+      {!compact && <GripVertical size={14} className="mt-2 hidden shrink-0 text-slate-500 md:block" aria-hidden />}
     </div>
   );
 }
