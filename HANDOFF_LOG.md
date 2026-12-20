@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-20 · Claude B — Bước 50: To-do nhanh và trang Kế hoạch ngày / tuần (không có SQL)
+- Ô gõ việc nhanh (`components/quick-add.tsx`, đọc câu ở `lib/quick-todo.ts`): Enter là thành việc trong `my_items`; hiểu "mai", "mốt", "t2"…"cn", "thứ 6", "tuần sau", "15/1", "9h", "3h chiều", "!" / "!!". Chỉ có ngày → việc cả ngày, hạn 23:59; "mai" viết hoa giữa câu (tên người) không bị hiểu thành ngày mai. Có ở ô Hôm nay (kèm việc hôm nay + quá hạn, tick là xong) và đầu trang Việc của tôi.
+- Tab **Việc → Kế hoạch** (`/viec/ke-hoach`, `components/planner.tsx`, `lib/planner.ts`): ngày / tuần, gộp buổi dạy, lịch bộ môn có mình (thành phần trống = cả bộ môn), lịch ngoài (ẩn trùng buổi dạy), hạn bài tập, hạn nộp điểm, hạn việc bộ môn, Việc của tôi; khung "Việc tồn" (quá hạn trước tuần + chưa xếp ngày).
+- Kéo việc đổi hạn (`components/planner-drag.tsx`): chuột bằng pointer, iPhone giữ 0,35 giây rồi kéo (touch, chặn cuộn khi đang cầm); thả vào "Việc tồn" = bỏ hạn; giữ nguyên giờ và độ dài; có Hoàn tác. Nút lịch nhỏ mở bộ chọn ngày của máy.
+- Kiểm thử: `tests/quick-todo.test.ts` (17 ca). Đã bấm thử trên bản xem trước bằng trang tạm dữ liệu giả (đã gỡ trước khi merge): gõ nhanh, kéo bằng chuột, Hoàn tác, khổ 500px và 1400px. Kéo bằng ngón tay chưa thử được trên iPhone thật.
+
 ## 2026-12-17 · Claude B — Bước 49: Nhắc việc gửi lỗi thì gửi lại (migration 0033)
 - 0033: `push_run` không đánh dấu `pushed_at` trước khi gửi; thêm `push_mark_sent(secret, ids)`. Route `/api/push/run` đánh dấu nhắc đã gửi được tới ít nhất một thiết bị (hoặc mọi thiết bị đã gỡ); lỗi tạm thời thì 10 phút sau gửi lại, trong 6 giờ. Đã chạy lên Supabase.
 - Web Push vẫn chưa chạy trên production vì Vercel chưa có VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (thầy tạo ở Quản trị → "Nhắc việc khi đã tắt app").

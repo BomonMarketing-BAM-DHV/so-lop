@@ -153,7 +153,7 @@ function MineChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   );
 }
 
-function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
+export function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   if (it.kind === "mine") return <MineChip it={it} compact={compact} />;
   if (it.kind === "session") return <SessionChip it={it} compact={compact} />;
   if (it.kind === "task") return <TaskChip it={it} compact={compact} />;

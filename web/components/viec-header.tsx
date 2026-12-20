@@ -1,5 +1,5 @@
 "use client";
-// Tiêu đề + thanh tab chung cho nhóm trang Việc của tôi: Việc · Báo cáo tháng · Minh chứng · Kê khai.
+// Tiêu đề + thanh tab chung cho nhóm trang Việc của tôi: Việc · Kế hoạch · Báo cáo tháng · Minh chứng · Kê khai.
 // Tab Minh chứng hiện số thẻ đang chờ mình xác nhận để không phải mở kho mới biết.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,6 +9,7 @@ import { cx, ScrollTabs } from "./ui";
 
 export const VIEC_TABS = [
   { href: "/viec", label: "Việc" },
+  { href: "/viec/ke-hoach", label: "Kế hoạch" },
   { href: "/viec/bao-cao", label: "Báo cáo tháng" },
   { href: "/viec/minh-chung", label: "Minh chứng" },
   { href: "/viec/ke-khai", label: "Kê khai" },

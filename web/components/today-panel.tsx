@@ -1,6 +1,6 @@
 "use client";
 // Ô "Hôm nay" ở Dashboard (0016): buổi dạy hôm nay + việc còn tồn (chưa điểm danh, đơn chờ duyệt, bài chưa chấm, khiếu nại điểm)
-// + minh chứng đồng nghiệp gắn thẻ đang chờ mình xác nhận (0028).
+// + minh chứng đồng nghiệp gắn thẻ đang chờ mình xác nhận (0028) + to-do nhanh (Việc của tôi đến hạn hôm nay / quá hạn).
 import { AlertTriangle, ClipboardCheck, Tags, FileCheck2, Inbox, MapPin, PenLine, Sun } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -8,6 +8,7 @@ import { fetchAgendaAll, type AgendaItem } from "@/lib/agenda";
 import { fetchPending } from "@/lib/evidence";
 import { todayVN } from "@/lib/schedule";
 import { sb } from "@/lib/supabase/client";
+import { TodayTodos } from "./today-todos";
 import { Card, Skeleton } from "./ui";
 
 type TodayRow = { kind: "unmarked" | "request" | "ungraded" | "dispute"; class_id: string; section_code: string; course_name: string; n: number; ref_date: string | null };
@@ -61,9 +62,12 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
   return (
     <Card className="space-y-2.5 p-4" aria-labelledby="today-h">
       <h2 id="today-h" className="flex items-center gap-2 font-semibold"><Sun size={17} className="text-amber-300" aria-hidden /> Hôm nay
-        <Link href="/len-lop" className="ml-auto inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-medium text-cyan-300 hover:bg-white/[0.06]">Lên lớp →</Link></h2>
+        <span className="ml-auto flex items-center">
+          <Link href="/viec/ke-hoach" className="inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-medium text-cyan-300 hover:bg-white/[0.06]">Kế hoạch →</Link>
+          <Link href="/len-lop" className="inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-medium text-cyan-300 hover:bg-white/[0.06]">Lên lớp →</Link>
+        </span></h2>
       {failed && <p className="text-sm text-rose-300" role="alert">Chưa tải được đủ lịch hôm nay. Kiểm tra mạng rồi mở lại trang.</p>}
-      {empty && !failed && <p className="text-sm text-slate-400">Hôm nay không có buổi dạy, cũng không còn việc tồn. 🎉</p>}
+      {empty && !failed && <p className="text-sm text-slate-400">Hôm nay không có buổi dạy, các lớp cũng không còn việc tồn. 🎉</p>}
       {sessions.length > 0 && (
         <ul className="space-y-1.5">
           {sessions.map((s) => (
@@ -81,6 +85,7 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
           ))}
         </ul>
       )}
+      <TodayTodos refreshKey={refreshKey} />
       {(grades.length > 0 || rows.length > 0 || tags > 0) && (
         <ul className="space-y-1">
           {grades.map((g) => (
