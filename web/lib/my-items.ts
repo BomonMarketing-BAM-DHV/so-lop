@@ -101,6 +101,46 @@ export async function fetchMyItemsRange(from: string, to: string): Promise<MyIte
   return selectItems((cols) => sb().from("my_items").select(cols).gte("starts_at", lo).lte("starts_at", hi).order("starts_at").limit(1000)).catch(() => []);
 }
 
+/** Việc chưa xong có hạn đến hết ngày `day` (gồm cả quá hạn) + việc đã xong trong ngày đó. Cho ô Hôm nay. */
+export async function fetchDueTasks(day: string): Promise<MyItem[]> {
+  const hi = new Date(`${day}T23:59:59+07:00`).toISOString();
+  const lo = new Date(`${day}T00:00:00+07:00`).toISOString();
+  return selectItems((cols) => sb().from("my_items").select(cols)
+    .eq("kind", "task").not("starts_at", "is", null).lte("starts_at", hi)
+    .or(`done_at.is.null,done_at.gte.${lo}`)
+    .order("starts_at").limit(200));
+}
+
+/** Việc chưa xong: chưa có hạn (`undated`) hoặc hạn trước ngày `before` (quá hạn). Cho planner. */
+export async function fetchBacklog(before: string): Promise<MyItem[]> {
+  const lo = new Date(`${before}T00:00:00+07:00`).toISOString();
+  return selectItems((cols) => sb().from("my_items").select(cols)
+    .eq("kind", "task").is("done_at", null)
+    .or(`starts_at.is.null,starts_at.lt.${lo}`)
+    .order("starts_at", { ascending: true, nullsFirst: false }).order("created_at", { ascending: false }).limit(300));
+}
+
+/** Thêm một việc (to-do nhanh). Tạo sẵn id để hiện ngay trên màn hình rồi mới ghi. */
+export async function addQuickTask(d: { id: string; title: string; starts_at: string | null; all_day: boolean; priority: MyItem["priority"] }) {
+  const { error } = await sb().from("my_items").insert({
+    id: d.id, kind: "task", title: d.title.trim().slice(0, 300), starts_at: d.starts_at, all_day: d.all_day, priority: d.priority, source: "manual",
+  });
+  if (error) throw error;
+}
+
+/** Việc mới tạo ở máy (chưa tải lại) có đủ cột như việc đọc từ database. */
+export function localTask(d: { id: string; title: string; starts_at: string | null; all_day: boolean; priority: MyItem["priority"] }): MyItem {
+  return {
+    ...d, kind: "task", notes: null, ends_at: null, location: null, done_at: null, source: "manual", mail_id: null,
+    created_at: new Date().toISOString(), type_id: null, status: "todo", in_report: false,
+  };
+}
+
+/** Tick xong / bỏ tick. Database chưa chạy 0023 thì ghi done_at. */
+export async function setItemDone(id: string, done: boolean) {
+  await updateItem(id, has23 !== false ? { status: done ? "done" : "todo" } : { done_at: done ? new Date().toISOString() : null });
+}
+
 export async function addItems(items: ItemDraft[], mailId?: string | null) {
   if (!items.length) return;
   const rows = items.map((i) => ({

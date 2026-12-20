@@ -18,6 +18,7 @@ import { copyText } from "@/lib/zalo";
 import { useAuth } from "./auth";
 import { treeOptions } from "@/lib/tree";
 import { EvidencePanel } from "./evidence";
+import { QuickAdd } from "./quick-add";
 import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
 
@@ -117,6 +118,12 @@ export function MyWork() {
         {ai && <Button variant="secondary" onClick={() => setReading(true)}><Sparkles size={16} aria-hidden /> Đọc email (AI)</Button>}
         <a href="#tu-dong" className="rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5">Tự động lấy lịch + email →</a>
       </div>
+      <QuickAdd
+        defaultDate={null}
+        placeholder="Gõ nhanh một việc rồi Enter… (thêm “mai”, “t6 9h”, “15/1”, “!” nếu cần)"
+        onAdd={(it) => setItems((x) => [it, ...(x ?? [])])}
+        onFail={(id) => setItems((x) => x?.filter((i) => i.id !== id) ?? x)}
+      />
       <ErrorText>{err}</ErrorText>
       {v23 ? (
         <TypeFilter types={types} value={filter} onChange={setFilter} onManage={() => setManaging(true)} />
