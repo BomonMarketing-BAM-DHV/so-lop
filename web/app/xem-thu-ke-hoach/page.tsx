@@ -1,6 +1,6 @@
 "use client";
 // TẠM THỜI: trang xem thử Kế hoạch + to-do nhanh với dữ liệu giả (không đọc / ghi database). Xoá trước khi merge.
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ShellFrame, TEACHER_NAV } from "@/components/app-shell";
 import { Planner } from "@/components/planner";
 import { TodayTodos } from "@/components/today-todos";
@@ -21,6 +21,12 @@ const task = (id: string, title: string, day: string | null, time?: string, prio
 });
 
 export default function Page() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { Promise.resolve().then(() => setOn(true)); }, []);
+  return on ? <Demo /> : null;
+}
+
+function Demo() {
   const today = todayVN();
   const mon = mondayOf(today);
   const demo = useMemo<PlannerData>(() => ({
