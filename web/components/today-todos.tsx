@@ -10,7 +10,7 @@ import { cx } from "./ui";
 
 const SHOW = 8;
 
-export function TodayTodos({ refreshKey, demo }: { refreshKey?: number; demo?: MyItem[] }) {
+export function TodayTodos({ refreshKey }: { refreshKey?: number }) {
   const today = todayVN();
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [err, setErr] = useState("");
@@ -18,7 +18,7 @@ export function TodayTodos({ refreshKey, demo }: { refreshKey?: number; demo?: M
 
   useEffect(() => {
     let alive = true;
-    (demo ? Promise.resolve(demo) : fetchDueTasks(today)).then(
+    fetchDueTasks(today).then(
       (x) => alive && setItems(x),
       (e) => {
         if (!alive) return;
@@ -29,12 +29,12 @@ export function TodayTodos({ refreshKey, demo }: { refreshKey?: number; demo?: M
     return () => {
       alive = false;
     };
-  }, [today, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [today, refreshKey]);
 
   function tick(it: MyItem, done: boolean) {
     const at = done ? new Date().toISOString() : null;
     setItems((x) => x?.map((i) => (i.id === it.id ? { ...i, done_at: at, status: done ? "done" : "todo" } : i)) ?? x);
-    (demo ? Promise.resolve() : setItemDone(it.id, done)).catch((e) => {
+    setItemDone(it.id, done).catch((e) => {
       setErr(viError(e));
       setItems((x) => x?.map((i) => (i.id === it.id ? it : i)) ?? x);
     });
@@ -50,7 +50,6 @@ export function TodayTodos({ refreshKey, demo }: { refreshKey?: number; demo?: M
         placeholder="Thêm việc hôm nay… (vd: mai 9h, t6, 15/1)"
         onAdd={(it) => setItems((x) => [...(x ?? []), it])}
         onFail={(id) => setItems((x) => x?.filter((i) => i.id !== id) ?? x)}
-        dry={!!demo}
       />
       {err && <p className="px-1 text-xs text-rose-300" role="alert">{err}</p>}
       {shown.length > 0 && (

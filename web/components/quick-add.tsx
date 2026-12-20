@@ -19,10 +19,9 @@ type Props = {
   onFail?: (id: string, message: string) => void;
   className?: string;
   autoFocus?: boolean;
-  dry?: boolean;
 };
 
-export function QuickAdd({ defaultDate, placeholder, onAdd, onFail, className, autoFocus, dry }: Props) {
+export function QuickAdd({ defaultDate, placeholder, onAdd, onFail, className, autoFocus }: Props) {
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const ref = useRef<HTMLInputElement>(null);
@@ -36,7 +35,7 @@ export function QuickAdd({ defaultDate, placeholder, onAdd, onFail, className, a
     onAdd(localTask(d));
     setText("");
     setErr("");
-    (dry ? Promise.resolve() : addQuickTask(d)).catch((e) => {
+    addQuickTask(d).catch((e) => {
       const m = viError(e);
       setErr(`Chưa lưu được “${d.title}”: ${m}`);
       onFail?.(d.id, m);

@@ -30,7 +30,7 @@ type Undo = { id: string; prev: Pick<MyItem, "starts_at" | "ends_at" | "all_day"
 /** Dòng báo nhỏ ở đáy màn hình (đã dời / đã thêm ngoài tuần đang xem), có Hoàn tác khi dời. */
 type Toast = { text: string; undo?: Undo };
 
-export function Planner({ demo }: { demo?: PlannerData } = {}) {
+export function Planner() {
   const { session } = useAuth();
   const uid = session?.user.id ?? null;
   const today = todayVN();
@@ -61,7 +61,7 @@ export function Planner({ demo }: { demo?: PlannerData } = {}) {
   useEffect(() => {
     let alive = true;
     const withOutlook = localStorage.getItem(OUTLOOK_PREF) !== "0";
-    (demo ? Promise.resolve(demo) : fetchPlanner(uid, from, to, withOutlook)).then((d) => {
+    fetchPlanner(uid, from, to, withOutlook).then((d) => {
       if (!alive) return;
       setData({ key, d });
       setErr(d.failed.length ? `Chưa tải được ${d.failed.join(", ")}. Phần còn lại vẫn đúng; kiểm tra mạng rồi mở lại trang.` : "");
@@ -102,7 +102,7 @@ export function Planner({ demo }: { demo?: PlannerData } = {}) {
 
   function tick(it: MyItem, done: boolean) {
     patch(it.id, (i) => ({ ...i, done_at: done ? new Date().toISOString() : null, status: done ? "done" : "todo" }));
-    (demo ? Promise.resolve() : setItemDone(it.id, done)).catch((e) => {
+    setItemDone(it.id, done).catch((e) => {
       setErr(viError(e));
       setRev((r) => r + 1);
     });
@@ -121,7 +121,7 @@ export function Planner({ demo }: { demo?: PlannerData } = {}) {
           text: `Đã dời “${it.title}” ${day ? `sang ${dayLabel(day, today)}` : "về Chưa xếp ngày"}`,
           undo: { id, prev: { starts_at: it.starts_at, ends_at: it.ends_at, all_day: it.all_day } },
         });
-      (demo ? Promise.resolve() : updateItem(id, next)).catch((e) => {
+      updateItem(id, next).catch((e) => {
         setErr(`Chưa dời được “${it.title}”: ${viError(e)}`);
         setToast(null);
         setRev((r) => r + 1);
@@ -135,7 +135,7 @@ export function Planner({ demo }: { demo?: PlannerData } = {}) {
     const { id, prev } = toast.undo;
     setToast(null);
     patch(id, (i) => ({ ...i, ...prev }));
-    (demo ? Promise.resolve() : updateItem(id, prev)).catch((e) => {
+    updateItem(id, prev).catch((e) => {
       setErr(viError(e));
       setRev((r) => r + 1);
     });
@@ -246,10 +246,9 @@ export function Planner({ demo }: { demo?: PlannerData } = {}) {
 
       <QuickAdd
         defaultDate={anchor}
-        placeholder={`Thêm việc vào ${dayLabel(anchor, today).toLowerCase()}… (vd: t6 9h, 15/1)`}
+        placeholder={`Thêm việc vào ${anchor === today || anchor === addDays(today, 1) ? dayLabel(anchor, today).toLowerCase() : dayLabel(anchor, today)}… (vd: t6 9h, 15/1)`}
         onAdd={added}
         onFail={failed}
-        dry={!!demo}
       />
       <ErrorText>{err}</ErrorText>
 
