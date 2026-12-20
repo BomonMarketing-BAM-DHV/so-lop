@@ -30,7 +30,7 @@ type Undo = { id: string; prev: Pick<MyItem, "starts_at" | "ends_at" | "all_day"
 /** Dòng báo nhỏ ở đáy màn hình (đã dời / đã thêm ngoài tuần đang xem), có Hoàn tác khi dời. */
 type Toast = { text: string; undo?: Undo };
 
-export function Planner() {
+export function Planner({ demo }: { demo?: PlannerData } = {}) {
   const { session } = useAuth();
   const uid = session?.user.id ?? null;
   const today = todayVN();
@@ -61,7 +61,7 @@ export function Planner() {
   useEffect(() => {
     let alive = true;
     const withOutlook = localStorage.getItem(OUTLOOK_PREF) !== "0";
-    fetchPlanner(uid, from, to, withOutlook).then((d) => {
+    (demo ? Promise.resolve(demo) : fetchPlanner(uid, from, to, withOutlook)).then((d) => {
       if (!alive) return;
       setData({ key, d });
       setErr(d.failed.length ? `Chưa tải được ${d.failed.join(", ")}. Phần còn lại vẫn đúng; kiểm tra mạng rồi mở lại trang.` : "");
@@ -102,7 +102,7 @@ export function Planner() {
 
   function tick(it: MyItem, done: boolean) {
     patch(it.id, (i) => ({ ...i, done_at: done ? new Date().toISOString() : null, status: done ? "done" : "todo" }));
-    setItemDone(it.id, done).catch((e) => {
+    (demo ? Promise.resolve() : setItemDone(it.id, done)).catch((e) => {
       setErr(viError(e));
       setRev((r) => r + 1);
     });
@@ -121,7 +121,7 @@ export function Planner() {
           text: `Đã dời “${it.title}” ${day ? `sang ${dayLabel(day, today)}` : "về Chưa xếp ngày"}`,
           undo: { id, prev: { starts_at: it.starts_at, ends_at: it.ends_at, all_day: it.all_day } },
         });
-      updateItem(id, next).catch((e) => {
+      (demo ? Promise.resolve() : updateItem(id, next)).catch((e) => {
         setErr(`Chưa dời được “${it.title}”: ${viError(e)}`);
         setToast(null);
         setRev((r) => r + 1);
@@ -135,7 +135,7 @@ export function Planner() {
     const { id, prev } = toast.undo;
     setToast(null);
     patch(id, (i) => ({ ...i, ...prev }));
-    updateItem(id, prev).catch((e) => {
+    (demo ? Promise.resolve() : updateItem(id, prev)).catch((e) => {
       setErr(viError(e));
       setRev((r) => r + 1);
     });
@@ -249,6 +249,7 @@ export function Planner() {
         placeholder={`Thêm việc vào ${dayLabel(anchor, today).toLowerCase()}… (gõ “t6 9h”, “15/1” để chọn ngày khác)`}
         onAdd={added}
         onFail={failed}
+        dry={!!demo}
       />
       <ErrorText>{err}</ErrorText>
 
