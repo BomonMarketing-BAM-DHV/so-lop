@@ -33,7 +33,7 @@ export function TrackerTab({ cls, enrollments }: { cls: ClassRow; enrollments: E
       if (isMissingObject(error)) return setMissing(true);
       return setErr(viError(error));
     }
-    setCfg(cleanTracker((c as { tracker: unknown } | null)?.tracker));
+    const conf = cleanTracker((c as { tracker: unknown } | null)?.tracker);
     const { data: ss, error: e2 } = await sb().from("sessions").select("id, no, date").eq("class_id", cls.id).order("no");
     if (e2) return setErr(viError(e2));
     const list = ss as Sess[];
@@ -48,6 +48,8 @@ export function TrackerTab({ cls, enrollments }: { cls: ClassRow; enrollments: E
       for (const r of at as Row[]) m.set(markKey(r.session_id, r.enrollment_id, r.col), r.value);
     }
     setMarks(m);
+    // Đặt cấu hình sau cùng: trước đó lưới đang dựng sẽ báo nhầm "Lớp chưa có buổi học nào".
+    setCfg(conf);
   }, [cls.id]);
   useEffect(() => { Promise.resolve().then(load); }, [load]);
 
