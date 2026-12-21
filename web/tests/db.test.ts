@@ -2151,3 +2151,40 @@ describe("0035: sổ theo dõi tuỳ chỉnh + chuyển lớp", () => {
     expect(await as(B, `select app_schema_version() v`)).toEqual([{ v: 35 }]);
   });
 });
+
+describe("0036: tạo sẵn tài khoản Cổng sinh viên cho cả lớp", () => {
+  let C = "";
+  beforeAll(async () => {
+    await db.exec(sql("0036_tao_san_tai_khoan_sv.sql"));
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK36') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'TS360', 'Tạo sẵn tài khoản', 'TS3601', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([
+      { mssv: "TS36001", ho_ten: "Trần Văn Một" },
+      { mssv: "TS36002", ho_ten: "Lê Thị Hai" },
+    ])]);
+    await as(null, `select activate_student('TS36002', 'Lê Thị Hai', 'riengtoi1')`); // đã tự kích hoạt
+  });
+
+  it("chỉ chủ lớp tạo được; người ngoài và khách bị chặn", async () => {
+    await expect(as(T2, `select create_class_portal_accounts($1)`, [C])).rejects.toThrow(/quyền/);
+    await expect(as(null, `select create_class_portal_accounts($1)`, [C])).rejects.toThrow(/permission/);
+  });
+
+  it("tạo cho bạn chưa có, mật khẩu = MSSV; bạn đã kích hoạt giữ mật khẩu cũ; chạy lại không tạo trùng", async () => {
+    expect((await as<{ n: number }>(T1, `select create_class_portal_accounts($1) n`, [C]))[0].n).toBe(1);
+    const pw = await db.query<{ email: string; mssv: boolean; cu: boolean }>(
+      `select email, encrypted_password = extensions.crypt(upper(split_part(email, '@', 1)), encrypted_password) mssv,
+              encrypted_password = extensions.crypt('riengtoi1', encrypted_password) cu
+       from auth.users where email in ('ts36001@sv.solop.invalid', 'ts36002@sv.solop.invalid') order by email`);
+    expect(pw.rows).toEqual([
+      { email: "ts36001@sv.solop.invalid", mssv: true, cu: false },
+      { email: "ts36002@sv.solop.invalid", mssv: false, cu: true },
+    ]);
+    const p = await db.query<{ role: string; student_code: string }>(`select p.role, p.student_code from profiles p join auth.users u on u.id = p.id where u.email = 'ts36001@sv.solop.invalid'`);
+    expect(p.rows).toEqual([{ role: "student", student_code: "TS36001" }]);
+    expect((await as<{ activated: boolean }>(T1, `select activated from class_portal_accounts($1)`, [C])).every((r) => r.activated)).toBe(true);
+    expect((await as<{ n: number }>(T1, `select create_class_portal_accounts($1) n`, [C]))[0].n).toBe(0);
+    await expect(as(null, `select activate_student('TS36001', 'Trần Văn Một', 'abcdef')`)).rejects.toThrow(/đã kích hoạt/);
+    expect((await as<{ v: number }>(T1, `select app_schema_version() v`))[0].v).toBe(36);
+  });
+});

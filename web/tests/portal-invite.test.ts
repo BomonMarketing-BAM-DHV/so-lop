@@ -12,6 +12,11 @@ describe("tin mời vào Cổng sinh viên", () => {
     expect(t).toContain("Kích hoạt lần đầu");
     expect(t).toContain("Đăng nhập");
   });
+  it("tài khoản tạo sẵn: mật khẩu ban đầu là MSSV, không nhắc kích hoạt", () => {
+    const t = portalInviteText("https://x.app", null, true);
+    expect(t).toContain("mật khẩu ban đầu cũng là MSSV");
+    expect(t).not.toContain("Kích hoạt lần đầu");
+  });
   it("không có tên lớp vẫn đọc được", () => {
     expect(portalInviteText("https://x.app").split("\n")[0]).toBe("Các bạn vào Cổng sinh viên tại: https://x.app/sv");
   });
