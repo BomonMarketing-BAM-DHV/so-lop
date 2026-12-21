@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-21 · Claude B — Bước 51: Sổ theo dõi tuỳ chỉnh + chuyển lớp (migration 0035, CHƯA chạy lên Supabase)
+- 0035: `classes.tracker` + `tracker_marks` (cột tuỳ chỉnh lặp lại mỗi buổi; không đụng `attendance`, không vào điểm); `class_transfer_targets()`, `transfer_class(class, to)` (chuyển hẳn sang GV cùng bộ môn, học kỳ / môn cùng tên của người nhận, chuông loại `class`).
+- Giao diện: tab "Sổ theo dõi" (`components/tracker-tab.tsx`, `lib/tracker.ts`), thẻ "Chuyển lớp cho giảng viên khác" ở Cài đặt lớp (`components/class-transfer.tsx`); bớt số buổi bị chặn khi buổi đó đã có dữ liệu sổ theo dõi.
+- Kiểm thử: `tests/tracker.test.ts`, khối 0035 trong `tests/db.test.ts` (RLS, cấu hình sai, chỉ cùng bộ môn, chuyển giữ đủ dữ liệu). `next build` đạt. Chưa bấm thử trên dữ liệu thật.
+- Dữ liệu thật lúc làm: lớp 2620604501 (Kỹ năng khám phá bản thân, 46 SV, 5 buổi) đã nằm trong tài khoản anh Hải; tài khoản thầy chưa có lớp Kỹ năng phản biện. Chờ thầy duyệt mới merge, chạy SQL và chuyển lớp.
+
 ## 2026-12-20 · Claude B — Bước 50: To-do nhanh và trang Kế hoạch ngày / tuần (không có SQL)
 - Ô gõ việc nhanh (`components/quick-add.tsx`, đọc câu ở `lib/quick-todo.ts`): Enter là thành việc trong `my_items`; hiểu "mai", "mốt", "t2"…"cn", "thứ 6", "tuần sau", "15/1", "9h", "3h chiều", "!" / "!!". Chỉ có ngày → việc cả ngày, hạn 23:59; "mai" viết hoa giữa câu (tên người) không bị hiểu thành ngày mai. Có ở ô Hôm nay (kèm việc hôm nay + quá hạn, tick là xong) và đầu trang Việc của tôi.
 - Tab **Việc → Kế hoạch** (`/viec/ke-hoach`, `components/planner.tsx`, `lib/planner.ts`): ngày / tuần, gộp buổi dạy, lịch bộ môn có mình (thành phần trống = cả bộ môn), lịch ngoài (ẩn trùng buổi dạy), hạn bài tập, hạn nộp điểm, hạn việc bộ môn, Việc của tôi; khung "Việc tồn" (quá hạn trước tuần + chưa xếp ngày).

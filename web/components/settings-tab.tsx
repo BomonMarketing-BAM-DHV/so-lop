@@ -6,7 +6,9 @@ import { useState } from "react";
 import { DEFAULT_GRADING, withDefaults, type GradingConfig } from "@/lib/grading/config";
 import { planSessions, scheduleSummary, shortDate, type ScheduleSlot } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
+import { isMissingObject } from "@/lib/system-status";
 import type { ClassRow, ScheduleRow } from "@/lib/types";
+import { TransferCard } from "./class-transfer";
 import { ExamCard } from "./grade-due";
 import { SlotRows } from "./slot-rows";
 import { Button, ErrorText, Field, FoldCard, Input, Notice, Select } from "./ui";
@@ -53,6 +55,7 @@ export function SettingsTab({ cls, onSaved, sessionsNeedReload }: { cls: Cls; on
       <ScheduleCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
       <ExamCard cls={cls} onSaved={onSaved} />
       <GradingCard cls={cls} onSaved={onSaved} />
+      <TransferCard cls={cls} />
     </div>
   );
 }
@@ -118,6 +121,10 @@ function InfoCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (p:
           const { count, error: e2 } = await c.from("attendance").select("session_id", { count: "exact", head: true }).in("session_id", extra.map((s) => s.id));
           if (e2) throw e2;
           if (count) throw new Error(`Buổi ${extra.map((s) => s.no).join(", ")} đã có điểm danh nên không bớt được. Thầy/cô bỏ chọn “Tính điểm danh” cho các buổi đó ở tab Điểm danh.`);
+          // Sổ theo dõi (0035): buổi đã ghi thì cũng không bớt; database chưa có bảng thì bỏ qua.
+          const t = await c.from("tracker_marks").select("session_id", { count: "exact", head: true }).in("session_id", extra.map((s) => s.id));
+          if (t.error && !isMissingObject(t.error)) throw t.error;
+          if (t.count) throw new Error(`Buổi ${extra.map((s) => s.no).join(", ")} đã có dữ liệu ở Sổ theo dõi nên không bớt được.`);
           const { error: e3 } = await c.from("sessions").delete().in("id", extra.map((s) => s.id));
           if (e3) throw e3;
         }
