@@ -67,9 +67,21 @@ export function StudentLogin() {
             </button>
           ))}
         </div>
-        <p className="mt-3 text-sm text-slate-300">
-          {mode === "login" ? "Đăng nhập bằng MSSV và mật khẩu bạn đã đặt." : "Nhập MSSV và họ tên đúng như danh sách lớp (có dấu), rồi tự đặt mật khẩu."}
-        </p>
+        {mode === "login" ? (
+          <p className="mt-3 text-sm text-slate-300">
+            Đăng nhập bằng MSSV và mật khẩu bạn đã đặt.{" "}
+            <button type="button" className="text-cyan-300 hover:underline" onClick={() => { setMode("activate"); setErr(""); }}>
+              Lần đầu vào? Kích hoạt tài khoản
+            </button>
+          </p>
+        ) : (
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-slate-300">
+            <li>Nhập <b>MSSV</b> của bạn.</li>
+            <li>Nhập <b>họ và tên</b> đúng như danh sách lớp, có dấu (viết hoa hay thường đều được).</li>
+            <li>Tự đặt <b>mật khẩu</b> từ 6 ký tự trở lên, nhập lại lần nữa, rồi bấm <b>Kích hoạt và đăng nhập</b>.</li>
+            <li>Lần sau chỉ cần bấm <b>Đăng nhập</b> với MSSV và mật khẩu này. Quên mật khẩu thì nhắn giảng viên đặt lại.</li>
+          </ol>
+        )}
 
         <form onSubmit={submit} className="mt-4 space-y-4">
           <Field label="MSSV">
