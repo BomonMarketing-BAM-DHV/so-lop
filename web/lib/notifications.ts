@@ -1,7 +1,7 @@
 // Trung tâm thông báo (bảng notifications, 0011). Không gửi email.
 import { sb } from "./supabase/client";
 
-export type NotifKind = "task" | "task_due" | "event" | "outlook" | "teaching" | "deadline" | "qa" | "evidence";
+export type NotifKind = "task" | "task_due" | "event" | "outlook" | "teaching" | "deadline" | "qa" | "evidence" | "class";
 export type Notif = {
   id: string;
   kind: NotifKind;
@@ -14,10 +14,10 @@ export type Notif = {
 
 export type NotifGroup = "all" | "work" | "meeting" | "teaching" | "qa";
 export const NOTIF_GROUPS: { k: NotifGroup; label: string; kinds: NotifKind[] }[] = [
-  { k: "all", label: "Tất cả", kinds: ["task", "task_due", "event", "outlook", "teaching", "deadline", "qa", "evidence"] },
+  { k: "all", label: "Tất cả", kinds: ["task", "task_due", "event", "outlook", "teaching", "deadline", "qa", "evidence", "class"] },
   { k: "work", label: "Công việc", kinds: ["task", "task_due", "evidence"] },
   { k: "meeting", label: "Lịch họp", kinds: ["event", "outlook"] },
-  { k: "teaching", label: "Giảng dạy", kinds: ["teaching", "deadline"] },
+  { k: "teaching", label: "Giảng dạy", kinds: ["teaching", "deadline", "class"] },
   { k: "qa", label: "Hỏi đáp", kinds: ["qa"] },
 ];
 

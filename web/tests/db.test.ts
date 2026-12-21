@@ -2086,3 +2086,68 @@ describe("0034: widget màn hình chính", () => {
     expect(await as(T7, `select app_schema_version() v`)).toEqual([{ v: 34 }]);
   });
 });
+
+describe("0035: sổ theo dõi tuỳ chỉnh + chuyển lớp", () => {
+  const A = "00000000-0000-0000-0000-000000000351"; // giảng viên chuyển lớp
+  const B = "00000000-0000-0000-0000-000000000352"; // giảng viên nhận, cùng bộ môn
+  const O = "00000000-0000-0000-0000-000000000353"; // giảng viên ngoài bộ môn
+  let C = "";
+  let S1 = "";
+  let E1 = "";
+  const CFG = { cols: [
+    { id: "dd1", label: "Điểm danh 1", kind: "state", options: [{ v: "cm", label: "Có mặt", color: "emerald" }, { v: "kp", label: "Nghỉ không phép", color: "rose" }] },
+    { id: "hd1", label: "Hoạt động 1", kind: "level", options: [{ v: "m1", label: "Xanh lá", color: "emerald" }] },
+    { id: "gc", label: "Ghi chú", kind: "note" },
+  ] };
+  beforeAll(async () => {
+    await db.exec(sql("0035_so_theo_doi_chuyen_lop.sql"));
+    for (const [id, mail] of [[A, "gv351@example.com"], [B, "gv352@example.com"], [O, "gv353@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [mail]);
+      await signUp(id, mail);
+    }
+    const D = (await db.query<{ id: string }>(`insert into departments (name) values ('BM chuyển lớp') returning id`)).rows[0].id;
+    await db.query(`insert into department_members (department_id, user_id) values ($1, $2), ($1, $3)`, [D, A, B]);
+    C = (await as<{ id: string }>(A, `select create_demo_class() id`))[0].id;
+    S1 = (await as<{ id: string }>(A, `select id from sessions where class_id = $1 and no = 1`, [C]))[0].id;
+    E1 = (await as<{ id: string }>(A, `select id from enrollments where class_id = $1 limit 1`, [C]))[0].id;
+  });
+  it("lưu cấu hình hợp lệ, chặn cấu hình sai hình dạng", async () => {
+    await as(A, `update classes set tracker = $2 where id = $1`, [C, JSON.stringify(CFG)]);
+    await expect(as(A, `update classes set tracker = '{"cols":[{"id":"X!","label":"a","kind":"note"}]}' where id = $1`, [C])).rejects.toThrow(/tracker/);
+    await expect(as(A, `update classes set tracker = '{"cols":[{"id":"a","label":"a","kind":"state","options":[]}]}' where id = $1`, [C])).rejects.toThrow(/tracker/);
+    await expect(as(A, `update classes set tracker = '{"cols":[{"id":"a","label":"a","kind":"khac"}]}' where id = $1`, [C])).rejects.toThrow(/tracker/);
+  });
+  it("chỉ chủ lớp ghi / đọc ô; không đụng bảng điểm danh", async () => {
+    const att = await as(A, `select count(*)::int n from attendance where session_id = $1`, [S1]);
+    await as(A, `insert into tracker_marks (session_id, enrollment_id, col, value) values ($1, $2, 'dd1', 'kp'), ($1, $2, 'gc', 'Đi trễ 10 phút')`, [S1, E1]);
+    expect(await as(A, `select count(*)::int n from tracker_marks where session_id = $1`, [S1])).toEqual([{ n: 2 }]);
+    expect(await as(B, `select count(*)::int n from tracker_marks where session_id = $1`, [S1])).toEqual([{ n: 0 }]);
+    await expect(as(B, `insert into tracker_marks (session_id, enrollment_id, col, value) values ($1, $2, 'dd2', 'cm')`, [S1, E1])).rejects.toThrow(/row-level security/);
+    expect(await as(A, `select count(*)::int n from attendance where session_id = $1`, [S1])).toEqual(att);
+  });
+  it("chỉ chuyển cho giảng viên cùng bộ môn", async () => {
+    expect((await as<{ user_id: string }>(A, `select user_id from class_transfer_targets()`)).map((r) => r.user_id)).toEqual([B]);
+    await expect(as(A, `select transfer_class($1, $2)`, [C, O])).rejects.toThrow(/cùng bộ môn/);
+    await expect(as(B, `select transfer_class($1, $2)`, [C, B])).rejects.toThrow(/quyền/);
+    await expect(as(O, `select transfer_class($1, $2)`, [C, A])).rejects.toThrow(/quyền/);
+    await expect(as(null, `select transfer_class($1, $2)`, [C, B])).rejects.toThrow(/permission denied/);
+  });
+  it("chuyển hẳn: người nhận có đủ dữ liệu + chuông, người chuyển mất quyền", async () => {
+    const before = await as<{ n: number }>(A, `select count(*)::int n from enrollments where class_id = $1`, [C]);
+    const oldSem = (await as<{ code: string }>(A, `select s.code from classes c join semesters s on s.id = c.semester_id where c.id = $1`, [C]))[0].code;
+    await as(A, `select transfer_class($1, $2)`, [C, B]);
+    expect(await as(A, `select count(*)::int n from classes where id = $1`, [C])).toEqual([{ n: 0 }]);
+    expect(await as(A, `select count(*)::int n from tracker_marks where session_id = $1`, [S1])).toEqual([{ n: 0 }]);
+    expect(await as(B, `select count(*)::int n from enrollments where class_id = $1`, [C])).toEqual(before);
+    expect(await as(B, `select value from tracker_marks where session_id = $1 and col = 'gc'`, [S1])).toEqual([{ value: "Đi trễ 10 phút" }]);
+    const [row] = await as<{ code: string; teacher_id: string; course_teacher: string; tracker: unknown }>(B,
+      `select s.code, s.teacher_id, co.teacher_id course_teacher, c.tracker from classes c join semesters s on s.id = c.semester_id join courses co on co.id = c.course_id where c.id = $1`, [C]);
+    expect(row).toMatchObject({ code: oldSem, teacher_id: B, course_teacher: B });
+    expect(row.tracker).toEqual(CFG);
+    expect(await as(B, `select kind, link from notifications where kind = 'class'`)).toEqual([{ kind: "class", link: `/lop/${C}` }]);
+  });
+  it("phiên bản 35; chạy lại vẫn được", async () => {
+    await db.exec(sql("0035_so_theo_doi_chuyen_lop.sql"));
+    expect(await as(B, `select app_schema_version() v`)).toEqual([{ v: 35 }]);
+  });
+});
