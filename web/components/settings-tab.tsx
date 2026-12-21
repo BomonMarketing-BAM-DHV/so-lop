@@ -1,9 +1,10 @@
 "use client";
 // Tab Cài đặt lớp: Cổng sinh viên (bật/tắt từng chức năng), thông tin lớp, lịch học cố định
 // (xếp lại ngày cho các buổi), cấu hình điểm (tham số của công thức cũ — không đổi công thức).
-import { CalendarCog, Globe, Save, SlidersHorizontal } from "lucide-react";
+import { CalendarCog, Check, Copy, Globe, Save, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { DEFAULT_GRADING, withDefaults, type GradingConfig } from "@/lib/grading/config";
+import { portalInviteText, portalUrl } from "@/lib/portal-invite";
 import { planSessions, scheduleSummary, shortDate, type ScheduleSlot } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
@@ -88,8 +89,58 @@ function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => 
           </label>
         ))}
       </div>
+      {cls.portal?.open === true && origin && <PortalShare cls={cls} origin={origin} />}
       <ErrorText>{err}</ErrorText>
     </FoldCard>
+  );
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+/** Link + tin mẫu gửi sinh viên; luôn hiện khi cổng đang mở để gửi lại được. */
+function PortalShare({ cls, origin }: { cls: Cls; origin: string }) {
+  const [done, setDone] = useState<"" | "link" | "msg" | "fail">("");
+  const url = portalUrl(origin);
+  const name = [cls.courses?.name, cls.section_code].filter(Boolean).join(" – ");
+  async function copy(kind: "link" | "msg") {
+    const ok = await copyText(kind === "link" ? url : portalInviteText(origin, name));
+    setDone(ok ? kind : "fail");
+    setTimeout(() => setDone(""), 2500);
+  }
+  return (
+    <div className="mt-3 rounded-xl border border-cyan-300/30 bg-cyan-400/[0.06] p-3">
+      <div className="text-sm font-medium text-slate-100">Gửi sinh viên link này</div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input readOnly value={url} aria-label="Link Cổng sinh viên" onFocus={(e) => e.currentTarget.select()}
+          className="min-w-0 flex-1 rounded-lg bg-black/20 px-3 py-1.5 font-mono text-sm text-cyan-100 ring-1 ring-inset ring-white/15" />
+        <Button variant="secondary" onClick={() => copy("link")}>
+          {done === "link" ? <Check size={16} /> : <Copy size={16} />} {done === "link" ? "Đã chép" : "Sao chép link"}
+        </Button>
+        <Button variant="secondary" onClick={() => copy("msg")}>
+          {done === "msg" ? <Check size={16} /> : <Copy size={16} />} {done === "msg" ? "Đã chép" : "Chép tin gửi lớp"}
+        </Button>
+      </div>
+      <p className="mt-2 text-xs text-slate-400">
+        “Chép tin gửi lớp” chép sẵn link kèm hướng dẫn kích hoạt để dán vào nhóm Zalo. Link này luôn ở đây để gửi lại.
+        {done === "fail" && <span className="text-rose-300"> Trình duyệt không cho chép, thầy/cô bôi đen link để chép tay.</span>}
+      </p>
+    </div>
   );
 }
 
