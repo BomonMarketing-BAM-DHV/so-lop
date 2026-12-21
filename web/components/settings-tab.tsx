@@ -89,7 +89,7 @@ function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => 
           </label>
         ))}
       </div>
-      {cls.portal?.open === true && origin && <PortalShare cls={cls} origin={origin} />}
+      {cls.portal?.open === true && origin && <PortalShare cls={cls} origin={origin} onSaved={onSaved} />}
       <ErrorText>{err}</ErrorText>
     </FoldCard>
   );
@@ -114,12 +114,13 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /** Link + tin mẫu gửi sinh viên; luôn hiện khi cổng đang mở để gửi lại được. */
-function PortalShare({ cls, origin }: { cls: Cls; origin: string }) {
+function PortalShare({ cls, origin, onSaved }: { cls: Cls; origin: string; onSaved: (p: Partial<Cls>) => void }) {
   const [done, setDone] = useState<"" | "link" | "msg" | "fail">("");
   const url = portalUrl(origin);
   const name = [cls.courses?.name, cls.section_code].filter(Boolean).join(" – ");
+  const precreated = cls.portal?.accounts_ready === true;
   async function copy(kind: "link" | "msg") {
-    const ok = await copyText(kind === "link" ? url : portalInviteText(origin, name));
+    const ok = await copyText(kind === "link" ? url : portalInviteText(origin, name, precreated));
     setDone(ok ? kind : "fail");
     setTimeout(() => setDone(""), 2500);
   }
@@ -140,6 +141,41 @@ function PortalShare({ cls, origin }: { cls: Cls; origin: string }) {
         “Chép tin gửi lớp” chép sẵn link kèm hướng dẫn kích hoạt để dán vào nhóm Zalo. Link này luôn ở đây để gửi lại.
         {done === "fail" && <span className="text-rose-300"> Trình duyệt không cho chép, thầy/cô bôi đen link để chép tay.</span>}
       </p>
+      <PrecreateAccounts cls={cls} onSaved={onSaved} />
+    </div>
+  );
+}
+
+/** Tạo sẵn tài khoản cho cả lớp: đăng nhập bằng MSSV, mật khẩu ban đầu = MSSV (0036). */
+function PrecreateAccounts({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  async function run() {
+    if (!confirm("Tạo sẵn tài khoản Cổng cho cả lớp?\n\nSinh viên đăng nhập bằng MSSV, mật khẩu ban đầu cũng là MSSV. Ai biết MSSV của bạn nào đều vào được tài khoản đó cho tới khi bạn ấy tự đổi mật khẩu.\n\nBạn nào đã tự kích hoạt thì giữ nguyên mật khẩu cũ.")) return;
+    setBusy(true);
+    setErr("");
+    setMsg("");
+    const { data, error } = await sb().rpc("create_class_portal_accounts", { p_class: cls.id });
+    if (error) {
+      setBusy(false);
+      return setErr(isMissingObject(error) ? "Cần chạy file nâng cấp database mới nhất (2026-12-21-tao-san-tai-khoan-sv.sql) trước." : viError(error));
+    }
+    const portal = { ...cls.portal, accounts_ready: true };
+    const { error: e2 } = await sb().from("classes").update({ portal }).eq("id", cls.id);
+    setBusy(false);
+    if (!e2) onSaved({ portal });
+    const n = Number(data) || 0;
+    setMsg(n ? `Đã tạo ${n} tài khoản. Bạn nào đã có tài khoản thì giữ nguyên.` : "Cả lớp đều đã có tài khoản, không cần tạo thêm.");
+  }
+  return (
+    <div className="mt-3 border-t border-white/10 pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" disabled={busy} onClick={run}>{busy ? "Đang tạo…" : "Tạo sẵn tài khoản cả lớp"}</Button>
+        <span className="text-xs text-slate-400">Mật khẩu ban đầu là MSSV; sinh viên tự đổi được sau khi vào.</span>
+      </div>
+      {msg && <p className="mt-2 text-sm text-emerald-300">{msg}</p>}
+      <ErrorText>{err}</ErrorText>
     </div>
   );
 }

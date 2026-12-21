@@ -2,6 +2,11 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-21 · Claude B — Bước 52: Số bài tập, ô link Cổng sinh viên, tạo sẵn tài khoản SV (migration 0036)
+- PR #66 (đã gộp): xoá bài tập thì các bài sau tự lùi số; hộp Sửa bài có ô "Số bài" (`web/lib/assignment-order.ts`, đổi số 2 bước vì (class_id, no) duy nhất).
+- PR #67 (đã gộp): thẻ Cổng sinh viên có ô link /sv + "Sao chép link" + "Chép tin gửi lớp" (`web/lib/portal-invite.ts`); trang /sv có hướng dẫn kích hoạt 4 bước.
+- 0036: `create_class_portal_accounts(class)`; nút "Tạo sẵn tài khoản cả lớp" (mật khẩu ban đầu = MSSV, chỉ thêm, không đè ai); SV đổi mật khẩu ở nút chìa khoá (`web/components/student/change-password.tsx`). Rủi ro đã báo thầy: biết MSSV là vào được cho tới khi SV đổi mật khẩu.
+
 ## 2026-12-21 · Claude B — Bước 51: Sổ theo dõi tuỳ chỉnh + chuyển lớp (migration 0035, đã chạy lên Supabase 21/12)
 - 0035: `classes.tracker` + `tracker_marks` (cột tuỳ chỉnh lặp lại mỗi buổi; không đụng `attendance`, không vào điểm); `class_transfer_targets()`, `transfer_class(class, to)` (chuyển hẳn sang GV cùng bộ môn, học kỳ / môn cùng tên của người nhận, chuông loại `class`).
 - Giao diện: tab "Sổ theo dõi" (`components/tracker-tab.tsx`, `lib/tracker.ts`), thẻ "Chuyển lớp cho giảng viên khác" ở Cài đặt lớp (`components/class-transfer.tsx`); bớt số buổi bị chặn khi buổi đó đã có dữ liệu sổ theo dõi.

@@ -69,9 +69,9 @@ export function StudentLogin() {
         </div>
         {mode === "login" ? (
           <p className="mt-3 text-sm text-slate-300">
-            Đăng nhập bằng MSSV và mật khẩu bạn đã đặt.{" "}
+            Đăng nhập bằng MSSV và mật khẩu. Nếu giảng viên đã tạo sẵn tài khoản, mật khẩu ban đầu chính là MSSV (đổi được sau khi vào, ở nút chìa khoá).{" "}
             <button type="button" className="text-cyan-300 hover:underline" onClick={() => { setMode("activate"); setErr(""); }}>
-              Lần đầu vào? Kích hoạt tài khoản
+              Chưa có tài khoản? Kích hoạt
             </button>
           </p>
         ) : (
