@@ -5,6 +5,7 @@
 import { Eye, EyeOff, FileText, ListChecks, Paperclip, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dueIn, fromVNInput, lateDays, toVNInput, vnDateTime } from "@/lib/datetime";
+import { orderAfterMove, renumberSteps, type Numbered } from "@/lib/assignment-order";
 import { fmt } from "@/lib/grading/words";
 import { openStored, type Store } from "@/lib/files";
 import { sb, viError } from "@/lib/supabase/client";
@@ -52,6 +53,16 @@ type Sub = {
   days_late: number;
   final_score: number | null;
 };
+
+/** Đánh lại số Bài 1, 2, 3… theo `order` (danh sách id). Trả lỗi (tiếng Việt) hoặc "". */
+async function applyOrder(list: Numbered[], order: string[]) {
+  for (const step of renumberSteps(list, order)) {
+    const res = await Promise.all(step.map((x) => sb().from("assignments").update({ no: x.no }).eq("id", x.id)));
+    const bad = res.find((r) => r.error);
+    if (bad?.error) return viError(bad.error);
+  }
+  return "";
+}
 
 export const MODE_LABEL: Record<AsgMode, string> = { file: "Nộp file", form: "Điền form", offline: "Nộp giấy / trên lớp" };
 export const KIND_LABEL: Record<AsgKind, string> = { individual: "Cá nhân", group_mid: "Nhóm giữa kỳ (TT)", group_final: "Nhóm cuối kỳ (CK)" };
@@ -111,6 +122,10 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
     if (!confirm(`Xoá bài “${a.title}”? Điểm đã nhập tay cho bài này cũng bị xoá.`)) return;
     const { error } = await sb().from("assignments").delete().eq("id", a.id);
     if (error) return setErr(viError(error));
+    // các bài sau lùi lên cho liền số (xoá Bài 1 thì Bài 2 thành Bài 1)
+    const rest = list.filter((x) => x.id !== a.id);
+    const e2 = await applyOrder(rest, orderAfterMove(rest));
+    if (e2) setErr(e2);
     await load();
     onChanged();
   }
@@ -177,7 +192,8 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
         <AssignmentEditor
           classId={cls.id}
           initial={edit === "new" ? null : edit}
-          nextNo={Math.max(0, ...list.map((a) => a.no)) + 1}
+          nextNo={list.length + 1}
+          all={list}
           onClose={() => setEdit(null)}
           onSaved={async (id) => {
             setEdit(null);
@@ -193,14 +209,16 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
 
 /* ------------------------------------------------------------------ */
 
-function AssignmentEditor({ classId, initial, nextNo, onClose, onSaved }: {
+function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
   classId: string;
   initial: Assignment | null;
   nextNo: number;
+  all: Numbered[];
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
   const [f, setF] = useState(() => ({
+    no: String(initial?.no ?? nextNo),
     title: initial?.title ?? "",
     kind: initial?.kind ?? ("individual" as AsgKind),
     mode: initial?.mode ?? ("file" as AsgMode),
@@ -226,6 +244,8 @@ function AssignmentEditor({ classId, initial, nextNo, onClose, onSaved }: {
     const perDay = parseNum(f.per_day);
     const maxPen = parseNum(f.max_pen);
     if (!f.title.trim()) return setErr("Thầy/cô nhập tên bài.");
+    const wantNo = Number(f.no);
+    if (!Number.isInteger(wantNo) || wantNo < 1) return setErr("Số bài phải là số nguyên từ 1 trở lên.");
     if (perDay === "bad" || (perDay ?? 0) < 0 || maxPen === "bad" || (maxPen ?? 0) < 0) return setErr("Điểm trừ trễ phải là số không âm.");
     const schema = f.schema.map((q) => ({ ...q, label: q.label.trim(), options: q.options?.map((o) => o.trim()).filter(Boolean) }));
     if (f.mode === "form") {
@@ -252,21 +272,35 @@ function AssignmentEditor({ classId, initial, nextNo, onClose, onSaved }: {
       form_schema: f.mode === "form" ? schema : initial?.form_schema ?? null,
     };
     setBusy(true);
+    // bài mới thêm vào cuối trước, rồi mới chuyển tới số thầy/cô chọn
+    const free = Math.max(0, ...all.map((a) => a.no)) + 1;
     const q = initial
       ? sb().from("assignments").update(row).eq("id", initial.id).select("id").single()
-      : sb().from("assignments").insert({ ...row, no: nextNo }).select("id").single();
+      : sb().from("assignments").insert({ ...row, no: free }).select("id").single();
     const { data, error } = await q;
+    if (error) {
+      setBusy(false);
+      return setErr(viError(error));
+    }
+    const id = (data as { id: string }).id;
+    const now = initial ? all : [...all, { id, no: free }];
+    const e2 = await applyOrder(now, orderAfterMove(now, id, wantNo));
     setBusy(false);
-    if (error) return setErr(viError(error));
-    onSaved((data as { id: string }).id);
+    if (e2) return setErr(e2);
+    onSaved(id);
   }
 
   return (
     <Dialog open onClose={onClose} title={initial ? `Sửa bài ${initial.no}` : `Bài tập / form mới (Bài ${nextNo})`} wide>
       <form onSubmit={save} className="space-y-4">
-        <Field label="Tên bài">
-          <Input value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="Vd: Bài tập 1 – Phân tích SWOT" autoFocus />
-        </Field>
+        <div className="grid gap-3 sm:grid-cols-[7rem_1fr]">
+          <Field label="Số bài" hint={`1 – ${initial ? all.length : all.length + 1}`}>
+            <Input type="number" min={1} max={initial ? all.length : all.length + 1} value={f.no} onChange={(e) => set("no", e.target.value)} />
+          </Field>
+          <Field label="Tên bài">
+            <Input value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="Vd: Bài tập 1 – Phân tích SWOT" autoFocus />
+          </Field>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Cách nộp">
             <Select value={f.mode} onChange={(e) => set("mode", e.target.value as AsgMode)}>
