@@ -33,7 +33,8 @@ export type TrackerOption = { v: string; label: string; color: TrackerColor; pre
 /** att: cột điểm danh (chỉ cột trạng thái), ghi kèm vào bảng attendance. */
 export type TrackerCol = { id: string; label: string; kind: TrackerKind; options?: TrackerOption[]; att?: boolean };
 /** rule: lớp có ≥ 2 cột điểm danh thì tính có mặt khi "all" = không lần nào vắng, "any" = có mặt ít nhất 1 lần. */
-export type TrackerConfig = { cols: TrackerCol[]; rule?: "all" | "any" };
+/** v: 2 = cấu hình từ khi có cột điểm danh (22/12/2026); thiếu v = mẫu cũ của Sổ theo dõi, tự nhận cột "Có mặt" là cột điểm danh. */
+export type TrackerConfig = { cols: TrackerCol[]; rule?: "all" | "any"; v?: 2 };
 
 export const MAX_COLS = 12;
 export const MAX_OPTIONS = 8;
@@ -41,7 +42,7 @@ export const NOTE_MAX = 500;
 const ID_RE = /^[a-z0-9_-]{1,20}$/;
 const COLOR_SET = new Set<string>(TRACKER_COLORS.map((c) => c.v));
 
-const ATTEND: TrackerOption[] = [
+export const ATTEND: TrackerOption[] = [
   { v: "cm", label: "Có mặt", color: "emerald", present: true },
   { v: "cp", label: "Nghỉ có phép", color: "amber", present: false },
   { v: "kp", label: "Nghỉ không phép", color: "rose", present: false },
@@ -57,7 +58,7 @@ const LEVEL3: TrackerOption[] = [
 ];
 
 /** Mẫu có sẵn. Mẫu đầu = yêu cầu của anh Hải (Kỹ năng khám phá bản thân, 5 buổi). */
-export const ATTEND_SIMPLE: TrackerConfig = { cols: [{ id: "dd1", label: "Điểm danh", kind: "state", att: true, options: ATTEND2 }] };
+export const ATTEND_SIMPLE: TrackerConfig = { cols: [{ id: "dd1", label: "Điểm danh", kind: "state", att: true, options: ATTEND2 }], rule: "all", v: 2 };
 export const TRACKER_PRESETS: { key: string; name: string; hint: string; config: TrackerConfig }[] = [
   {
     key: "2dd-2hd-gc",
@@ -72,19 +73,20 @@ export const TRACKER_PRESETS: { key: string; name: string; hint: string; config:
         { id: "gc", label: "Ghi chú", kind: "note" },
       ],
       rule: "all",
+      v: 2,
     },
   },
   {
     key: "1dd-gc",
     name: "1 điểm danh 3 trạng thái + ghi chú",
     hint: "Mỗi buổi: 1 cột điểm danh 3 trạng thái và 1 cột ghi chú.",
-    config: { cols: [{ id: "dd1", label: "Điểm danh", kind: "state", att: true, options: ATTEND }, { id: "gc", label: "Ghi chú", kind: "note" }] },
+    config: { cols: [{ id: "dd1", label: "Điểm danh", kind: "state", att: true, options: ATTEND }, { id: "gc", label: "Ghi chú", kind: "note" }], rule: "all", v: 2 },
   },
   {
     key: "1dd-hd-gc",
     name: "Có mặt / Vắng + 1 hoạt động + ghi chú",
     hint: "Mỗi buổi: điểm danh Có mặt / Vắng, 1 cột hoạt động 3 mức màu, 1 cột ghi chú.",
-    config: { cols: [ATTEND_SIMPLE.cols[0], { id: "hd1", label: "Hoạt động", kind: "level", options: LEVEL3 }, { id: "gc", label: "Ghi chú", kind: "note" }] },
+    config: { cols: [ATTEND_SIMPLE.cols[0], { id: "hd1", label: "Hoạt động", kind: "level", options: LEVEL3 }, { id: "gc", label: "Ghi chú", kind: "note" }], rule: "all", v: 2 },
   },
 ];
 
@@ -95,9 +97,13 @@ export function cleanTracker(raw: unknown): TrackerConfig | null {
   if (!Array.isArray(list)) return null;
   const seen = new Set<string>();
   const cols: TrackerCol[] = [];
+  // Mẫu cũ (trước 22/12/2026) chưa có cờ điểm danh: cột trạng thái có lựa chọn "cm" (Có mặt) là cột điểm danh.
+  const legacy = (raw as { v?: unknown }).v !== 2 && !list.some((c) => c && typeof c === "object" && (c as { att?: unknown }).att === true);
   for (const c of list) {
     if (!c || typeof c !== "object" || cols.length >= MAX_COLS) continue;
-    const o = c as Record<string, unknown>;
+    let o = c as Record<string, unknown>;
+    if (legacy && o.kind === "state" && Array.isArray(o.options) && o.options.some((p) => (p as { v?: unknown })?.v === "cm"))
+      o = { ...o, att: true, options: o.options.map((p) => (p && typeof p === "object" ? { ...p, present: (p as { v?: unknown }).v === "cm" } : p)) };
     const kind = o.kind === "state" || o.kind === "level" || o.kind === "note" ? o.kind : null;
     const label = typeof o.label === "string" ? o.label.trim().slice(0, 40) : "";
     let id = typeof o.id === "string" && ID_RE.test(o.id) ? o.id : "";
@@ -133,9 +139,33 @@ export function cleanTracker(raw: unknown): TrackerConfig | null {
     cols.push(col);
   }
   if (!cols.length) return null;
-  const out: TrackerConfig = { cols };
+  const out: TrackerConfig = { cols, v: 2 };
   if (cols.some((c) => c.att)) out.rule = (raw as { rule?: unknown }).rule === "any" ? "any" : "all";
   return out;
+}
+
+/**
+ * Đặt số lần điểm danh mỗi buổi (1 hoặc 2) trong ô thiết lập mẫu: thêm / bớt cột điểm danh, giữ các cột khác.
+ * Bớt cột không xoá dữ liệu đã ghi (thêm lại cột cùng mã thì hiện lại).
+ */
+export function setAttCount(cols: TrackerCol[], n: 1 | 2): TrackerCol[] {
+  const isAtt = (c: TrackerCol) => c.kind === "state" && !!c.att;
+  let out = cols;
+  if (!out.some(isAtt)) {
+    const id = nextId(new Set(out.map((c) => c.id)), "dd");
+    out = [{ id, label: "Điểm danh", kind: "state", att: true, options: structuredClone(ATTEND) }, ...out];
+  }
+  const att = out.filter(isAtt);
+  if (att.length === n) return out;
+  if (n === 1) {
+    return out.filter((c) => !isAtt(c) || c === att[0])
+      .map((c) => (c === att[0] && /^Điểm danh \d$/.test(c.label) ? { ...c, label: "Điểm danh" } : c));
+  }
+  if (att.length >= 2) return out.filter((c) => !isAtt(c) || c === att[0] || c === att[1]);
+  const first = att[0];
+  const second: TrackerCol = { ...structuredClone(first), id: nextId(new Set(out.map((c) => c.id)), "dd"), label: first.label === "Điểm danh" ? "Điểm danh 2" : `${first.label} 2` };
+  const i = out.indexOf(first);
+  return [...out.slice(0, i), first.label === "Điểm danh" ? { ...first, label: "Điểm danh 1" } : first, second, ...out.slice(i + 1)];
 }
 
 /** Các cột điểm danh của mẫu. */

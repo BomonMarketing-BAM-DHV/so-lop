@@ -10,7 +10,7 @@ import { dmy, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import {
-  attCols, attendanceToMark, cleanTracker, COLOR_CLS, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf,
+  attCols, attendanceToMark, cleanTracker, COLOR_CLS, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf, setAttCount,
   TRACKER_COLORS, TRACKER_PRESETS, trackerSheet, type MarkMap, type TrackerCol, type TrackerColor, type TrackerConfig, type TrackerKind,
 } from "@/lib/tracker";
 import type { ClassRow, Enrollment } from "@/lib/types";
@@ -482,6 +482,15 @@ export function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean
     <Dialog open={open} onClose={onClose} title="Mẫu điểm danh của lớp" wide>
       <div className="space-y-3">
         <p className="text-xs text-slate-400">Các cột dưới đây lặp lại ở mỗi buổi. Đánh dấu &quot;Cột điểm danh&quot; để cột đó tự vào điểm chuyên cần. Xoá cột không xoá dữ liệu đã ghi: thêm lại cột cùng mã thì hiện lại.</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl p-3 text-sm ring-1 ring-inset ring-cyan-300/25" role="radiogroup" aria-label="Số lần điểm danh mỗi buổi">
+          <span className="font-medium">Số lần điểm danh mỗi buổi:</span>
+          {([1, 2] as const).map((n) => (
+            <label key={n} className="flex items-center gap-1.5 text-slate-200">
+              <input type="radio" name="att-count" checked={nAtt === n} onChange={() => setCols((l) => setAttCount(l, n))} className="h-4 w-4 accent-cyan-400" />
+              {n === 1 ? "1 lần" : "2 lần (vd đầu giờ và cuối giờ)"}
+            </label>
+          ))}
+        </div>
         {cols.map((c, i) => (
           <div key={c.id} className="space-y-2 rounded-xl p-3 ring-1 ring-inset ring-white/10">
             <div className="flex flex-wrap items-center gap-2">

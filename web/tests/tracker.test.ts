@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { short } from "@/components/tracker-tab";
 import { cleanTemplates, upsertTemplate } from "@/lib/att-templates";
-import { ATTEND_SIMPLE, attendanceToMark, cleanTracker, countByOption, cycleValue, derivePresent, markKey, TRACKER_PRESETS, trackerSheet } from "@/lib/tracker";
+import { ATTEND_SIMPLE, attendanceToMark, cleanTracker, countByOption, cycleValue, derivePresent, markKey, setAttCount, TRACKER_PRESETS, trackerSheet } from "@/lib/tracker";
 
 const preset = TRACKER_PRESETS[0].config;
 
@@ -89,5 +89,27 @@ describe("điểm danh theo mẫu (gộp 22/12/2026)", () => {
     expect(l.map((t) => [t.name, !!t.def])).toEqual([["B", true], ["A", false]]);
     for (const n of ["C", "D", "E"]) l = upsertTemplate(l, { name: n, config: ATTEND_SIMPLE });
     expect(l.map((t) => t.name)).toEqual(["E", "D", "C", "B"]);
+  });
+});
+
+describe("số lần điểm danh mỗi buổi + mẫu cũ", () => {
+  it("mẫu cũ của Sổ theo dõi (chưa có cờ) tự nhận 2 cột Có mặt là cột điểm danh", () => {
+    const old = JSON.parse(JSON.stringify({ cols: preset.cols }), (k, v) => (k === "att" || k === "present" ? undefined : v));
+    const c = cleanTracker(old)!;
+    expect(c.cols.filter((x) => x.att).map((x) => x.id)).toEqual(["dd1", "dd2"]);
+    expect(c.cols[0].options!.map((o) => o.present)).toEqual([true, false, false]);
+    expect(c.rule).toBe("all");
+    // đã lưu theo bản mới mà bỏ hết cột điểm danh thì giữ nguyên, không tự bật lại
+    const off = cleanTracker(JSON.parse(JSON.stringify(c), (k, v) => (k === "att" ? undefined : v)))!;
+    expect(off.cols.some((x) => x.att)).toBe(false);
+  });
+  it("chọn 1 hoặc 2 lần điểm danh", () => {
+    const one = setAttCount(preset.cols, 1);
+    expect(one.map((c) => c.label)).toEqual(["Điểm danh", "Hoạt động 1", "Hoạt động 2", "Ghi chú"]);
+    const two = setAttCount(one, 2);
+    expect(two.map((c) => [c.id, c.label, !!c.att])).toEqual([["dd1", "Điểm danh 1", true], ["dd2", "Điểm danh 2", true], ["hd1", "Hoạt động 1", false], ["hd2", "Hoạt động 2", false], ["gc", "Ghi chú", false]]);
+    const none = setAttCount([{ id: "gc", label: "Ghi chú", kind: "note" }], 1);
+    expect(none.map((c) => [c.id, !!c.att])).toEqual([["dd1", true], ["gc", false]]);
+    expect(setAttCount(preset.cols, 2)).toBe(preset.cols);
   });
 });
