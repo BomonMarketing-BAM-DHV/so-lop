@@ -1,7 +1,7 @@
 // Planner (Kế hoạch ngày / tuần): gộp lịch dạy, lịch bộ môn, lịch ngoài, hạn chót và Việc của tôi trong một tuần.
 // Tải cả tuần một lần (đổi ngày trong tuần không phải tải lại), mỗi nguồn lỗi riêng thì vẫn hiện phần còn lại.
 import { fetchAgendaAll, type AgendaItem } from "./agenda";
-import { addDays } from "./schedule";
+import { addDays, slotStartKey } from "./schedule";
 import type { DeptEvent } from "./dept";
 import { fetchBacklog, fetchMyItemsRange, type MyItem } from "./my-items";
 import { fetchOutlookEvents, outlookDays, type OutlookEvent } from "./outlook";
@@ -87,7 +87,7 @@ export function groupByDay(d: PlannerData, days: string[]): Map<string, DayPlan>
   const m = new Map<string, DayPlan>(days.map((x) => [x, { schedule: [], todo: [] }]));
   const put = (day: string, part: keyof DayPlan, e: DayEntry) => m.get(day)?.[part].push(e);
   for (const it of d.agenda) {
-    const e: DayEntry = { k: "agenda", key: `a${it.kind}${it.class_id}${it.session_no ?? ""}${it.assignment_id ?? ""}`, sort: it.start_time?.slice(0, 5) ?? (it.due_at ? hm(it.due_at) : "99"), it };
+    const e: DayEntry = { k: "agenda", key: `a${it.kind}${it.class_id}${it.session_no ?? ""}${it.assignment_id ?? ""}`, sort: (it.kind === "session" ? slotStartKey(it) : it.start_time?.slice(0, 5)) ?? (it.due_at ? hm(it.due_at) : "99"), it };
     put(it.at_date, it.kind === "session" ? "schedule" : "todo", e);
   }
   for (const it of d.mine) {
