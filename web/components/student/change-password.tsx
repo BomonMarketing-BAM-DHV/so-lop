@@ -3,7 +3,33 @@
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
-import { Button, Dialog, ErrorText, Field, Input } from "../ui";
+import { Button, Card, Dialog, ErrorText, Field, Input } from "../ui";
+
+/** Đánh dấu trên máy: bạn vừa đăng nhập bằng mật khẩu ban đầu (= MSSV) → nhắc đổi mật khẩu. */
+const DEFAULT_PW = "solop.sv.defaultPw";
+export const markDefaultPassword = (code: string | null) => {
+  try {
+    if (code) localStorage.setItem(DEFAULT_PW, code);
+    else localStorage.removeItem(DEFAULT_PW);
+  } catch { /* trình duyệt chặn lưu: bỏ qua */ }
+};
+const hasDefaultPassword = (code: string) => {
+  try { return localStorage.getItem(DEFAULT_PW) === code; } catch { return false; }
+};
+
+/** Thẻ nhắc đổi mật khẩu khi bạn vẫn dùng mật khẩu ban đầu là MSSV. */
+export function DefaultPasswordNotice({ code }: { code: string }) {
+  const [show, setShow] = useState(() => typeof window !== "undefined" && hasDefaultPassword(code));
+  const [open, setOpen] = useState(false);
+  if (!show) return null;
+  return (
+    <Card className="mb-4 flex flex-wrap items-center gap-3 border-amber-400/40 p-3 text-sm">
+      <p className="min-w-0 flex-1 text-slate-200">Bạn đang dùng mật khẩu ban đầu là MSSV, ai biết MSSV cũng vào được. Bạn nên đổi mật khẩu riêng.</p>
+      <Button onClick={() => setOpen(true)}>Đổi mật khẩu</Button>
+      {open && <ChangePasswordDialog onClose={() => { setOpen(false); setShow(hasDefaultPassword(code)); }} />}
+    </Card>
+  );
+}
 
 export function ChangePasswordButton() {
   const [open, setOpen] = useState(false);
@@ -32,6 +58,7 @@ function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
     const { error } = await sb().auth.updateUser({ password: pw });
     setBusy(false);
     if (error) return setErr(viError(error));
+    markDefaultPassword(null);
     setDone(true);
   }
   return (

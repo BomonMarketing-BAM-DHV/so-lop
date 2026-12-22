@@ -7,6 +7,7 @@ import { useState } from "react";
 import { APP_NAME } from "@/lib/brand";
 import { sb, viError } from "@/lib/supabase/client";
 import { Button, Card, cx, ErrorText, Field, Input } from "../ui";
+import { markDefaultPassword } from "./change-password";
 
 export const loginEmailOf = (mssv: string) => `${mssv.replace(/\s/g, "").toLowerCase()}@sv.solop.invalid`;
 
@@ -19,21 +20,41 @@ export function StudentLogin() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  async function signIn(code: string, password: string) {
+    return sb().auth.signInWithPassword({ email: loginEmailOf(code), password });
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
-    const code = mssv.replace(/\s/g, "");
+    const code = mssv.replace(/\s/g, "").toUpperCase();
     if (!code) return setErr("Nhập MSSV.");
     setBusy(true);
     try {
       if (mode === "activate") {
         if (pw !== pw2) throw new Error("Hai lần nhập mật khẩu chưa giống nhau.");
         const { error } = await sb().rpc("activate_student", { p_mssv: code, p_name: name, p_password: pw });
-        if (error) throw error;
+        if (error) {
+          if (!/đã kích hoạt/i.test(error.message)) throw error;
+          // MSSV + họ tên đã khớp, nhưng giảng viên đã tạo sẵn tài khoản (mật khẩu ban đầu = MSSV):
+          // vào bằng mật khẩu ban đầu rồi đặt luôn mật khẩu bạn vừa chọn.
+          const r = await signIn(code, code);
+          if (r.error) throw new Error("MSSV này đã có tài khoản và đã đổi mật khẩu. Bấm “Đăng nhập” với mật khẩu của bạn; quên thì nhắn giảng viên bấm “Đặt lại”.");
+          const u = await sb().auth.updateUser({ password: pw });
+          markDefaultPassword(u.error ? code : null);
+          if (u.error) throw new Error(`Đã vào được tài khoản nhưng chưa đổi được mật khẩu (${viError(u.error)}). Mật khẩu hiện vẫn là MSSV; bạn đổi lại ở nút chìa khoá.`);
+          return;
+        }
       }
-      const { error } = await sb().auth.signInWithPassword({ email: loginEmailOf(code), password: pw });
+      let { error } = await signIn(code, pw);
+      // Mật khẩu ban đầu là MSSV viết hoa (vd 2305MK0123): gõ chữ thường hoặc có khoảng trắng vẫn nhận.
+      const typedCode = pw.replace(/\s/g, "").toUpperCase();
+      if (error && /Invalid login credentials/i.test(error.message) && typedCode === code && pw !== code)
+        ({ error } = await signIn(code, code));
+      if (!error) markDefaultPassword(typedCode === code ? code : null);
       if (error) {
-        if (/Invalid login credentials/i.test(error.message)) throw new Error("MSSV hoặc mật khẩu không đúng. Lần đầu vào thì bấm “Kích hoạt lần đầu”.");
+        if (/Invalid login credentials/i.test(error.message))
+          throw new Error("MSSV hoặc mật khẩu không đúng. Nếu giảng viên đã tạo sẵn tài khoản, mật khẩu ban đầu chính là MSSV. Đã đổi mật khẩu mà quên thì nhắn giảng viên bấm “Đặt lại”.");
         throw error;
       }
     } catch (e) {

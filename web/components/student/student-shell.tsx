@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { APP_NAME } from "@/lib/brand";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
-import { ChangePasswordButton } from "./change-password";
+import { ChangePasswordButton, DefaultPasswordNotice } from "./change-password";
 import { StudentLogin } from "./student-login";
 import { Button, Card, Spinner } from "../ui";
 
@@ -72,7 +72,10 @@ export function StudentShell({ children }: { children: ReactNode }) {
       </header>
       <div className="mx-auto max-w-3xl pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-5">
         {profile.student_code ? (
-          children
+          <>
+            <DefaultPasswordNotice code={profile.student_code} />
+            {children}
+          </>
         ) : (
           <Card className="space-y-3 p-5 text-sm">
             <h1 className="text-base font-semibold">Chưa tìm thấy bạn trong danh sách lớp nào</h1>

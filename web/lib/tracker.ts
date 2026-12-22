@@ -187,11 +187,12 @@ export function derivePresent(cfg: TrackerConfig, sessionId: string, enrollmentI
 
 /**
  * Điểm danh có sẵn trong bảng attendance (QR, lớp trưởng, cách điểm danh cũ) mà sổ chưa có ô nào:
- * hiện vào cột điểm danh đầu (lựa chọn có mặt đầu tiên / vắng đầu tiên), để không phải điểm danh lại.
+ * hiện vào cột điểm danh đầu (lựa chọn có mặt đầu tiên / vắng cuối cùng), để không phải điểm danh lại.
  */
 export function attendanceToMark(cfg: TrackerConfig, present: boolean): { col: string; v: string } | null {
   const c = attCols(cfg)[0];
-  const o = c?.options?.find((x) => (x.present === true) === present);
+  // Vắng chưa rõ lý do: lấy lựa chọn vắng cuối (thường là "Nghỉ không phép"), không tự ghi thành "có phép".
+  const o = present ? c?.options?.find((x) => x.present === true) : c?.options?.filter((x) => x.present !== true).at(-1);
   return c && o ? { col: c.id, v: o.v } : null;
 }
 
