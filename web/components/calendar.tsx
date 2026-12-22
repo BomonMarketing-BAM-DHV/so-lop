@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CalendarClock, CalendarPlus, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { fetchAgendaAll, vnTime, type AgendaItem } from "@/lib/agenda";
+import { fetchAgendaAll, sessionHref, vnTime, type AgendaItem } from "@/lib/agenda";
 import { NoticeAiButton } from "./notice-ai";
 import { ScheduleAiButton } from "./schedule-ai";
 import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
@@ -35,19 +35,23 @@ function rangeOf(view: View, anchor: string): [string, string] {
   return [start, addDays(start, 41)];
 }
 
+const subText = (it: AgendaItem) =>
+  it.sub ? (it.sub.role === "in" ? ` · Dạy thay cho ${it.sub.name}` : ` · Nhờ ${it.sub.name} dạy thay`) : "";
+
 function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   const slot = slotText({ ...it, room: null });
   return (
     <Link
-      href={`/lop/${it.class_id}`}
-      title={`${it.section_code} · ${it.course_name}${it.session_no ? ` · Buổi ${it.session_no}` : ""}${slot ? ` · ${slot}` : ""}${it.room ? ` · ${it.room}` : ""}`}
-      className="block rounded-lg border border-cyan-300/25 bg-cyan-400/[0.08] px-2 py-1 text-xs hover:bg-cyan-400/[0.16]"
+      href={sessionHref(it)}
+      title={`${it.section_code} · ${it.course_name}${it.session_no ? ` · Buổi ${it.session_no}` : ""}${slot ? ` · ${slot}` : ""}${it.room ? ` · ${it.room}` : ""}${subText(it)}`}
+      className={cx("block rounded-lg border px-2 py-1 text-xs", it.sub?.role === "in" ? "border-violet-300/40 bg-violet-400/[0.12] hover:bg-violet-400/[0.2]" : "border-cyan-300/25 bg-cyan-400/[0.08] hover:bg-cyan-400/[0.16]")}
     >
       {!compact && it.course_name && <div className="text-[13px] font-bold leading-snug text-slate-50 line-clamp-2">{it.course_name}</div>}
       <div className="flex items-center justify-between gap-1">
         <span className={cx("font-mono", compact ? "font-semibold text-cyan-100" : "text-cyan-200")}>{it.section_code}</span>
         {it.session_no != null && <span className="shrink-0 text-slate-400 tabular-nums">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
       </div>
+      {it.sub && <div className={cx("truncate font-medium", it.sub.role === "in" ? "text-violet-200" : "text-amber-200")}>{it.sub.role === "in" ? "Dạy thay" : "Nhờ dạy thay"}{compact ? "" : `: ${it.sub.name}`}</div>}
       {!compact && (
         <>
           {slot && <div className="text-slate-200 tabular-nums">{slot}</div>}
@@ -334,6 +338,9 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           </Button>
           <ScheduleAiButton onDone={() => setRev((r) => r + 1)} />
           <NoticeAiButton label="Soạn thông báo" />
+          <Link href="/day-thay" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10">
+            Dạy thay
+          </Link>
           {outlook.feeds.length > 0 ? (
             <>
               <label className="flex min-h-10 items-center gap-1.5 text-sm text-slate-300">

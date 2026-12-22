@@ -2,6 +2,11 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-22 · Claude B — Bước 54: Dạy thay (migration 0037)
+- 0037: bảng `session_substitutes` (buổi → giảng viên dạy thay, cùng bộ môn như chuyển lớp). Hàm `session_substitute_set` / `session_substitute_clear` (chủ lớp nhờ / huỷ, người dạy thay từ chối; chuông loại `class`), `my_substitutions(từ, đến)` (cả 2 chiều, kèm tiết), `sub_session_roster`, `sub_mark_attendance`, `sub_set_session_topic` (chỉ đúng buổi được nhờ). Không mở RLS bảng lớp cho người dạy thay.
+- Giao diện: tab Buổi học tick buổi → "Nhờ dạy thay"; Thời khoá biểu, Hôm nay, Lên lớp, Kế hoạch gộp buổi dạy thay (`mergeSubstitutions` trong `lib/agenda.ts`); trang `/day-thay` (điểm danh 1 chạm, nội dung buổi, danh sách nhờ / huỷ, tổng tiết + Xuất Excel để kê khai).
+- Chưa có: lịch xuất .ics, widget, nhắc buổi dạy (refresh_my_reminders) chưa tính buổi dạy thay; QR điểm danh chỉ chủ lớp.
+
 ## 2026-12-22 · Claude B — Bước 53: Sửa lỗi Cổng sinh viên sau buổi học sáng 22/12 (không có SQL)
 - Nhật ký Supabase sáng 22/12: 46 lần sai mật khẩu + 22 lần "MSSV này đã kích hoạt" ở /sv. Nguyên nhân: tài khoản tạo sẵn có mật khẩu = MSSV viết hoa (vd 2305MK0123); sinh viên gõ chữ thường thì sai, lời báo lỗi lại bảo bấm "Kích hoạt lần đầu" nên lại báo đã kích hoạt.
 - `components/student/student-login.tsx`: gõ MSSV làm mật khẩu ở dạng chữ thường / có khoảng trắng vẫn vào; "Kích hoạt lần đầu" với tài khoản tạo sẵn (MSSV + họ tên khớp) thì vào bằng mật khẩu ban đầu rồi đặt luôn mật khẩu sinh viên vừa chọn; lời báo lỗi nói rõ mật khẩu ban đầu là MSSV.

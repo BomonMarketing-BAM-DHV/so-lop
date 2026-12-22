@@ -11,6 +11,8 @@ import type { ClassRow } from "@/lib/types";
 import type { SessionRow } from "./attendance-tab";
 import { NoticeAiButton } from "./notice-ai";
 import { QrProjector } from "./qr-projector";
+import { SubSessionPanel } from "./day-thay";
+import { fetchSubstitutions, type Substitution } from "@/lib/substitutes";
 import { Badge, Button, Card, cx, ErrorText, Input, Spinner } from "./ui";
 
 type Stu = { id: string; code: string; name: string; present: boolean | null };
@@ -51,15 +53,29 @@ export function TeachToday() {
           {list.map((x, i) => (
             <button key={`${x.class_id}:${x.session_no}`} role="tab" aria-selected={i === sel} onClick={() => setSel(i)}
               className={cx("min-h-12 shrink-0 rounded-xl px-3 py-1.5 text-left text-sm ring-1 ring-inset", i === sel ? "bg-violet-500/25 text-violet-50 ring-violet-300/40" : "mirror text-slate-200 ring-transparent")}>
-              <div className="font-medium">{x.section_code}</div>
+              <div className="font-medium">{x.section_code}{x.sub?.role === "in" ? " · dạy thay" : ""}</div>
               <div className="text-xs text-slate-400">{x.start_time?.slice(0, 5) ?? (x.period_from ? `Tiết ${x.period_from}` : "")} · {x.room ?? ""}</div>
             </button>
           ))}
         </div>
       )}
-      <SessionPanel key={`${cur.class_id}:${cur.session_no}`} item={cur} />
+      {cur.sub?.role === "in" ? <SubPanel item={cur} /> : <SessionPanel key={`${cur.class_id}:${cur.session_no}`} item={cur} />}
     </div>
   );
+}
+
+/** Buổi tôi dạy thay: dùng bảng điểm danh của trang Dạy thay (không mở được lớp của người nhờ). */
+function SubPanel({ item }: { item: AgendaItem }) {
+  const [sub, setSub] = useState<Substitution | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    fetchSubstitutions(item.at_date, item.at_date).then(
+      (xs) => setSub(xs.find((x) => x.role === "in" && x.session_id === item.sub?.session_id) ?? null),
+      (e) => setErr(viError(e)),
+    );
+  }, [item]);
+  if (err) return <ErrorText>{err}</ErrorText>;
+  return sub ? <SubSessionPanel key={sub.session_id} sub={sub} /> : <Spinner />;
 }
 
 function SessionPanel({ item }: { item: AgendaItem }) {
