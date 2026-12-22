@@ -5,7 +5,7 @@ import { Dices, ListChecks, QrCode, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchAgenda, type AgendaItem } from "@/lib/agenda";
-import { addDays, shortDate, slotText, todayVN } from "@/lib/schedule";
+import { addDays, cmpSlotStart, shortDate, slotText, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow } from "@/lib/types";
 import type { SessionRow } from "./attendance-tab";
@@ -26,7 +26,7 @@ export function TeachToday() {
   useEffect(() => {
     fetchAgenda(today, addDays(today, 14)).then(
       (a) => {
-        const ss = a.filter((x) => x.kind === "session" && x.session_no).sort((x, y) => (x.at_date + (x.start_time ?? "")).localeCompare(y.at_date + (y.start_time ?? "")));
+        const ss = a.filter((x) => x.kind === "session" && x.session_no).sort((x, y) => x.at_date.localeCompare(y.at_date) || cmpSlotStart(x, y));
         setItems(ss);
       },
       (e) => setErr(viError(e)),

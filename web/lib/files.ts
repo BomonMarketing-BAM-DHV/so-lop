@@ -35,6 +35,9 @@ async function api<T>(path: string, body: unknown): Promise<T> {
   return j;
 }
 
+/** Trình duyệt không gửi được tới R2 (mất mạng, hoặc R2 chặn CORS: lỗi này trông y như mất mạng). */
+class NetworkError extends Error {}
+
 /** PUT bằng XHR để có % tiến trình (fetch chưa báo tiến trình tải lên). */
 function putWithProgress(url: string, file: File, headers: Record<string, string>, onProgress?: (pct: number) => void) {
   return new Promise<void>((resolve, reject) => {
@@ -43,7 +46,7 @@ function putWithProgress(url: string, file: File, headers: Record<string, string
     for (const [k, v] of Object.entries(headers)) x.setRequestHeader(k, v);
     x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
     x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(`Tải file lên không thành công (mã ${x.status}). Thử lại.`)));
-    x.onerror = () => reject(new Error("Mất kết nối khi tải file lên. Kiểm tra mạng rồi thử lại."));
+    x.onerror = () => reject(new NetworkError("Mất kết nối khi tải file lên. Kiểm tra mạng rồi thử lại."));
     x.send(file);
   });
 }
@@ -52,8 +55,16 @@ function putWithProgress(url: string, file: File, headers: Record<string, string
 export async function storeFile(bucket: Bucket, key: string, file: File, onProgress?: (pct: number) => void): Promise<Store> {
   if (await r2Enabled()) {
     const t = await api<{ url: string; headers: Record<string, string> }>("/api/files/upload", { key, size: file.size, type: file.type || "application/octet-stream" });
-    await putWithProgress(t.url, file, t.headers, onProgress);
-    return "r2";
+    try {
+      await putWithProgress(t.url, file, t.headers, onProgress);
+      return "r2";
+    } catch (e) {
+      // 22/12/2026: sinh viên nộp ảnh bị "Mất kết nối" dù mạng tốt (R2 không nhận từ trình duyệt). Không để kẹt:
+      // lưu sang Supabase Storage (cùng đường dẫn, cùng luật quyền), và các file sau trong phiên này đi thẳng Supabase.
+      if (!(e instanceof NetworkError)) throw e;
+      r2Flag = Promise.resolve(false);
+      onProgress?.(0);
+    }
   }
   const { error } = await sb().storage.from(bucket).upload(key, file, { upsert: bucket === "submissions", contentType: file.type || undefined });
   if (error) throw error;

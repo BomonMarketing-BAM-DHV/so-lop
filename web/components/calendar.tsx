@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { fetchAgendaAll, sessionHref, vnTime, type AgendaItem } from "@/lib/agenda";
 import { NoticeAiButton } from "./notice-ai";
 import { ScheduleAiButton } from "./schedule-ai";
-import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
+import { addDays, mondayOf, slotStartKey, slotText, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
 import { fetchFeeds, fetchOutlookEvents, outlookDays, syncFeed, syncStaleFeeds, type CalendarFeed, type OutlookEvent } from "@/lib/outlook";
 import { OutlookChip, OutlookDialog } from "./outlook-event";
@@ -266,7 +266,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     const add = (d: string, e: Entry) => m.set(d, [...(m.get(d) ?? []), e]);
     if (data?.key === key) {
       for (const it of data.items) {
-        const t = it.kind === "session" ? (it.start_time ?? "") : it.all_day ? "00" : vnTime(it.due_at);
+        const t = it.kind === "session" ? (slotStartKey(it) ?? "") : it.all_day ? "00" : vnTime(it.due_at);
         add(it.at_date, { key: chipKey(it), sort: t || "99", it });
       }
     }

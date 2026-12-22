@@ -50,7 +50,7 @@ const GRADING_FIELDS: { k: keyof GradingConfig; label: string; kind?: "bool" | "
 
 export function SettingsTab({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (patch: Partial<Cls>) => void; sessionsNeedReload: () => void }) {
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <PortalCard cls={cls} onSaved={onSaved} />
       <InfoCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
       <ScheduleCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
@@ -76,13 +76,13 @@ function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => 
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return (
     <FoldCard icon={Globe} title="Cổng sinh viên" defaultOpen={!cls.portal?.open} summary={cls.portal?.open ? "Đang mở cho sinh viên" : "Chưa mở"} hint={<>
-        Sinh viên vào <span className="font-mono text-cyan-200">{origin}/sv</span>, lần đầu bấm “Kích hoạt” bằng MSSV + họ tên (như danh sách lớp) rồi tự đặt mật khẩu. Không dùng email.
+        Sinh viên vào <span className="break-all font-mono text-cyan-200">{origin}/sv</span>, lần đầu bấm “Kích hoạt” bằng MSSV + họ tên (như danh sách lớp) rồi tự đặt mật khẩu. Không dùng email.
       </>}>
       <div className="space-y-2">
         {PORTAL.map((p) => (
           <label key={p.k} className="flex items-start gap-3 rounded-xl px-2 py-1.5 hover:bg-white/[0.03]">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-cyan-400" checked={cls.portal?.[p.k] === true} onChange={(e) => toggle(p.k, e.target.checked)} />
-            <span>
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-400" checked={cls.portal?.[p.k] === true} onChange={(e) => toggle(p.k, e.target.checked)} />
+            <span className="min-w-0">
               <span className="text-sm text-slate-100">{p.label}</span>
               {p.hint && <span className="block text-xs text-slate-400">{p.hint}</span>}
             </span>

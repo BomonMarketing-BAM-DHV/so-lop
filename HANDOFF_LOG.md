@@ -7,6 +7,12 @@ Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một
 - Giao diện: tab Buổi học tick buổi → "Nhờ dạy thay"; Thời khoá biểu, Hôm nay, Lên lớp, Kế hoạch gộp buổi dạy thay (`mergeSubstitutions` trong `lib/agenda.ts`); trang `/day-thay` (điểm danh 1 chạm, nội dung buổi, danh sách nhờ / huỷ, tổng tiết + Xuất Excel để kê khai).
 - Chưa có: lịch xuất .ics, widget, nhắc buổi dạy (refresh_my_reminders) chưa tính buổi dạy thay; QR điểm danh chỉ chủ lớp.
 
+## 2026-12-22 · Claude B — Bước 54: Lịch trong ngày sắp theo giờ, Cài đặt lớp không tràn ngang (không có SQL)
+- `lib/schedule.ts`: `slotStartKey` / `cmpSlotStart` (ca chưa nhập giờ thì ước theo tiết: tiết 1 ≈ 07:00, tiết 6 ≈ 12:45, tiết 12 ≈ 18:00). Dùng ở Thời khoá biểu, Hôm nay, Lên lớp, Kế hoạch, lịch Bộ môn, tóm tắt lịch học. `planSessions` giữ nguyên (phải khớp SQL). Ca chỉ có giờ kết thúc ghi "đến HH:MM".
+- `globals.css`: `:where(.grid) > * { min-width: 0 }` để khung lưới không bị link / dòng dài kéo rộng hơn màn hình điện thoại (tab Cài đặt lớp); FoldCard `min-w-0`, link /sv xuống dòng.
+- Thử: trang tạm dữ liệu giả trên bản xem trước khổ 500px (đã gỡ trước khi gộp). Kiểm thử `tests/schedule-sort.test.ts`.
+- Nộp file: 22/12 sinh viên nộp ảnh báo "Mất kết nối"; nhật ký: r2_check 200 nhưng chưa từng có file nào lên R2 (0 bài nộp có file, 0 tài liệu bộ môn) → trình duyệt không PUT được lên R2 (nghi CORS của bucket). `lib/files.ts`: lỗi mạng khi PUT lên R2 thì lưu sang Supabase Storage (cùng đường dẫn, luật quyền 0004 đã thử bằng quyền SV: file của mình được, MSSV khác bị chặn), các file sau trong phiên đi thẳng Supabase. Cần thầy xem lại CORS bucket R2 (§2b bước 2).
+
 ## 2026-12-22 · Claude B — Bước 53: Sửa lỗi Cổng sinh viên sau buổi học sáng 22/12 (không có SQL)
 - Nhật ký Supabase sáng 22/12: 46 lần sai mật khẩu + 22 lần "MSSV này đã kích hoạt" ở /sv. Nguyên nhân: tài khoản tạo sẵn có mật khẩu = MSSV viết hoa (vd 2305MK0123); sinh viên gõ chữ thường thì sai, lời báo lỗi lại bảo bấm "Kích hoạt lần đầu" nên lại báo đã kích hoạt.
 - `components/student/student-login.tsx`: gõ MSSV làm mật khẩu ở dạng chữ thường / có khoảng trắng vẫn vào; "Kích hoạt lần đầu" với tài khoản tạo sẵn (MSSV + họ tên khớp) thì vào bằng mật khẩu ban đầu rồi đặt luôn mật khẩu sinh viên vừa chọn; lời báo lỗi nói rõ mật khẩu ban đầu là MSSV.

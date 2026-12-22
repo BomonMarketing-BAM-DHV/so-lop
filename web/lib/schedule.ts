@@ -71,11 +71,31 @@ function cmpNullLast<T extends string | number>(a: T | null, b: T | null) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/**
+ * Khoá sắp xếp theo giờ bắt đầu của một ca trong ngày ("HH:MM"). Ca chỉ có tiết (chưa nhập giờ) thì ước giờ theo tiết
+ * (tiết 1 ≈ 07:00, tiết 6 ≈ 12:45, tiết 12 ≈ 18:00, mỗi tiết ~45 phút) để ca sáng luôn nằm trên ca chiều.
+ * Không có giờ lẫn tiết → null.
+ */
+export function slotStartKey(s: { start_time?: string | null; period_from?: number | null }): string | null {
+  if (s.start_time) return s.start_time.slice(0, 5);
+  const p = s.period_from;
+  if (!p || p < 1) return null;
+  const base = p <= 5 ? [7, 0, 1] : p <= 11 ? [12, 45, 6] : [18, 0, 12];
+  const min = base[0] * 60 + base[1] + (p - base[2]) * 45;
+  return `${String(Math.min(23, Math.floor(min / 60))).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
+/** So sánh 2 ca theo giờ bắt đầu (ca không rõ giờ xếp cuối). */
+export function cmpSlotStart(a: { start_time?: string | null; period_from?: number | null }, b: { start_time?: string | null; period_from?: number | null }) {
+  return cmpNullLast(slotStartKey(a), slotStartKey(b)) || cmpNullLast(a.period_from ?? null, b.period_from ?? null);
+}
+
 /** Mô tả ngắn một ca: "Tiết 1–4 · 07:00–10:30 · P.A201" */
 export function slotText(s: { period_from: number | null; period_to: number | null; start_time: string | null; end_time: string | null; room: string | null }) {
   const parts: string[] = [];
   if (s.period_from) parts.push(`Tiết ${s.period_from}${s.period_to && s.period_to !== s.period_from ? `–${s.period_to}` : ""}`);
   if (s.start_time) parts.push(`${s.start_time.slice(0, 5)}${s.end_time ? `–${s.end_time.slice(0, 5)}` : ""}`);
+  else if (s.end_time) parts.push(`đến ${s.end_time.slice(0, 5)}`);
   if (s.room) parts.push(s.room);
   return parts.join(" · ");
 }
@@ -112,7 +132,7 @@ export function scheduleSummary(rows: { weekday: number; period_from: number | n
     if (r.period_to != null && (m.period_to == null || r.period_to > m.period_to)) m.period_to = r.period_to;
   }
   return [...merged.values()]
-    .sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || (a.start_time ?? "").localeCompare(b.start_time ?? "") || (a.period_from ?? 0) - (b.period_from ?? 0))
+    .sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || cmpSlotStart(a, b))
     .map((r) => `${WEEKDAYS.find((w) => w.v === r.weekday)?.label} ${slotText(r)}`.trim())
     .join("; ");
 }

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchAgendaAll, sessionHref, type AgendaItem } from "@/lib/agenda";
 import { fetchPending } from "@/lib/evidence";
-import { todayVN } from "@/lib/schedule";
+import { cmpSlotStart, todayVN } from "@/lib/schedule";
 import { sb } from "@/lib/supabase/client";
 import { TodayTodos } from "./today-todos";
 import { Card, Skeleton } from "./ui";
@@ -56,7 +56,7 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
         <Skeleton className="h-4 w-2/3" />
       </Card>
     );
-  const sessions = items.filter((x) => x.kind === "session").sort((a, b) => (a.start_time ?? "").localeCompare(b.start_time ?? "") || (a.period_from ?? 0) - (b.period_from ?? 0));
+  const sessions = items.filter((x) => x.kind === "session").sort(cmpSlotStart);
   const grades = items.filter((x) => x.kind === "grade");
   const empty = !sessions.length && !grades.length && !rows.length && !tags;
   return (

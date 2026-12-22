@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchAgenda, type AgendaItem } from "@/lib/agenda";
 import { fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";
 import { displayName, EVENT_KIND, type DeptEvent, type EventKind, type Task } from "@/lib/dept";
-import { addDays, mondayOf, slotText, todayVN } from "@/lib/schedule";
+import { addDays, mondayOf, slotStartKey, slotText, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
 import { Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Textarea } from "../ui";
@@ -129,6 +129,13 @@ export function DeptCalendar() {
     for (const a of teach) push(a.at_date, { type: "teach", date: a.at_date, a });
     // Lịch chung: bỏ ca của chính mình nếu đã bật "Lịch dạy của tôi" (tránh trùng)
     for (const d of deptTeach) if ((!teachWho || d.user_id === teachWho) && !(showTeach && d.user_id === meId)) push(d.at_date, { type: "dteach", date: d.at_date, d });
+    // Trong ngày: việc cả ngày trước, rồi theo giờ bắt đầu (ca sáng trên ca chiều)
+    const hm = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Ho_Chi_Minh" });
+    const keyOf = (it: Item) =>
+      it.type === "event" ? (it.e.all_day || vnDate(it.e.starts_at) !== it.date ? "00" : hm(it.e.starts_at))
+      : it.type === "task" ? hm(it.t.due_at!)
+      : (slotStartKey(it.type === "teach" ? it.a : it.d) ?? "99");
+    for (const list of m.values()) list.sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
     return m;
   }, [events, tasks, teach, deptTeach, teachWho, showTeach, meId, showTasks, from, to]);
 
