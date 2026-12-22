@@ -2188,3 +2188,88 @@ describe("0036: tạo sẵn tài khoản Cổng sinh viên cho cả lớp", () =
     expect((await as<{ v: number }>(T1, `select app_schema_version() v`))[0].v).toBe(36);
   });
 });
+
+describe("0037: dạy thay", () => {
+  const A = "00000000-0000-0000-0000-000000000371"; // chủ lớp
+  const B = "00000000-0000-0000-0000-000000000372"; // dạy thay, cùng bộ môn
+  const O = "00000000-0000-0000-0000-000000000373"; // ngoài bộ môn
+  const B2 = "00000000-0000-0000-0000-000000000374"; // người thứ hai cùng bộ môn
+  let C = "";
+  let S1 = "";
+  let S2 = "";
+  let S3 = "";
+  let E1 = "";
+  beforeAll(async () => {
+    await db.exec(sql("0035_so_theo_doi_chuyen_lop.sql")); // class_transfer_targets (chạy lại an toàn)
+    await db.exec(sql("0037_day_thay.sql"));
+    for (const [id, mail] of [[A, "gv371@example.com"], [B, "gv372@example.com"], [O, "gv373@example.com"], [B2, "gv374@example.com"]]) {
+      await as(T1, `select admin_invite_lecturer($1)`, [mail]);
+      await signUp(id, mail);
+    }
+    const D = (await db.query<{ id: string }>(`insert into departments (name) values ('BM dạy thay') returning id`)).rows[0].id;
+    await db.query(`insert into department_members (department_id, user_id) values ($1, $2), ($1, $3), ($1, $4)`, [D, A, B, B2]);
+    await db.query(`update profiles set full_name = 'Thầy A' where id = $1`, [A]);
+    C = (await as<{ id: string }>(A, `select create_demo_class() id`))[0].id;
+    const ss = await as<{ id: string; no: number }>(A, `select id, no from sessions where class_id = $1 and no <= 3 order by no`, [C]);
+    [S1, S2, S3] = ss.map((s) => s.id);
+    await as(A, `update sessions set date = '2027-01-05' where id = $1`, [S1]);
+    await as(A, `update sessions set date = '2027-01-12' where id = $1`, [S2]);
+    E1 = (await as<{ id: string }>(A, `select id from enrollments where class_id = $1 order by id limit 1`, [C]))[0].id;
+  });
+
+  it("chỉ chủ lớp nhờ, chỉ nhờ người cùng bộ môn", async () => {
+    await expect(as(A, `select session_substitute_set($1::uuid[], $2)`, [[S1], O])).rejects.toThrow(/cùng bộ môn/);
+    await expect(as(A, `select session_substitute_set($1::uuid[], $2)`, [[S1], A])).rejects.toThrow(/Chọn giảng viên/);
+    await expect(as(B, `select session_substitute_set($1::uuid[], $2)`, [[S1], B2])).rejects.toThrow(/quyền/);
+    await expect(as(null, `select session_substitute_set($1::uuid[], $2)`, [[S1], B])).rejects.toThrow(/permission denied/);
+    expect(await as(A, `select session_substitute_set($1::uuid[], $2, 'Dạy chương 1') n`, [[S1, S2], B])).toEqual([{ n: 2 }]);
+    const [n] = await as<{ title: string; link: string }>(B, `select title, link from notifications where kind = 'class'`);
+    expect(n).toMatchObject({ title: "Nhờ dạy thay 2 buổi", link: "/day-thay" });
+  });
+
+  it("cả hai bên thấy buổi dạy thay; người khác không thấy", async () => {
+    const out = await as<{ role: string; session_no: number; other_id: string; total: number }>(A, `select role, session_no, other_id, total from my_substitutions('2027-01-01', '2027-01-31')`);
+    expect(out.map((r) => [r.role, r.session_no, r.other_id])).toEqual([["out", 1, B], ["out", 2, B]]);
+    const inn = await as<{ role: string; other_name: string; note: string; total: number }>(B, `select role, other_name, note, total from my_substitutions(null, null)`);
+    expect(inn).toHaveLength(2);
+    expect(inn[0]).toMatchObject({ role: "in", other_name: "Thầy A", note: "Dạy chương 1" });
+    expect(inn[0].total).toBeGreaterThan(0);
+    expect(await as(B2, `select * from my_substitutions(null, null)`)).toHaveLength(0);
+    expect(await as(B2, `select * from session_substitutes`)).toHaveLength(0);
+    // người dạy thay không đọc thẳng được bảng của lớp
+    expect(await as(B, `select * from enrollments where class_id = $1`, [C])).toHaveLength(0);
+    expect(await as(B, `select * from attendance where session_id = $1`, [S1])).toHaveLength(0);
+  });
+
+  it("người dạy thay xem danh sách và điểm danh đúng buổi được nhờ", async () => {
+    const roster = await as<{ enrollment_id: string; present: boolean | null }>(B, `select * from sub_session_roster($1)`, [S1]);
+    expect(roster.length).toBeGreaterThan(0);
+    await expect(as(B, `select * from sub_session_roster($1)`, [S3])).rejects.toThrow(/quyền/);
+    await expect(as(B2, `select * from sub_session_roster($1)`, [S1])).rejects.toThrow(/quyền/);
+    expect(await as(B, `select sub_mark_attendance($1, $2) n`, [S1, JSON.stringify([{ e: E1, p: false }])])).toEqual([{ n: 1 }]);
+    expect(await as(A, `select present, source from attendance where session_id = $1 and enrollment_id = $2`, [S1, E1])).toEqual([{ present: false, source: "teacher" }]);
+    await as(B, `select sub_mark_attendance($1, $2)`, [S1, JSON.stringify([{ e: E1, p: null }])]);
+    expect(await as(A, `select * from attendance where session_id = $1 and enrollment_id = $2`, [S1, E1])).toHaveLength(0);
+    await expect(as(B, `select sub_mark_attendance($1, $2)`, [S3, JSON.stringify([{ e: E1, p: true }])])).rejects.toThrow(/quyền/);
+    const other = (await as<{ id: string }>(T1, `select id from enrollments where class_id <> $1 limit 1`, [C]))[0]?.id;
+    if (other) await expect(as(B, `select sub_mark_attendance($1, $2)`, [S1, JSON.stringify([{ e: other, p: true }])])).rejects.toThrow(/không thuộc lớp/);
+    await as(B, `select sub_set_session_topic($1, 'Giới thiệu môn')`, [S1]);
+    expect(await as(A, `select topic from sessions where id = $1`, [S1])).toEqual([{ topic: "Giới thiệu môn" }]);
+  });
+
+  it("đổi người: người cũ nhận chuông huỷ; người dạy thay từ chối thì chủ lớp nhận chuông", async () => {
+    await as(A, `select session_substitute_set($1::uuid[], $2)`, [[S2], B2]);
+    expect(await as<{ title: string }>(B, `select title from notifications where title like 'Huỷ dạy thay%'`)).toHaveLength(1);
+    expect(await as(B, `select session_no from my_substitutions(null, null)`)).toEqual([{ session_no: 1 }]);
+    await expect(as(B2, `select session_substitute_clear($1::uuid[])`, [[S1]])).rejects.toThrow(/quyền/);
+    expect(await as(B, `select session_substitute_clear($1::uuid[]) n`, [[S1]])).toEqual([{ n: 1 }]);
+    expect(await as<{ link: string }>(A, `select link from notifications where title like 'Không nhận dạy thay%'`)).toEqual([{ link: `/lop/${C}?tab=buoi` }]);
+    expect(await as(A, `select session_substitute_clear($1::uuid[]) n`, [[S2]])).toEqual([{ n: 1 }]);
+    expect(await as(A, `select * from my_substitutions(null, null)`)).toHaveLength(0);
+  });
+
+  it("phiên bản 37; chạy lại vẫn được", async () => {
+    await db.exec(sql("0037_day_thay.sql"));
+    expect(await as(A, `select app_schema_version() v`)).toEqual([{ v: 37 }]);
+  });
+});

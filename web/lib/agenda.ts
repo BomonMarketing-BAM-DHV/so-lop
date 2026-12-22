@@ -2,6 +2,7 @@
 import { fetchGradeDeadlines } from "./grade-due";
 import { fetchMyItemsRange } from "./my-items";
 import { sb } from "./supabase/client";
+import { fetchSubstitutions, type Substitution } from "./substitutes";
 import { isMissingObject } from "./system-status";
 
 export type AgendaItem = {
@@ -30,12 +31,38 @@ export type AgendaItem = {
   mine_kind?: "task" | "event";
   all_day?: boolean;
   location?: string | null;
+  /** Dạy thay (0037): "in" = tôi dạy thay cho other_name; "out" = tôi nhờ other_name dạy buổi này */
+  sub?: { role: "in" | "out"; name: string; session_id: string };
 };
 
+/** Gộp buổi dạy thay vào lịch: buổi mình nhờ thì ghi tên người dạy thay, buổi mình dạy thay thì thêm vào lịch. */
+export function mergeSubstitutions(items: AgendaItem[], subs: Substitution[]): AgendaItem[] {
+  if (!subs.length) return items;
+  const out = new Map(subs.filter((s) => s.role === "out").map((s) => [`${s.class_id}:${s.session_no}`, s]));
+  const marked = items.map((it) => {
+    const s = it.kind === "session" ? out.get(`${it.class_id}:${it.session_no}`) : undefined;
+    return s ? { ...it, sub: { role: "out" as const, name: s.other_name, session_id: s.session_id } } : it;
+  });
+  const extra = subs.filter((s) => s.role === "in" && s.at_date).map((s): AgendaItem => ({
+    kind: "session", at_date: s.at_date!, start_time: s.start_time, end_time: s.end_time, period_from: s.period_from, period_to: s.period_to,
+    room: s.room, class_id: s.class_id, section_code: s.section_code, course_name: s.course_name ?? "", session_no: s.session_no,
+    assignment_id: null, title: null, due_at: null, submitted: s.marked, total: s.total,
+    sub: { role: "in", name: s.other_name, session_id: s.session_id },
+  }));
+  return [...marked, ...extra];
+}
+
+/** Đường dẫn khi bấm vào buổi dạy: buổi dạy thay mở trang Dạy thay (điểm danh), buổi của mình mở lớp. */
+export const sessionHref = (it: AgendaItem, tab?: string) =>
+  it.sub?.role === "in" ? `/day-thay?buoi=${it.sub.session_id}` : `/lop/${it.class_id}${tab ? `?tab=${tab}` : ""}`;
+
 export async function fetchAgenda(from: string, to: string): Promise<AgendaItem[]> {
-  const { data, error } = await sb().rpc("lecturer_agenda", { p_from: from, p_to: to });
+  const [{ data, error }, subs] = await Promise.all([
+    sb().rpc("lecturer_agenda", { p_from: from, p_to: to }),
+    fetchSubstitutions(from, to).catch(() => [] as Substitution[]),
+  ]);
   if (error) throw error;
-  return (data ?? []) as AgendaItem[];
+  return mergeSubstitutions((data ?? []) as AgendaItem[], subs);
 }
 
 /** "23:59" theo giờ Việt Nam. */
