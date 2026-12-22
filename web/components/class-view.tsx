@@ -15,7 +15,6 @@ import { SessionsTab } from "./sessions-tab";
 import { PostsTab } from "./class-posts";
 import { ProgressTab } from "./class-progress";
 import { SettingsTab } from "./settings-tab";
-import { TrackerTab } from "./tracker-tab";
 import { ClassSectionsTab } from "./class-sections";
 import { ClassTabsEditor } from "./class-tabs-editor";
 import { applyTabs, useTabPrefs } from "@/lib/class-layout";
@@ -31,7 +30,6 @@ const TABS = [
   { key: "diem", label: "Bảng điểm" },
   { key: "sv", label: "Sinh viên" },
   { key: "diem-danh", label: "Điểm danh" },
-  { key: "theo-doi", label: "Sổ theo dõi" },
   { key: "buoi", label: "Buổi học" },
   { key: "bang-tin", label: "Bảng tin" },
   { key: "bai-tap", label: "Bài tập & Form" },
@@ -48,7 +46,8 @@ export function ClassView({ classId }: { classId: string }) {
   // ?tab=diem-danh / cai-dat … (link từ Dashboard "Hôm nay", lịch hạn nộp điểm)
   const [tab, setTab] = useState<string>(() => {
     if (typeof window === "undefined") return "diem";
-    const t = new URLSearchParams(window.location.search).get("tab");
+    const raw = new URLSearchParams(window.location.search).get("tab");
+    const t = raw === "theo-doi" ? "diem-danh" : raw; // thẻ Sổ theo dõi cũ đã gộp vào Điểm danh (22/12/2026)
     return TABS.some((x) => x.key === t) ? t! : "diem";
   });
   const [cls, setCls] = useState<Cls | null>(null);
@@ -180,7 +179,6 @@ export function ClassView({ classId }: { classId: string }) {
       )}
 
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPortal={savePortal} />}
-      {tab === "theo-doi" && <TrackerTab cls={cls} enrollments={enrollments} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
       {tab === "bang-tin" && <PostsTab cls={cls} />}
       {tab === "muc-rieng" && <ClassSectionsTab classId={cls.id} />}

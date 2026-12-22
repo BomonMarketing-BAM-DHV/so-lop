@@ -1,135 +1,206 @@
 "use client";
-// Tab Sổ theo dõi (0035): cột tuỳ chỉnh lặp lại ở mỗi buổi (điểm danh nhiều trạng thái, mức hoạt động theo màu, ghi chú).
+// Điểm danh theo mẫu riêng của lớp (0035 classes.tracker + tracker_marks; gộp vào tab Điểm danh 22/12/2026).
+// Mỗi buổi lặp lại các cột giảng viên tự đặt: điểm danh nhiều trạng thái, mức hoạt động theo màu, ghi chú.
+// Cột điểm danh (att) ghi kèm bảng attendance (có mặt / vắng) → điểm chuyên cần tính như cũ.
 // Bấm ô để đổi lần lượt các lựa chọn (bấm tiếp sau lựa chọn cuối = bỏ trống). Lưu ngay, lỗi thì trả lại.
-// Không đụng tab Điểm danh và công thức điểm.
-import { ArrowDown, ArrowUp, CheckCheck, Copy, Download, Plus, Settings2, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { dmy } from "@/lib/schedule";
+import { ArrowDown, ArrowUp, CheckCheck, Copy, Download, Plus, QrCode, Settings2, Star, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchTemplates, MAX_TEMPLATES, saveTemplates, upsertTemplate, type AttTemplate } from "@/lib/att-templates";
+import { dmy, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
-import { isMissingObject } from "@/lib/system-status";
 import {
-  cleanTracker, COLOR_CLS, cycleValue, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf,
+  attCols, attendanceToMark, cleanTracker, COLOR_CLS, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf,
   TRACKER_COLORS, TRACKER_PRESETS, trackerSheet, type MarkMap, type TrackerCol, type TrackerColor, type TrackerConfig, type TrackerKind,
 } from "@/lib/tracker";
 import type { ClassRow, Enrollment } from "@/lib/types";
+import type { SessionRow } from "./attendance-tab";
+import { QrProjector } from "./qr-projector";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Input, Select, Spinner } from "./ui";
 
-type Sess = { id: string; no: number; date: string | null };
 type Row = { session_id: string; enrollment_id: string; col: string; value: string };
+type Att = { session_id: string; enrollment_id: string; present: boolean; source: string };
 
-export function TrackerTab({ cls, enrollments }: { cls: ClassRow; enrollments: Enrollment[] }) {
-  const [cfg, setCfg] = useState<TrackerConfig | null | undefined>(undefined);
-  const [missing, setMissing] = useState(false);
-  const [sessions, setSessions] = useState<Sess[]>([]);
-  const [marks, setMarks] = useState<MarkMap>(new Map());
-  const [sel, setSel] = useState<string>("all");
+/** Lưu mẫu của lớp (null = về điểm danh Có mặt / Vắng). Trả lỗi bằng chữ, "" = đã lưu. */
+export async function saveClassTracker(classId: string, next: TrackerConfig | null): Promise<string> {
+  const clean = next ? cleanTracker(next) : null;
+  const { error } = await sb().from("classes").update({ tracker: clean }).eq("id", classId);
+  return error ? viError(error) : "";
+}
+
+export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPortal }: {
+  cls: ClassRow;
+  enrollments: Enrollment[];
+  cfg: TrackerConfig;
+  onConfig: (c: TrackerConfig | null) => void;
+  onChanged: () => void;
+  onPortal: (patch: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [marks, setMarksState] = useState<MarkMap>(new Map());
+  const marksRef = useRef<MarkMap>(new Map());
+  const setMarks = (m: MarkMap) => { marksRef.current = m; setMarksState(m); };
+  const [qrSrc, setQrSrc] = useState<Set<string>>(new Set()); // session|enrollment điểm danh bằng QR
+  const [sel, setSel] = useState<string>("");
   const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
   const [edit, setEdit] = useState(false);
+  const [qr, setQr] = useState(false);
+  const att = useMemo(() => attCols(cfg), [cfg]);
 
   const load = useCallback(async () => {
-    const { data: c, error } = await sb().from("classes").select("tracker").eq("id", cls.id).maybeSingle();
-    if (error) {
-      if (isMissingObject(error)) return setMissing(true);
-      return setErr(viError(error));
-    }
-    const conf = cleanTracker((c as { tracker: unknown } | null)?.tracker);
-    const { data: ss, error: e2 } = await sb().from("sessions").select("id, no, date").eq("class_id", cls.id).order("no");
+    const { data: ss, error: e2 } = await sb().from("sessions").select("id, no, date, counted, room").eq("class_id", cls.id).order("no");
     if (e2) return setErr(viError(e2));
-    const list = ss as Sess[];
+    const list = ss as SessionRow[];
     setSessions(list);
     const m: MarkMap = new Map();
+    const q = new Set<string>();
     if (list.length) {
-      const { data: at, error: e3 } = await fetchAllRows<Row>(() =>
-        sb().from("tracker_marks").select("session_id, enrollment_id, col, value").in("session_id", list.map((s) => s.id))
-          .order("session_id").order("enrollment_id").order("col"),
-      );
-      if (e3) return setErr(viError(e3));
-      for (const r of at as Row[]) m.set(markKey(r.session_id, r.enrollment_id, r.col), r.value);
+      const ids = list.map((s) => s.id);
+      const [r1, r2] = await Promise.all([
+        fetchAllRows<Row>(() => sb().from("tracker_marks").select("session_id, enrollment_id, col, value").in("session_id", ids).order("session_id").order("enrollment_id").order("col")),
+        fetchAllRows<Att>(() => sb().from("attendance").select("session_id, enrollment_id, present, source").in("session_id", ids).order("session_id").order("enrollment_id")),
+      ]);
+      if (r1.error || r2.error) return setErr(viError((r1.error ?? r2.error)!));
+      for (const r of r1.data as Row[]) m.set(markKey(r.session_id, r.enrollment_id, r.col), r.value);
+      // Điểm danh có sẵn (QR, lớp trưởng, cách cũ) mà sổ chưa ghi cột điểm danh nào → hiện ở cột điểm danh đầu.
+      for (const a of r2.data as Att[]) {
+        if (a.source === "qr") q.add(`${a.session_id}|${a.enrollment_id}`);
+        if (att.some((c) => m.has(markKey(a.session_id, a.enrollment_id, c.id)))) continue;
+        const v = attendanceToMark(cfg, a.present);
+        if (v) m.set(markKey(a.session_id, a.enrollment_id, v.col), v.v);
+      }
     }
     setMarks(m);
-    // Đặt cấu hình sau cùng: trước đó lưới đang dựng sẽ báo nhầm "Lớp chưa có buổi học nào".
-    setCfg(conf);
-  }, [cls.id]);
-  useEffect(() => { Promise.resolve().then(load); }, [load]);
+    setQrSrc(q);
+    setSel((cur) => {
+      if (cur && (cur === "all" || list.some((s) => s.id === cur))) return cur;
+      const today = todayVN();
+      const exact = list.find((s) => s.date === today);
+      const past = [...list].reverse().find((s) => s.date && s.date <= today);
+      return (exact ?? past ?? list[0])?.id ?? "all";
+    });
+  }, [cls.id, cfg, att]);
+  useEffect(() => { Promise.resolve().then(load).finally(() => setLoading(false)); }, [load]);
 
   async function save(cells: { s: string; e: string; c: string; v: string | null }[]) {
     if (!cells.length) return;
     setErr("");
-    const before = new Map(cells.map((x) => [markKey(x.s, x.e, x.c), marks.get(markKey(x.s, x.e, x.c))]));
-    setMarks((cur) => {
-      const m = new Map(cur);
-      for (const x of cells) {
-        if (x.v) m.set(markKey(x.s, x.e, x.c), x.v);
-        else m.delete(markKey(x.s, x.e, x.c));
+    const prev = marksRef.current;
+    const next = new Map(prev);
+    for (const x of cells) {
+      if (x.v) next.set(markKey(x.s, x.e, x.c), x.v);
+      else next.delete(markKey(x.s, x.e, x.c));
+    }
+    // Ô điểm danh đang hiện từ bảng attendance (chưa có trong sổ) cũng ghi vào sổ, để lần sau không mất.
+    const pairs = new Map<string, { s: string; e: string }>();
+    for (const x of cells) if (att.some((c) => c.id === x.c)) pairs.set(`${x.s}|${x.e}`, { s: x.s, e: x.e });
+    const all = [...cells];
+    for (const { s, e } of pairs.values())
+      for (const c of att) {
+        const v = next.get(markKey(s, e, c.id));
+        if (v && !cells.some((x) => x.s === s && x.e === e && x.c === c.id)) all.push({ s, e, c: c.id, v });
       }
-      return m;
-    });
-    const put = cells.filter((x) => x.v);
-    const del = cells.filter((x) => !x.v);
+    setMarks(next); // ghi lạc quan, lỗi thì trả lại
+    const put = all.filter((x) => x.v);
+    const del = all.filter((x) => !x.v);
     const now = new Date().toISOString();
-    const r1 = put.length
+    let { error } = put.length
       ? await sb().from("tracker_marks").upsert(put.map((x) => ({ session_id: x.s, enrollment_id: x.e, col: x.c, value: x.v, updated_at: now })))
       : { error: null };
-    let error = r1.error;
     for (const x of del) {
       if (error) break;
       ({ error } = await sb().from("tracker_marks").delete().eq("session_id", x.s).eq("enrollment_id", x.e).eq("col", x.c));
     }
+    // Đồng bộ bảng attendance cho các bạn vừa đổi cột điểm danh
+    if (!error && pairs.size) {
+      const up: { session_id: string; enrollment_id: string; present: boolean; source: string; marked_at: string }[] = [];
+      const clear: { s: string; e: string }[] = [];
+      for (const { s, e } of pairs.values()) {
+        const p = derivePresent(cfg, s, e, next);
+        if (p === null) clear.push({ s, e });
+        else up.push({ session_id: s, enrollment_id: e, present: p, source: "teacher", marked_at: now });
+      }
+      if (up.length) ({ error } = await sb().from("attendance").upsert(up));
+      for (const x of clear) {
+        if (error) break;
+        ({ error } = await sb().from("attendance").delete().eq("session_id", x.s).eq("enrollment_id", x.e));
+      }
+      if (!error) {
+        setQrSrc((cur) => { const n = new Set(cur); for (const k of pairs.keys()) n.delete(k); return n; });
+        onChanged();
+      }
+    }
     if (error) {
-      setMarks((cur) => {
-        const m = new Map(cur);
-        for (const [k, v] of before) {
-          if (v) m.set(k, v);
-          else m.delete(k);
-        }
-        return m;
-      });
+      // trả lại đúng những ô vừa bấm
+      const m = new Map(marksRef.current);
+      for (const x of all) {
+        const k = markKey(x.s, x.e, x.c);
+        const v = prev.get(k);
+        if (v) m.set(k, v);
+        else m.delete(k);
+      }
+      setMarks(m);
       setErr(viError(error));
     }
   }
 
-  async function saveConfig(next: TrackerConfig | null) {
-    const clean = next ? cleanTracker(next) : null;
-    const { error } = await sb().from("classes").update({ tracker: clean }).eq("id", cls.id);
-    if (error) return viError(error);
-    setCfg(clean);
-    return "";
+  const session = sessions.find((s) => s.id === sel);
+
+  async function saveSession(patch: Partial<SessionRow>) {
+    if (!session) return;
+    const before = sessions;
+    setSessions((l) => l.map((s) => (s.id === session.id ? { ...s, ...patch } : s)));
+    const { error } = await sb().from("sessions").update(patch).eq("id", session.id);
+    if (error) {
+      setSessions(before);
+      setErr(viError(error));
+    } else onChanged();
   }
 
+  async function saveConfig(next: TrackerConfig | null) {
+    const e = await saveClassTracker(cls.id, next);
+    if (!e) onConfig(next ? cleanTracker(next) : null);
+    return e;
+  }
+
+  // Số buổi vắng: buổi có tính, đã có người có mặt, mà bạn không có mặt (giống công thức điểm).
+  const absences = useMemo(() => {
+    if (!att.length) return new Map<string, number>();
+    const held = sessions.filter((s) => s.counted && enrollments.some((e) => derivePresent(cfg, s.id, e.id, marks) === true));
+    return new Map(enrollments.map((e) => [e.id, held.filter((s) => derivePresent(cfg, s.id, e.id, marks) !== true).length]));
+  }, [att, sessions, enrollments, cfg, marks]);
+
   async function exportXlsx() {
-    if (!cfg) return;
     const XLSX = await import("xlsx");
     const { header, rows } = trackerSheet(cfg, sessions,
       enrollments.map((e) => ({ id: e.id, code: e.students.student_code, name: e.students.full_name })), marks);
+    if (att.length) {
+      header.push("Số buổi vắng");
+      enrollments.forEach((e, i) => rows[i].push(absences.get(e.id) ?? 0));
+    }
     const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
     ws["!cols"] = header.map((h, i) => ({ wch: i === 2 ? 26 : i < 2 ? 12 : Math.min(22, Math.max(10, h.length)) }));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "So theo doi");
-    XLSX.writeFile(wb, `So-theo-doi-${cls.section_code}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, "Diem danh");
+    XLSX.writeFile(wb, `Diem-danh-${cls.section_code}.xlsx`);
   }
 
-  if (missing)
-    return <Card dense className="p-4 text-sm text-slate-300">Sổ theo dõi cần database bản 35. Thầy/cô chạy file nâng cấp mới nhất (2026-12-21-so-theo-doi-chuyen-lop.sql) rồi tải lại trang.</Card>;
-  if (cfg === undefined) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
-
-  if (!cfg)
-    return (
-      <>
-        <Setup classId={cls.id} onPick={async (c) => { const e = await saveConfig(c); if (e) setErr(e); }} onCustom={() => setEdit(true)} />
-        <ErrorText>{err}</ErrorText>
-        {edit && <ConfigDialog open initial={TRACKER_PRESETS[0].config} onClose={() => setEdit(false)} onSave={saveConfig} />}
-      </>
-    );
+  if (loading) return <Spinner />;
+  if (err && !sessions.length) return <ErrorText>{err}</ErrorText>;
 
   const shownSessions = sel === "all" ? sessions : sessions.filter((s) => s.id === sel);
+  const st = session ? enrollments.map((e) => derivePresent(cfg, session.id, e.id, marks)) : [];
+  const nPresent = st.filter((x) => x === true).length;
+  const nAbsent = st.filter((x) => x === false).length;
+  const firstPresent = (c: TrackerCol) => c.options!.find((o) => o.present) ?? c.options![0];
 
   return (
     <div className="space-y-3">
       <Card className="flex flex-wrap items-center gap-2 p-3">
         <span className="text-sm text-slate-300">Buổi:</span>
         <div className="flex flex-wrap gap-1">
-          {[{ id: "all", label: "Tất cả" }, ...sessions.map((s) => ({ id: s.id, label: `B${s.no}${s.date ? ` · ${dmy(s.date).slice(0, 5)}` : ""}` }))].map((b) => (
+          {[...sessions.map((s) => ({ id: s.id, label: `B${s.no}${s.date ? ` · ${dmy(s.date).slice(0, 5)}` : ""}` })), { id: "all", label: "Cả học kỳ" }].map((b) => (
             <button key={b.id} onClick={() => setSel(b.id)} aria-current={sel === b.id ? "true" : undefined}
               className={cx("rounded-lg px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
                 sel === b.id ? "bg-violet-500/25 text-violet-50 ring-violet-300/40" : "text-slate-300 ring-white/15 hover:bg-white/[0.06]")}>
@@ -139,9 +210,38 @@ export function TrackerTab({ cls, enrollments }: { cls: ClassRow; enrollments: E
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="secondary" onClick={exportXlsx}><Download size={16} /> Xuất Excel</Button>
-          <Button variant="secondary" onClick={() => setEdit(true)}><Settings2 size={16} /> Thiết lập cột</Button>
+          <Button variant="secondary" onClick={() => setEdit(true)}><Settings2 size={16} /> Mẫu điểm danh</Button>
         </div>
       </Card>
+
+      {session && (
+        <Card className="flex flex-wrap items-end gap-3 p-3">
+          <div>
+            <div className="text-xs text-slate-400">Đang điểm danh</div>
+            <div className="text-lg font-semibold">Buổi {session.no}</div>
+          </div>
+          <label className="text-xs text-slate-300">
+            Ngày học
+            <Input key={session.id + (session.date ?? "")} type="date" defaultValue={session.date ?? ""} className="w-40"
+              onChange={(e) => { const v = e.target.value; if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000" && v !== session.date) saveSession({ date: v }); }}
+              onBlur={(e) => { if (!e.target.value && session.date) saveSession({ date: null }); }} />
+          </label>
+          {att.length > 0 && (
+            <>
+              <label className="flex items-center gap-2 pb-2 text-sm text-slate-200">
+                <input type="checkbox" checked={session.counted} onChange={(e) => saveSession({ counted: e.target.checked })} className="h-4 w-4 accent-cyan-400" />
+                Tính điểm danh buổi này
+              </label>
+              <div className="flex flex-wrap gap-1.5 pb-1.5 text-sm">
+                <Badge tone="green">{nPresent} có mặt</Badge>
+                <Badge tone={nAbsent ? "rose" : "slate"}>{nAbsent} vắng</Badge>
+                {enrollments.length - nPresent - nAbsent > 0 && <Badge tone="amber">{enrollments.length - nPresent - nAbsent} chưa điểm danh</Badge>}
+              </div>
+              <Button className="ml-auto" onClick={() => setQr(true)}><QrCode size={16} /> Chiếu mã QR</Button>
+            </>
+          )}
+        </Card>
+      )}
 
       <Legend cfg={cfg} />
       <ErrorText>{err}</ErrorText>
@@ -155,12 +255,14 @@ export function TrackerTab({ cls, enrollments }: { cls: ClassRow; enrollments: E
               <thead className="sticky top-0 z-10 bg-galaxy-panel text-xs text-slate-300">
                 <tr>
                   <th rowSpan={2} className="sticky left-0 z-20 bg-galaxy-panel px-2 py-2 text-left">#</th>
-                  <th rowSpan={2} className="sticky left-8 z-20 min-w-[180px] bg-galaxy-panel px-2 py-2 text-left">Sinh viên</th>
+                  <th rowSpan={2} className="sticky left-8 z-20 min-w-[160px] bg-galaxy-panel px-2 py-2 text-left">Sinh viên</th>
                   {shownSessions.map((s) => (
                     <th key={s.id} colSpan={cfg.cols.length} className="border-l border-white/10 px-2 py-1 text-center">
                       Buổi {s.no}{s.date ? <span className="ml-1 font-normal text-slate-400">{dmy(s.date)}</span> : null}
+                      {!s.counted && att.length > 0 && <span className="ml-1 font-normal text-slate-500">(không tính)</span>}
                     </th>
                   ))}
+                  {att.length > 0 && <th rowSpan={2} className="border-l border-white/10 px-2 py-2 text-right">Đã vắng</th>}
                 </tr>
                 <tr>
                   {shownSessions.map((s) => cfg.cols.map((c, ci) => (
@@ -168,9 +270,9 @@ export function TrackerTab({ cls, enrollments }: { cls: ClassRow; enrollments: E
                       <div className="truncate" title={c.label}>{c.label}</div>
                       {c.kind === "state" && (
                         <button className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-normal text-cyan-300 hover:underline"
-                          onClick={() => save(enrollments.filter((e) => !marks.has(markKey(s.id, e.id, c.id))).map((e) => ({ s: s.id, e: e.id, c: c.id, v: c.options![0].v })))}
-                          title={`Các bạn chưa đánh dấu: ${c.options![0].label}`}>
-                          <CheckCheck size={11} /> còn lại {c.options![0].label.toLowerCase()}
+                          onClick={() => save(enrollments.filter((e) => !marks.has(markKey(s.id, e.id, c.id))).map((e) => ({ s: s.id, e: e.id, c: c.id, v: firstPresent(c).v })))}
+                          title={`Các bạn chưa đánh dấu: ${firstPresent(c).label}`}>
+                          <CheckCheck size={11} /> còn lại {firstPresent(c).label.toLowerCase()}
                         </button>
                       )}
                     </th>
@@ -178,37 +280,51 @@ export function TrackerTab({ cls, enrollments }: { cls: ClassRow; enrollments: E
                 </tr>
               </thead>
               <tbody>
-                {enrollments.map((e, i) => (
-                  <tr key={e.id} className="border-t border-white/[0.06]">
-                    <td className="sticky left-0 bg-galaxy-panel px-2 py-1 tabular-nums text-slate-400">{i + 1}</td>
-                    <td className="sticky left-8 bg-galaxy-panel px-2 py-1">
-                      <div className="truncate font-medium">{e.students.full_name}</div>
-                      <div className="font-mono text-[11px] text-slate-400">{e.students.student_code}</div>
-                    </td>
-                    {shownSessions.map((s) => cfg.cols.map((c, ci) => (
-                      <td key={s.id + c.id} className={cx("px-1 py-1 text-center", ci === 0 && "border-l border-white/10")}>
-                        <Cell col={c} value={marks.get(markKey(s.id, e.id, c.id))} who={e.students.full_name} sessionNo={s.no}
-                          onSet={(v) => save([{ s: s.id, e: e.id, c: c.id, v }])} />
+                {enrollments.map((e, i) => {
+                  const abs = absences.get(e.id) ?? 0;
+                  return (
+                    <tr key={e.id} className="border-t border-white/[0.06]">
+                      <td className="sticky left-0 bg-galaxy-panel px-2 py-1 tabular-nums text-slate-400">{i + 1}</td>
+                      <td className="sticky left-8 bg-galaxy-panel px-2 py-1">
+                        <div className="max-w-[200px] truncate font-medium">{e.students.full_name}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{e.students.student_code}</div>
                       </td>
-                    )))}
-                  </tr>
-                ))}
+                      {shownSessions.map((s) => cfg.cols.map((c, ci) => (
+                        <td key={s.id + c.id} className={cx("px-1 py-1 text-center", ci === 0 && "border-l border-white/10")}>
+                          <Cell col={c} value={marks.get(markKey(s.id, e.id, c.id))} who={e.students.full_name} sessionNo={s.no}
+                            qr={c.id === att[0]?.id && qrSrc.has(`${s.id}|${e.id}`)}
+                            onSet={(v) => save([{ s: s.id, e: e.id, c: c.id, v }])} />
+                        </td>
+                      )))}
+                      {att.length > 0 && <td className={cx("border-l border-white/10 px-2 py-1 text-right tabular-nums", abs ? "text-amber-200" : "text-slate-400")}>{abs}</td>}
+                    </tr>
+                  );
+                })}
                 {enrollments.length === 0 && (
-                  <tr><td colSpan={2 + shownSessions.length * cfg.cols.length} className="p-6 text-center text-slate-400">Lớp chưa có sinh viên.</td></tr>
+                  <tr><td colSpan={3 + shownSessions.length * cfg.cols.length} className="p-6 text-center text-slate-400">Lớp chưa có sinh viên.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
         </Card>
       )}
-      <p className="text-xs text-slate-400">Bấm ô để đổi lần lượt; bấm tiếp ở lựa chọn cuối thì ô trống lại. Ghi chú tự lưu khi rời ô. Sổ này riêng, không thay tab Điểm danh và không tính vào điểm.</p>
+      <p className="text-xs text-slate-400">
+        Bấm ô để đổi lần lượt; bấm tiếp ở lựa chọn cuối thì ô trống lại. Ghi chú tự lưu khi rời ô.
+        {att.length > 1 && ` Cột điểm danh tự vào điểm chuyên cần: ${cfg.rule === "any" ? "có mặt ít nhất 1 lần là có mặt cả buổi" : "vắng 1 lần là tính vắng cả buổi"}.`}
+        {att.length === 1 && " Cột điểm danh tự vào điểm chuyên cần như trước."}
+        {att.length === 0 && " Mẫu này chưa có cột điểm danh nên chưa vào điểm chuyên cần. Bật ở Mẫu điểm danh."}
+      </p>
 
       {edit && <ConfigDialog open initial={cfg} onClose={() => setEdit(false)} onSave={saveConfig} />}
+      {qr && session && (
+        <QrProjector cls={cls} session={session} total={enrollments.length} onPortal={onPortal}
+          onClose={() => { setQr(false); load(); onChanged(); }} />
+      )}
     </div>
   );
 }
 
-function Cell({ col, value, who, sessionNo, onSet }: { col: TrackerCol; value: string | undefined; who: string; sessionNo: number; onSet: (v: string | null) => void }) {
+function Cell({ col, value, who, sessionNo, qr, onSet }: { col: TrackerCol; value: string | undefined; who: string; sessionNo: number; qr?: boolean; onSet: (v: string | null) => void }) {
   if (col.kind === "note")
     return (
       <Input key={value ?? ""} defaultValue={value ?? ""} maxLength={NOTE_MAX} aria-label={`${col.label} buổi ${sessionNo}: ${who}`}
@@ -217,11 +333,12 @@ function Cell({ col, value, who, sessionNo, onSet }: { col: TrackerCol; value: s
     );
   const o = optionOf(col, value);
   return (
-    <button onClick={() => onSet(cycleValue(col, value))} aria-label={`${col.label} buổi ${sessionNo}: ${who}: ${o?.label ?? "trống"}`}
-      title={o?.label ?? "Trống"}
+    <button onClick={() => onSet(cycleValue(col, value))} aria-label={`${col.label} buổi ${sessionNo}: ${who}: ${o?.label ?? "trống"}${qr ? " (QR)" : ""}`}
+      title={o ? `${o.label}${qr ? " · tự quét QR" : ""}` : "Trống"}
       className={cx("h-8 min-w-[3.5rem] rounded-lg px-1.5 text-[11px] font-medium ring-1 ring-inset",
         o ? cx(COLOR_CLS[o.color], "ring-transparent") : "text-slate-500 ring-white/15 hover:bg-white/[0.06]")}>
       {o ? (col.kind === "level" ? "●" : short(o.label)) : "–"}
+      {qr && o && <span className="ml-0.5 text-[9px] opacity-80">QR</span>}
       {o && col.kind === "level" && <span className="sr-only">{o.label}</span>}
     </button>
   );
@@ -250,27 +367,60 @@ function Legend({ cfg }: { cfg: TrackerConfig }) {
   );
 }
 
-function Setup({ classId, onPick, onCustom }: { classId: string; onPick: (c: TrackerConfig) => void; onCustom: () => void }) {
+/** Chọn mẫu cho lớp: mẫu của tôi (mặc định trước), mẫu có sẵn, chép từ lớp khác. */
+export function TemplatePicker({ cls, onPick, onCustom }: { cls: ClassRow; onPick: (c: TrackerConfig) => void; onCustom: () => void }) {
+  const [mine, setMine] = useState<AttTemplate[]>([]);
   const [others, setOthers] = useState<{ id: string; name: string; cfg: TrackerConfig }[]>([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    // Lớp khác của tôi đã có sổ theo dõi → chép cấu hình
-    sb().from("classes").select("id, section_code, tracker, courses(name)").not("tracker", "is", null).neq("id", classId).limit(50)
+    fetchTemplates().then((l) => setMine([...l].sort((a, b) => Number(!!b.def) - Number(!!a.def)))).catch(() => setMine([]));
+    sb().from("classes").select("id, section_code, tracker, courses(name)").not("tracker", "is", null).neq("id", cls.id).limit(50)
       .then(({ data }) => setOthers(((data ?? []) as unknown as { id: string; section_code: string; tracker: unknown; courses: { name: string } | null }[])
         .map((r) => ({ id: r.id, name: `${r.courses?.name ?? ""} · ${r.section_code}`, cfg: cleanTracker(r.tracker)! })).filter((r) => r.cfg)));
-  }, [classId]);
+  }, [cls.id]);
+  const def = mine.find((t) => t.def);
+
+  async function applyAll(t: AttTemplate) {
+    // Các lớp của tôi cùng học kỳ chưa có mẫu (RLS chỉ cho sửa lớp của mình)
+    setBusy(true);
+    const { data, error } = await sb().from("classes").update({ tracker: t.config }).eq("semester_id", cls.semester_id).is("tracker", null).select("id");
+    setBusy(false);
+    if (error) return setNote(viError(error));
+    setNote(`Đã dùng mẫu "${t.name}" cho ${data?.length ?? 0} lớp cùng học kỳ.`);
+    onPick(t.config);
+  }
+
   return (
-    <Card className="space-y-3 p-4">
-      <div>
-        <h3 className="font-semibold">Sổ theo dõi buổi học</h3>
-        <p className="text-sm text-slate-300">Tự đặt các cột ghi ở mỗi buổi (điểm danh nhiều trạng thái, mức hoạt động theo màu, ghi chú). Chọn một mẫu rồi sửa tên, màu, số cột tuỳ ý.</p>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {TRACKER_PRESETS.map((p) => (
-          <button key={p.key} onClick={() => onPick(p.config)} className="rounded-xl p-3 text-left ring-1 ring-inset ring-white/15 hover:bg-white/[0.06]">
-            <div className="font-medium">{p.name}</div>
-            <div className="text-xs text-slate-400">{p.hint}</div>
-          </button>
-        ))}
+    <div className="space-y-3">
+      {mine.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-sm font-medium text-slate-200">Mẫu của tôi</div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {mine.map((t) => (
+              <button key={t.name} onClick={() => onPick(t.config)} className="rounded-xl p-3 text-left ring-1 ring-inset ring-cyan-300/30 hover:bg-white/[0.06]">
+                <div className="flex items-center gap-1.5 font-medium">{t.def && <Star size={14} className="text-amber-300" aria-label="Mẫu mặc định" />}{t.name}</div>
+                <div className="text-xs text-slate-400">{t.config.cols.map((c) => c.label).join(" · ")}</div>
+              </button>
+            ))}
+          </div>
+          {def && (
+            <Button variant="secondary" disabled={busy} onClick={() => applyAll(def)}>
+              <Star size={14} /> Dùng mẫu &quot;{def.name}&quot; cho mọi lớp học kỳ này chưa có mẫu
+            </Button>
+          )}
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <div className="text-sm font-medium text-slate-200">Mẫu có sẵn</div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {TRACKER_PRESETS.map((p) => (
+            <button key={p.key} onClick={() => onPick(p.config)} className="rounded-xl p-3 text-left ring-1 ring-inset ring-white/15 hover:bg-white/[0.06]">
+              <div className="font-medium">{p.name}</div>
+              <div className="text-xs text-slate-400">{p.hint}</div>
+            </button>
+          ))}
+        </div>
       </div>
       {others.length > 0 && (
         <div className="space-y-1">
@@ -283,18 +433,24 @@ function Setup({ classId, onPick, onCustom }: { classId: string; onPick: (c: Tra
         </div>
       )}
       <Button variant="ghost" onClick={onCustom}><Settings2 size={16} /> Tự thiết lập từ đầu</Button>
-    </Card>
+      {note && <p className="text-sm text-cyan-200">{note}</p>}
+    </div>
   );
 }
 
 const KIND_LABEL: Record<TrackerKind, string> = { state: "Trạng thái (chữ)", level: "Mức theo màu", note: "Ghi chú" };
 
-function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean; initial: TrackerConfig; onClose: () => void; onSave: (c: TrackerConfig | null) => Promise<string> }) {
+export function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean; initial: TrackerConfig; onClose: () => void; onSave: (c: TrackerConfig | null) => Promise<string> }) {
   // Chỉ dựng khi mở (xem nơi gọi), nên lấy bản sao cấu hình hiện tại ngay lúc khởi tạo.
   const [cols, setCols] = useState<TrackerCol[]>(() => structuredClone(initial.cols));
+  const [rule, setRule] = useState<"all" | "any">(initial.rule === "any" ? "any" : "all");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tplName, setTplName] = useState("");
+  const [tplDef, setTplDef] = useState(true);
+  const [tplMsg, setTplMsg] = useState("");
   const ids = useMemo(() => new Set(cols.map((c) => c.id)), [cols]);
+  const nAtt = cols.filter((c) => c.kind === "state" && c.att).length;
 
   const patch = (i: number, p: Partial<TrackerCol>) => setCols((l) => l.map((c, j) => (j === i ? { ...c, ...p } : c)));
   const move = (i: number, d: number) => setCols((l) => { const n = [...l]; const j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; });
@@ -307,18 +463,40 @@ function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean; initi
     else onClose();
   }
 
+  async function saveTpl() {
+    const name = tplName.trim();
+    const config = cleanTracker({ cols, rule });
+    if (!name || !config) return setTplMsg("Đặt tên mẫu trước khi lưu.");
+    setBusy(true);
+    try {
+      const list = await fetchTemplates();
+      const e = await saveTemplates(upsertTemplate(list, { name, config, def: tplDef || undefined }));
+      setTplMsg(e || `Đã lưu mẫu "${name}". Mẫu này hiện ở mọi lớp của thầy/cô${list.length >= MAX_TEMPLATES ? ` (giữ ${MAX_TEMPLATES} mẫu mới nhất)` : ""}.`);
+    } catch (e) {
+      setTplMsg(viError(e as Error));
+    }
+    setBusy(false);
+  }
+
   return (
-    <Dialog open={open} onClose={onClose} title="Thiết lập cột sổ theo dõi" wide>
+    <Dialog open={open} onClose={onClose} title="Mẫu điểm danh của lớp" wide>
       <div className="space-y-3">
-        <p className="text-xs text-slate-400">Các cột dưới đây lặp lại ở mỗi buổi. Xoá cột không xoá dữ liệu đã ghi: thêm lại cột cùng mã thì hiện lại.</p>
+        <p className="text-xs text-slate-400">Các cột dưới đây lặp lại ở mỗi buổi. Đánh dấu &quot;Cột điểm danh&quot; để cột đó tự vào điểm chuyên cần. Xoá cột không xoá dữ liệu đã ghi: thêm lại cột cùng mã thì hiện lại.</p>
         {cols.map((c, i) => (
           <div key={c.id} className="space-y-2 rounded-xl p-3 ring-1 ring-inset ring-white/10">
             <div className="flex flex-wrap items-center gap-2">
               <Input value={c.label} maxLength={40} onChange={(e) => patch(i, { label: e.target.value })} aria-label="Tên cột" className="w-48" />
               <Select value={c.kind} aria-label="Loại cột" className="w-44"
-                onChange={(e) => { const k = e.target.value as TrackerKind; patch(i, { kind: k, options: k === "note" ? undefined : c.options?.length ? c.options : [{ v: "o1", label: "Lựa chọn 1", color: "emerald" }] }); }}>
+                onChange={(e) => { const k = e.target.value as TrackerKind; patch(i, { kind: k, att: k === "state" ? c.att : undefined, options: k === "note" ? undefined : c.options?.length ? c.options : [{ v: "o1", label: "Lựa chọn 1", color: "emerald" }] }); }}>
                 {(Object.keys(KIND_LABEL) as TrackerKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
               </Select>
+              {c.kind === "state" && (
+                <label className="flex items-center gap-1.5 text-sm text-slate-200">
+                  <input type="checkbox" checked={!!c.att} className="h-4 w-4 accent-cyan-400"
+                    onChange={(e) => patch(i, { att: e.target.checked || undefined, options: c.options?.map((o, k) => ({ ...o, present: e.target.checked ? (o.present ?? k === 0) : undefined })) })} />
+                  Cột điểm danh
+                </label>
+              )}
               <span className="font-mono text-[11px] text-slate-500">mã {c.id}</span>
               <div className="ml-auto flex gap-1">
                 <Button variant="ghost" onClick={() => move(i, -1)} aria-label="Lên"><ArrowUp size={14} /></Button>
@@ -337,11 +515,18 @@ function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean; initi
                       onChange={(e) => patch(i, { options: c.options!.map((x, j) => (j === k ? { ...x, color: e.target.value as TrackerColor } : x)) })}>
                       {TRACKER_COLORS.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}
                     </Select>
+                    {c.att && (
+                      <label className="flex items-center gap-1 text-xs text-slate-300">
+                        <input type="checkbox" checked={!!o.present} className="h-4 w-4 accent-emerald-400"
+                          onChange={(e) => patch(i, { options: c.options!.map((x, j) => (j === k ? { ...x, present: e.target.checked } : x)) })} />
+                        tính có mặt
+                      </label>
+                    )}
                     <Button variant="ghost" disabled={c.options!.length <= 1} onClick={() => patch(i, { options: c.options!.filter((_, j) => j !== k) })} aria-label={`Xoá lựa chọn ${o.label}`}><Trash2 size={14} /></Button>
                   </div>
                 ))}
                 {(c.options?.length ?? 0) < MAX_OPTIONS && (
-                  <Button variant="ghost" onClick={() => { const used = new Set((c.options ?? []).map((x) => x.v)); patch(i, { options: [...(c.options ?? []), { v: nextId(used, "o"), label: `Lựa chọn ${(c.options?.length ?? 0) + 1}`, color: "slate" }] }); }}>
+                  <Button variant="ghost" onClick={() => { const used = new Set((c.options ?? []).map((x) => x.v)); patch(i, { options: [...(c.options ?? []), { v: nextId(used, "o"), label: `Lựa chọn ${(c.options?.length ?? 0) + 1}`, color: "slate", ...(c.att ? { present: false } : {}) }] }); }}>
                     <Plus size={14} /> Thêm lựa chọn
                   </Button>
                 )}
@@ -349,6 +534,15 @@ function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean; initi
             )}
           </div>
         ))}
+        {nAtt > 1 && (
+          <label className="flex flex-wrap items-center gap-2 text-sm text-slate-200">
+            Có {nAtt} cột điểm danh, tính có mặt cả buổi khi
+            <Select value={rule} onChange={(e) => setRule(e.target.value as "all" | "any")} aria-label="Cách tính có mặt" className="w-64">
+              <option value="all">không lần nào vắng</option>
+              <option value="any">có mặt ít nhất 1 lần</option>
+            </Select>
+          </label>
+        )}
         <div className="flex flex-wrap gap-2">
           {cols.length < MAX_COLS && (
             <Button variant="secondary" onClick={() => setCols((l) => [...l, { id: nextId(ids), label: `Cột ${l.length + 1}`, kind: "state", options: [{ v: "o1", label: "Có", color: "emerald" }, { v: "o2", label: "Không", color: "rose" }] }])}>
@@ -356,13 +550,26 @@ function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean; initi
             </Button>
           )}
           {TRACKER_PRESETS.map((p) => (
-            <Button key={p.key} variant="ghost" onClick={() => setCols(structuredClone(p.config.cols))}>Dùng mẫu: {p.name}</Button>
+            <Button key={p.key} variant="ghost" onClick={() => { setCols(structuredClone(p.config.cols)); setRule(p.config.rule ?? "all"); }}>Dùng mẫu: {p.name}</Button>
           ))}
         </div>
+
+        <div className="space-y-2 rounded-xl p-3 ring-1 ring-inset ring-cyan-300/20">
+          <div className="text-sm font-medium">Lưu thành mẫu của tôi</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input value={tplName} onChange={(e) => setTplName(e.target.value)} maxLength={60} placeholder="Tên mẫu, vd Kỹ năng 5 buổi" aria-label="Tên mẫu" className="w-64" />
+            <label className="flex items-center gap-1.5 text-sm text-slate-200">
+              <input type="checkbox" checked={tplDef} onChange={(e) => setTplDef(e.target.checked)} className="h-4 w-4 accent-amber-400" /> Mẫu mặc định cho lớp mới
+            </label>
+            <Button variant="secondary" disabled={busy} onClick={saveTpl}><Star size={14} /> Lưu mẫu</Button>
+          </div>
+          {tplMsg && <p className="text-xs text-cyan-200">{tplMsg}</p>}
+        </div>
+
         <ErrorText>{err}</ErrorText>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="danger" disabled={busy} onClick={() => submit(null)} title="Ẩn sổ theo dõi của lớp này; dữ liệu đã ghi vẫn giữ">Tắt sổ theo dõi</Button>
-          <Button disabled={busy || !cols.length} onClick={() => submit({ cols })}>Lưu</Button>
+          <Button variant="danger" disabled={busy} onClick={() => submit(null)} title="Lớp về điểm danh Có mặt / Vắng; dữ liệu đã ghi vẫn giữ">Bỏ mẫu, về Có mặt / Vắng</Button>
+          <Button disabled={busy || !cols.length} onClick={() => submit({ cols, rule })}>Lưu cho lớp này</Button>
         </div>
         <Badge tone="slate">{cols.length}/{MAX_COLS} cột</Badge>
       </div>

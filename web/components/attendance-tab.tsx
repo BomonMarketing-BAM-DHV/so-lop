@@ -1,19 +1,75 @@
 "use client";
-// Tab Điểm danh: chọn buổi → bấm Có mặt / Vắng từng bạn (lưu ngay), cả lớp có mặt,
-// đổi ngày buổi học, bật/tắt "tính điểm danh", chiếu mã QR cho sinh viên tự quét.
-import { CheckCheck, QrCode, Search, UserCheck, UserX } from "lucide-react";
+// Tab Điểm danh (một chỗ cho điểm danh + theo dõi buổi học, 22/12/2026):
+// - Lớp có mẫu riêng (classes.tracker) → bảng theo mẫu (tracker-tab.tsx): nhiều lần điểm danh, mức hoạt động, ghi chú;
+//   cột điểm danh tự ghi bảng attendance nên điểm chuyên cần tính như cũ.
+// - Lớp chưa có mẫu → điểm danh Có mặt / Vắng như trước (SimpleAttendance), kèm nút chọn mẫu.
+// Chung: chọn buổi, đổi ngày buổi học, bật/tắt "tính điểm danh", chiếu mã QR cho sinh viên tự quét.
+import { CheckCheck, QrCode, Search, Settings2, UserCheck, UserX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dmy, todayVN, weekdayOf } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import type { ClassRow, Enrollment } from "@/lib/types";
+import { ATTEND_SIMPLE, cleanTracker, type TrackerConfig } from "@/lib/tracker";
 import { QrProjector } from "./qr-projector";
-import { Badge, Button, Card, cx, ErrorText, Input, LoadError, Spinner } from "./ui";
+import { ConfigDialog, saveClassTracker, TemplatePicker, TrackerTab } from "./tracker-tab";
+import { Badge, Button, Card, cx, Dialog, ErrorText, Input, LoadError, Spinner } from "./ui";
 
 export type SessionRow = { id: string; no: number; date: string | null; counted: boolean; room: string | null };
 type Mark = { present: boolean; source: string };
 
-export function AttendanceTab({ cls, enrollments, onChanged, onPortal }: {
+type Props = {
+  cls: ClassRow;
+  enrollments: Enrollment[];
+  onChanged: () => void;
+  onPortal: (patch: Record<string, unknown>) => Promise<boolean>;
+};
+
+export function AttendanceTab(props: Props) {
+  const { cls } = props;
+  const [cfg, setCfg] = useState<TrackerConfig | null | undefined>(undefined);
+  const [pick, setPick] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    // Database chưa có cột tracker (trước 0035) → điểm danh như cũ.
+    sb().from("classes").select("tracker").eq("id", cls.id).maybeSingle()
+      .then(({ data, error }) => setCfg(error ? null : cleanTracker((data as { tracker: unknown } | null)?.tracker)));
+  }, [cls.id]);
+
+  async function save(c: TrackerConfig | null) {
+    const e = await saveClassTracker(cls.id, c);
+    if (!e) {
+      setCfg(c ? cleanTracker(c) : null);
+      setPick(false);
+    }
+    return e;
+  }
+
+  if (cfg === undefined) return <Spinner />;
+  if (cfg) return <TrackerTab {...props} cfg={cfg} onConfig={setCfg} />;
+  return (
+    <div className="space-y-3">
+      <Card className="flex flex-wrap items-center gap-3 p-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium">Điểm danh theo mẫu riêng</div>
+          <div className="text-xs text-slate-400">Nhiều lần điểm danh mỗi buổi, nghỉ có phép / không phép, mức hoạt động theo màu, ghi chú: tất cả trên một bảng, vẫn tự vào điểm chuyên cần.</div>
+        </div>
+        <Button variant="secondary" onClick={() => setPick(true)}><Settings2 size={16} /> Chọn mẫu</Button>
+      </Card>
+      <ErrorText>{err}</ErrorText>
+      <SimpleAttendance {...props} />
+      {pick && (
+        <Dialog open onClose={() => setPick(false)} title="Chọn mẫu điểm danh cho lớp" wide>
+          <TemplatePicker cls={cls} onPick={async (c) => { const e = await save(c); if (e) setErr(e); }} onCustom={() => { setPick(false); setCustom(true); }} />
+        </Dialog>
+      )}
+      {custom && <ConfigDialog open initial={ATTEND_SIMPLE} onClose={() => setCustom(false)} onSave={save} />}
+    </div>
+  );
+}
+
+function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
   cls: ClassRow;
   enrollments: Enrollment[];
   onChanged: () => void;
