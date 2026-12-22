@@ -36,7 +36,11 @@ export function NotificationBell() {
   const go = useCallback((link: string) => router.push(link), [router]);
 
   const load = useCallback(async () => {
+    // Tab đang ẩn thì không hỏi máy chủ; mở lại thì chờ phiên đăng nhập làm mới xong (tránh lỗi 401 khi phiên vừa hết hạn).
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     try {
+      const { data } = await sb().auth.getSession();
+      if (!data.session) return;
       if (Date.now() - lastRemind.current > 5 * 60e3) {
         lastRemind.current = Date.now();
         await refreshReminders();

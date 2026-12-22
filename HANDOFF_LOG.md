@@ -2,6 +2,13 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-22 · Claude B — Bước 53: Sửa lỗi Cổng sinh viên sau buổi học sáng 22/12 (không có SQL)
+- Nhật ký Supabase sáng 22/12: 46 lần sai mật khẩu + 22 lần "MSSV này đã kích hoạt" ở /sv. Nguyên nhân: tài khoản tạo sẵn có mật khẩu = MSSV viết hoa (vd 2305MK0123); sinh viên gõ chữ thường thì sai, lời báo lỗi lại bảo bấm "Kích hoạt lần đầu" nên lại báo đã kích hoạt.
+- `components/student/student-login.tsx`: gõ MSSV làm mật khẩu ở dạng chữ thường / có khoảng trắng vẫn vào; "Kích hoạt lần đầu" với tài khoản tạo sẵn (MSSV + họ tên khớp) thì vào bằng mật khẩu ban đầu rồi đặt luôn mật khẩu sinh viên vừa chọn; lời báo lỗi nói rõ mật khẩu ban đầu là MSSV.
+- `change-password.tsx`: thẻ nhắc đổi mật khẩu khi sinh viên vừa vào bằng mật khẩu ban đầu (đánh dấu trên máy, đổi xong tự ẩn).
+- `lib/tracker.ts` `attendanceToMark`: buổi vắng từ điểm danh cũ / QR hiện thành lựa chọn vắng cuối ("Nghỉ không phép"), không còn tự thành "Nghỉ có phép".
+- `notification-bell.tsx`: tab ẩn thì không hỏi máy chủ; mở lại thì chờ phiên đăng nhập làm mới (bớt lỗi 401 trong nhật ký).
+
 ## 2026-12-21 · Claude B — Bước 52: Số bài tập, ô link Cổng sinh viên, tạo sẵn tài khoản SV (migration 0036)
 - PR #66 (đã gộp): xoá bài tập thì các bài sau tự lùi số; hộp Sửa bài có ô "Số bài" (`web/lib/assignment-order.ts`, đổi số 2 bước vì (class_id, no) duy nhất).
 - PR #67 (đã gộp): thẻ Cổng sinh viên có ô link /sv + "Sao chép link" + "Chép tin gửi lớp" (`web/lib/portal-invite.ts`); trang /sv có hướng dẫn kích hoạt 4 bước.

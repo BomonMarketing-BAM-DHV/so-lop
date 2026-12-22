@@ -71,7 +71,7 @@ describe("điểm danh theo mẫu (gộp 22/12/2026)", () => {
   });
   it("điểm danh QR / cũ hiện vào cột điểm danh đầu", () => {
     expect(attendanceToMark(preset, true)).toEqual({ col: "dd1", v: "cm" });
-    expect(attendanceToMark(preset, false)).toEqual({ col: "dd1", v: "cp" });
+    expect(attendanceToMark(preset, false)).toEqual({ col: "dd1", v: "kp" });
     expect(attendanceToMark(ATTEND_SIMPLE, false)).toEqual({ col: "dd1", v: "v" });
   });
   it("chuẩn hoá giữ cờ điểm danh; cột điểm danh không có lựa chọn có mặt thì lấy lựa chọn đầu", () => {
