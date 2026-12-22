@@ -9,7 +9,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { n } from "@/lib/types";
 import { storeFile } from "@/lib/files";
 import { checkFile, submissionPath } from "@/lib/upload";
-import { KIND_LABEL, mb, openFile, type Assignment, type FileRef } from "../assignments-tab";
+import { AttachmentList, KIND_LABEL, mb, openFile, type Assignment, type FileRef } from "../assignments-tab";
 import { FormAnswers, FormFill, missingAnswers, type Answers } from "../form-fields";
 import { Badge, Button, Card, cx, ErrorText, GlowDropzone, Spinner } from "../ui";
 import type { MyClass } from "./portal";
@@ -28,7 +28,7 @@ type MySub = {
   days_late: number;
 };
 
-const ASG_COLS = "id, class_id, no, title, kind, description, due_at, max_score, mode, form_schema, accept, max_file_mb, max_files, allow_late, late_penalty_per_day, late_penalty_max, is_graded, published";
+const ASG_COLS = "id, class_id, no, title, kind, description, due_at, max_score, mode, form_schema, accept, max_file_mb, max_files, allow_late, late_penalty_per_day, late_penalty_max, is_graded, published, attachments";
 
 export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }) {
   const [list, setList] = useState<Assignment[] | null>(null);
@@ -162,6 +162,12 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
         {a.due_at && !a.allow_late && <span className="text-rose-200">Hết hạn là khoá nộp</span>}
       </div>
       {a.description && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-200">{a.description}</p>}
+      {!!a.attachments?.length && (
+        <div className="mt-2 rounded-xl border border-cyan-400/20 bg-cyan-500/5 p-2.5">
+          <div className="mb-1 text-xs font-medium text-cyan-100">File đề / tài liệu của giảng viên</div>
+          <AttachmentList files={a.attachments} onError={setErr} />
+        </div>
+      )}
 
       {result && (
         <p className={cx("mt-2 rounded-xl border px-3 py-2 text-sm", result.label === "Nộp trễ" ? "border-amber-400/30 bg-amber-500/10 text-amber-100" : "border-emerald-400/30 bg-emerald-500/10 text-emerald-200")} role="status">

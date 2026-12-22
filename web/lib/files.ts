@@ -1,10 +1,10 @@
 "use client";
-// Lưu / mở / xoá file đính kèm (bài nộp của sinh viên, tài liệu bộ môn).
+// Lưu / mở / xoá file đính kèm (bài nộp của sinh viên, file đề của bài tập, tài liệu bộ môn).
 // Có Cloudflare R2 (biến môi trường trên Vercel) → tải thẳng lên R2 bằng link ký sẵn;
 // chưa có → dùng Supabase Storage như trước. File cũ trên Supabase vẫn mở được (store khác "r2").
 import { sb } from "@/lib/supabase/client";
 
-export type Bucket = "submissions" | "department" | "evidence";
+export type Bucket = "submissions" | "department" | "evidence" | "assignment-files";
 export type Store = "r2" | "supabase";
 
 let r2Flag: Promise<boolean> | null = null;

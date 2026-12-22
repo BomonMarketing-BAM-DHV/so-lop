@@ -2,12 +2,13 @@
 // Tab Bài tập / Form: tạo bài (nộp file, điền form, hoặc nộp giấy), hạn chót, trừ điểm trễ,
 // công bố cho sinh viên; xem bài nộp (Đúng hạn / Nộp trễ), mở file bằng link ký tạm thời,
 // chấm điểm + nhận xét ngay trong bảng.
-import { Eye, EyeOff, FileText, ListChecks, Paperclip, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Eye, EyeOff, FileText, ListChecks, Paperclip, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dueIn, fromVNInput, lateDays, toVNInput, vnDateTime } from "@/lib/datetime";
 import { orderAfterMove, renumberSteps, type Numbered } from "@/lib/assignment-order";
 import { fmt } from "@/lib/grading/words";
-import { openStored, type Store } from "@/lib/files";
+import { openStored, removeStored, storeFile, type Store } from "@/lib/files";
+import { assignmentFilePath } from "@/lib/upload";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { n, type ClassRow, type Enrollment } from "@/lib/types";
@@ -36,6 +37,8 @@ export type Assignment = {
   late_penalty_max: number | null;
   is_graded: boolean;
   published: boolean;
+  /** File đề / tài liệu giảng viên đính kèm (0038); sinh viên tải được khi bài đã công bố. */
+  attachments: FileRef[] | null;
 };
 export type FileRef = { path: string; name: string; size: number; type?: string; store?: Store };
 type Sub = {
@@ -66,7 +69,7 @@ async function applyOrder(list: Numbered[], order: string[]) {
 
 export const MODE_LABEL: Record<AsgMode, string> = { file: "Nộp file", form: "Điền form", offline: "Nộp giấy / trên lớp" };
 export const KIND_LABEL: Record<AsgKind, string> = { individual: "Cá nhân", group_mid: "Nhóm giữa kỳ (TT)", group_final: "Nhóm cuối kỳ (CK)" };
-const ASG_COLS = "id, class_id, no, title, kind, description, due_at, max_score, mode, form_schema, accept, max_file_mb, max_files, allow_late, late_penalty_per_day, late_penalty_max, is_graded, published";
+const ASG_COLS = "id, class_id, no, title, kind, description, due_at, max_score, mode, form_schema, accept, max_file_mb, max_files, allow_late, late_penalty_per_day, late_penalty_max, is_graded, published, attachments";
 
 export function mb(bytes: number) {
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -75,6 +78,25 @@ export function mb(bytes: number) {
 /** Mở file nộp bằng link ký tạm thời (R2: 1 giờ; Supabase: 5 phút). */
 export function openFile(f: FileRef, download = false) {
   return openStored("submissions", f.path, f.store, f.name, download);
+}
+
+/** Mở file đề giảng viên đính vào bài tập (bucket riêng `assignment-files` khi không qua R2). */
+export function openAttachment(f: FileRef, download = false) {
+  return openStored("assignment-files", f.path, f.store, f.name, download);
+}
+
+/** Danh sách file đề, bấm để tải (dùng ở tab Bài tập và Cổng sinh viên). */
+export function AttachmentList({ files, onError, className }: { files: FileRef[] | null | undefined; onError: (msg: string) => void; className?: string }) {
+  if (!files?.length) return null;
+  return (
+    <div className={cx("space-y-1", className)}>
+      {files.map((f) => (
+        <button key={f.path} type="button" onClick={(e) => { e.stopPropagation(); openAttachment(f, true).catch((err) => onError(viError(err))); }} className="flex max-w-full items-center gap-1 truncate text-left text-sm text-cyan-300 hover:underline">
+          <Paperclip size={13} className="shrink-0" aria-hidden /> <span className="truncate">{f.name}</span> <span className="shrink-0 text-xs text-slate-400">({mb(f.size)})</span>
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow; enrollments: Enrollment[]; onChanged: () => void }) {
@@ -165,6 +187,7 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
                   <Badge tone="cyan">{a.mode === "file" ? <Paperclip size={12} /> : a.mode === "form" ? <ListChecks size={12} /> : <FileText size={12} />} {MODE_LABEL[a.mode]}</Badge>
                   {a.due_at && <Badge tone={d?.late ? "amber" : "slate"}>Hạn {vnDateTime(a.due_at)}</Badge>}
                   {!a.is_graded && <Badge>Không tính điểm</Badge>}
+                  {!!a.attachments?.length && <Badge tone="slate"><Paperclip size={12} /> {a.attachments.length} file đề</Badge>}
                 </div>
                 <div className="mt-3 flex items-center gap-1">
                   <span className="mr-auto text-sm tabular-nums text-slate-200">
@@ -236,7 +259,23 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
   }));
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
+  // file đề: giữ file cũ (bỏ bớt được) + file mới chọn, tải lên khi bấm Lưu (bài mới cần id trước)
+  const [kept, setKept] = useState<FileRef[]>(() => initial?.attachments ?? []);
+  const [added, setAdded] = useState<File[]>([]);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+
+  function pickFiles(list: FileList | null) {
+    if (!list?.length) return;
+    const all = [...added, ...Array.from(list)];
+    const big = all.find((x) => x.size > 50 * 1048576);
+    if (big) return setErr(`“${big.name}” vượt giới hạn 50 MB.`);
+    const empty = all.find((x) => x.size === 0);
+    if (empty) return setErr(`“${empty.name}” rỗng.`);
+    if (kept.length + all.length > 20) return setErr("Mỗi bài đính tối đa 20 file.");
+    setErr("");
+    setAdded(all);
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -283,6 +322,34 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
       return setErr(viError(error));
     }
     const id = (data as { id: string }).id;
+    const removed = (initial?.attachments ?? []).filter((x) => !kept.some((k) => k.path === x.path));
+    if (added.length || removed.length) {
+      const refs: FileRef[] = [...kept];
+      let i = 0;
+      try {
+        for (; i < added.length; i++) {
+          const file = added[i];
+          const path = assignmentFilePath(classId, id, file.name);
+          const store = await storeFile("assignment-files", path, file, (pct) => setProgress(`Đang tải file ${i + 1}/${added.length}: ${pct}%`));
+          refs.push({ path, name: file.name, size: file.size, type: file.type || undefined, store });
+        }
+      } catch (ex) {
+        setBusy(false);
+        setProgress("");
+        await sb().from("assignments").update({ attachments: refs }).eq("id", id);
+        setKept(refs);
+        setAdded(added.slice(i));
+        return setErr(`Đã lưu bài nhưng chưa tải hết file đề: ${viError(ex)}`);
+      }
+      setProgress("");
+      const { error: ea } = await sb().from("assignments").update({ attachments: refs }).eq("id", id);
+      if (ea) {
+        setBusy(false);
+        return setErr(viError(ea));
+      }
+      // file đã gỡ: xoá khỏi kho (lỗi thì bỏ qua, sinh viên cũng không mở được nữa vì không còn trong danh sách)
+      if (removed.length) await removeStored("assignment-files", removed.map((x) => ({ key: x.path, store: x.store }))).catch(() => undefined);
+    }
     const now = initial ? all : [...all, { id, no: free }];
     const e2 = await applyOrder(now, orderAfterMove(now, id, wantNo));
     setBusy(false);
@@ -320,6 +387,35 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
         <Field label="Hướng dẫn cho sinh viên (không bắt buộc)">
           <Textarea value={f.description} onChange={(e) => set("description", e.target.value)} placeholder="Yêu cầu, độ dài, cách đặt tên file…" />
         </Field>
+
+        <fieldset className="space-y-2 rounded-xl border border-white/10 p-3">
+          <legend className="px-1 text-sm font-medium text-slate-200">File đề / tài liệu cho sinh viên</legend>
+          <p className="text-xs text-slate-400">Sinh viên của lớp tải được khi bài đã công bố. Không đính file đáp án ở đây. Tối đa 50 MB/file.</p>
+          {kept.map((x) => (
+            <div key={x.path} className="flex items-center gap-2 text-sm">
+              <button type="button" onClick={() => openAttachment(x, true).catch((e) => setErr(viError(e)))} className="flex min-w-0 items-center gap-1 truncate text-left text-cyan-300 hover:underline">
+                <Paperclip size={13} className="shrink-0" aria-hidden /> <span className="truncate">{x.name}</span>
+              </button>
+              <span className="shrink-0 text-xs text-slate-400">{mb(x.size)}</span>
+              <Button type="button" variant="ghost" className="ml-auto px-2 py-1" aria-label={`Gỡ ${x.name}`} onClick={() => setKept((l) => l.filter((y) => y.path !== x.path))}>
+                <X size={14} />
+              </Button>
+            </div>
+          ))}
+          {added.map((x, i) => (
+            <div key={`${x.name}-${i}`} className="flex items-center gap-2 text-sm">
+              <span className="flex min-w-0 items-center gap-1 truncate text-slate-100"><Upload size={13} className="shrink-0" aria-hidden /> <span className="truncate">{x.name}</span></span>
+              <span className="shrink-0 text-xs text-slate-400">{mb(x.size)} · tải lên khi lưu</span>
+              <Button type="button" variant="ghost" className="ml-auto px-2 py-1" aria-label={`Bỏ ${x.name}`} onClick={() => setAdded((l) => l.filter((_, j) => j !== i))}>
+                <X size={14} />
+              </Button>
+            </div>
+          ))}
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-100 hover:bg-white/5">
+            <Paperclip size={14} aria-hidden /> Chọn file đề…
+            <input type="file" multiple className="sr-only" onChange={(e) => { pickFiles(e.target.files); e.target.value = ""; }} />
+          </label>
+        </fieldset>
 
         <fieldset className="grid gap-3 rounded-xl border border-white/10 p-3 sm:grid-cols-3">
           <legend className="px-1 text-sm font-medium text-slate-200">Hạn chót & trễ hạn</legend>
@@ -374,6 +470,7 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
         <ErrorText>{err}</ErrorText>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Huỷ</Button>
+          {progress && <span className="mr-auto self-center text-xs text-slate-300" role="status">{progress}</span>}
           <Button type="submit" disabled={busy}>{busy ? "Đang lưu…" : "Lưu bài"}</Button>
         </div>
       </form>

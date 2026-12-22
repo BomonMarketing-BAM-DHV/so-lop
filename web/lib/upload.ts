@@ -23,6 +23,12 @@ export function submissionPath(semesterId: string, classId: string, assignmentId
   return `${semesterId}/${classId}/${assignmentId}/${mssv}_${safeFileName(fileName)}`;
 }
 
+/** File đề / tài liệu giảng viên đính vào bài tập (0038): de/<class_id>/<assignment_id>/<ngẫu nhiên>_<tên file>. */
+export function assignmentFilePath(classId: string, assignmentId: string, fileName: string) {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `de/${classId}/${assignmentId}/${rand}_${safeFileName(fileName)}`;
+}
+
 export function extOf(name: string) {
   const i = name.lastIndexOf(".");
   return i > 0 ? name.slice(i + 1).toLowerCase() : "";
