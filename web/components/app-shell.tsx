@@ -2,7 +2,7 @@
 import { Building2, CalendarDays, Gauge, LayoutGrid, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, ViewTransition, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
@@ -93,7 +93,8 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
   useEffect(() => markEntered(), []);
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-white/15 bg-galaxy-900 pt-[env(safe-area-inset-top)] md:bg-galaxy-900/95 md:backdrop-blur-xl">
+      {/* Thanh trên giữ nguyên khi chuyển trang (chỉ phần nội dung trượt / mờ, xem globals.css "Chuyển trang") */}
+      <header style={{ viewTransitionName: "app-header" }} className="sticky top-0 z-30 border-b border-white/15 bg-galaxy-900 pt-[env(safe-area-inset-top)] md:bg-galaxy-900/95 md:backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-2">
           <div className="flex items-center gap-1 sm:gap-4">
             <Link href="/tong-quan" className="flex items-center gap-2 font-semibold text-slate-50">
@@ -123,8 +124,15 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
         </div>
       </header>
       <div className="mx-auto max-w-[1400px] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:pt-5 md:pb-5">
-        {/* Hiện lên mỗi lần mở trang (khung trang dựng lại theo từng trang); mức hiệu ứng xem globals.css */}
-        <div className="page-enter">{children}</div>
+        {/* Chuyển trang (24/12/2026): bấm menu sang mục bên phải thì nội dung trượt sang trái, ngược lại trượt sang phải;
+            link khác thì mờ dần + nổi lên. Trình duyệt chưa hỗ trợ View Transitions thì dùng hiệu ứng .page-enter như cũ. */}
+        <ViewTransition
+          enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "page-fade" }}
+          exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "page-fade" }}
+          default="none"
+        >
+          <div className="page-enter">{children}</div>
+        </ViewTransition>
       </div>
       {/* Điện thoại: thanh điều hướng dưới đáy, có chữ (dễ bấm bằng ngón cái) */}
       <Suspense fallback={<BottomNav nav={nav} path={null} />}>
@@ -147,9 +155,17 @@ function ActiveBottomNav({ nav }: { nav: NavItem[] }) {
 
 const isActive = (href: string, path: string | null) => path != null && (href === "/" ? path === "/" || path.startsWith("/lop") : path.startsWith(href));
 
+/** Hướng chuyển trang khi bấm menu: mục nằm bên phải mục đang mở → trượt tới, bên trái → trượt lui. */
+function navTypes(nav: NavItem[], href: string, path: string | null): string[] | undefined {
+  const cur = nav.findIndex((n) => isActive(n.href, path));
+  const to = nav.findIndex((n) => n.href === href);
+  if (cur < 0 || to < 0 || cur === to) return undefined;
+  return [to > cur ? "nav-forward" : "nav-back"];
+}
+
 function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
   return (
-    <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-galaxy-900 pr-[env(safe-area-inset-right)] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:hidden">
+    <nav aria-label="Điều hướng chính" style={{ viewTransitionName: "app-bottom-nav" }} className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-galaxy-900 pr-[env(safe-area-inset-right)] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:hidden">
       <div className="mx-auto flex max-w-lg">
         {nav.map(({ href, label, icon: Icon }) => {
           const active = isActive(href, path);
@@ -157,6 +173,7 @@ function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
             <Link
               key={href}
               href={href}
+              transitionTypes={navTypes(nav, href, path)}
               aria-current={active ? "page" : undefined}
               className={cx("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-[11px] leading-4 font-medium whitespace-nowrap", active ? "text-violet-100" : "text-slate-400 active:text-white")}
             >
@@ -181,6 +198,7 @@ function NavLinks({ nav, path }: { nav: NavItem[]; path: string | null }) {
           <Link
             key={href}
             href={href}
+            transitionTypes={navTypes(nav, href, path)}
             aria-current={active ? "page" : undefined}
             className={cx(
               "flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm transition-colors",

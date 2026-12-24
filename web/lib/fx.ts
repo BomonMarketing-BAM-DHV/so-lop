@@ -11,7 +11,8 @@ export const FX_OPTIONS: { v: FxLevel; label: string; hint: string }[] = [
 export const isFx = (v: unknown): v is FxLevel => v === "full" || v === "lite" || v === "off";
 
 /** Đoạn script chạy trước khi vẽ trang (nhúng thẳng vào <head>). */
-export const FX_BOOT = `try{var f=localStorage.getItem("${FX_KEY}");if(f==="lite"||f==="off")document.documentElement.dataset.fx=f}catch(e){}`;
+/** Kèm lớp "vt" khi trình duyệt có View Transitions: chuyển trang do View Transitions lo, .page-enter thôi trượt cả khung (globals.css). */
+export const FX_BOOT = `try{var f=localStorage.getItem("${FX_KEY}");if(f==="lite"||f==="off")document.documentElement.dataset.fx=f}catch(e){}try{if(document.startViewTransition)document.documentElement.classList.add("vt")}catch(e){}`;
 
 export function getFx(): FxLevel {
   if (typeof document === "undefined") return "full";

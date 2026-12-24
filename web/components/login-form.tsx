@@ -35,7 +35,7 @@ export function LoginForm() {
       initialMode="login"
       focusId={EMAIL_INPUT_ID}
       card={(mode, setMode) => (
-        <LoginCard className="w-full max-w-md shadow-[0_20px_50px_rgba(15,23,42,0.08)]" title="Vào trang giảng viên" mode={mode} onModeChange={setMode} />
+        <LoginCard className="w-full max-w-md shadow-[0_30px_80px_rgba(0,0,0,0.45)] ring-1 ring-[#fff]/10" title="Vào trang giảng viên" mode={mode} onModeChange={setMode} />
       )}
     />
   );

@@ -30,7 +30,7 @@ export function StudentLanding() {
       initialMode="login"
       focusId={MSSV_INPUT_ID}
       card={(mode, setMode) => (
-        <StudentLoginCard className="w-full max-w-md shadow-[0_20px_50px_rgba(15,23,42,0.08)]" title="Vào Cổng sinh viên" mode={mode} onModeChange={setMode} />
+        <StudentLoginCard className="w-full max-w-md shadow-[0_30px_80px_rgba(0,0,0,0.45)] ring-1 ring-[#fff]/10" title="Vào Cổng sinh viên" mode={mode} onModeChange={setMode} />
       )}
     />
   );
