@@ -12,6 +12,7 @@ import { ConfirmTab } from "./confirm-tab";
 import { GradeGrid } from "./grade-grid";
 import { RequestsTab } from "./requests-tab";
 import { SessionsTab } from "./sessions-tab";
+import { PresentationsTab } from "./presentations-tab";
 import { PostsTab } from "./class-posts";
 import { ProgressTab } from "./class-progress";
 import { SettingsTab } from "./settings-tab";
@@ -31,6 +32,7 @@ const TABS = [
   { key: "sv", label: "Sinh viên" },
   { key: "diem-danh", label: "Điểm danh" },
   { key: "buoi", label: "Buổi học" },
+  { key: "thuyet-trinh", label: "Thuyết trình" },
   { key: "bang-tin", label: "Bảng tin" },
   { key: "bai-tap", label: "Bài tập & Form" },
   { key: "don", label: "Đơn từ" },
@@ -180,6 +182,9 @@ export function ClassView({ classId }: { classId: string }) {
 
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
+      {tab === "thuyet-trinh" && (
+        <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} />
+      )}
       {tab === "bang-tin" && <PostsTab cls={cls} />}
       {tab === "muc-rieng" && <ClassSectionsTab classId={cls.id} />}
       {tab === "tien-trinh" && (
