@@ -2,6 +2,11 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Điểm danh nhiều cột canh thẳng hàng (không có SQL)
+- Thầy Kiên (lớp Quản trị thương hiệu của thầy Hải, mẫu 2 điểm danh + 2 hoạt động + ghi chú): màn 1 buổi rối, các nút không thẳng hàng. Thầy chốt: giữ nút chữ, Điểm danh 1 / 2 xếp 2 dòng, Hoạt động 1 / 2 xếp 2 dòng ở khối kế bên, Ghi chú bên phải.
+- `components/att-session.tsx`: mẫu nhiều cột gom cột theo loại (trạng thái / mức / ghi chú) thành khối xếp chồng; từ màn hình sm nhãn rộng 4.5rem, nút trạng thái 7rem, nút mức 6.25rem, mỗi dòng của khối rộng = nhãn + số lựa chọn nhiều nhất trong khối → nút thẳng hàng tuyệt đối giữa các bạn. Mẫu 1 cột giữ như cũ; điện thoại giữ như cũ.
+- Chưa bấm thử trên trình duyệt (máy làm việc không có Chromium) → xem trên bản xem trước của Vercel.
+
 ## 2026-12-24 · Claude B — Lịch nghỉ / bù (0043)
 - Thầy Kiên: báo nghỉ / bù bằng AI xong lịch không tự cắt, cần chỗ quản lý. Nguyên nhân: AI đã để trống ngày buổi nghỉ (3 buổi: 2620604206_GV2 & 2621703401_NT1 ngày 22/12, 2621701902 ngày 24/12), nhưng **lịch trường (Outlook) vẫn có buổi đó** và chỉ bị ẩn khi trùng một buổi của Sổ lớp → buổi đã nghỉ hiện lại từ lịch ngoài. Không có chỗ nào ghi ngày gốc nên không vẽ / quản lý được.
 - `0043_lich_nghi_bu.sql`: `session_moves` + `session_move_apply` / `session_move_undo` / `my_session_moves`; ghi lại các buổi nghỉ cũ từ ghi chú. `lib/session-moves.ts`, trang `/lich/nghi-bu`, ô buổi nghỉ gạch ngang trên Thời khoá biểu / Dashboard / Kế hoạch, ẩn lịch trường trùng buổi nghỉ, nhãn "Dạy bù".
