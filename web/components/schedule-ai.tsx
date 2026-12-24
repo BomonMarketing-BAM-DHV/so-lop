@@ -4,7 +4,9 @@
 import { Check, Megaphone, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { aiEnabled, postAi } from "@/lib/ai-client";
-import { ACTION_LABEL, describe, planChanges, type Change, type Cls, type PlanItem } from "@/lib/schedule-ai";
+import Link from "next/link";
+import { ACTION_LABEL, describe, moveKindOf, planChanges, type Change, type Cls, type PlanItem } from "@/lib/schedule-ai";
+import { applyMove } from "@/lib/session-moves";
 import { sb, viError } from "@/lib/supabase/client";
 import { AiCapture } from "./ai-capture";
 import { NoticeAiDialog } from "./notice-ai";
@@ -25,7 +27,7 @@ export function ScheduleAiButton({ onDone }: { onDone: () => void }) {
   );
 }
 
-async function fetchMyClasses(): Promise<Cls[]> {
+export async function fetchMyClasses(): Promise<Cls[]> {
   const uid = (await sb().auth.getUser()).data.user?.id ?? "";
   const { data, error } = await sb().from("classes")
     .select("id, section_code, courses(name), sessions(id, no, date, room, start_time, end_time, period_from, period_to, note), semesters!inner(teacher_id)")
@@ -71,10 +73,12 @@ export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onD
     setErr("");
     for (const it of plan) {
       if (!pick.has(it.i) || !it.patch || !it.session) continue;
-      const { error } = await sb().from("sessions").update(it.patch).eq("id", it.session.id);
-      if (error) {
+      // Ghi kèm trạng thái gốc để Thời khoá biểu vẽ buổi nghỉ và trang Lịch nghỉ / bù sửa, huỷ được (0043).
+      try {
+        await applyMove(it.session.id, moveKindOf(it.change.action), it.patch, it.change.note, "ai");
+      } catch (error) {
         setSaving(false);
-        return setErr(`${it.cls?.section_code} buổi ${it.session.no}: ${viError(error)}`);
+        return setErr(`${it.cls?.section_code} buổi ${it.session.no}: ${viError(error as Error)}`);
       }
     }
     setSaving(false);
@@ -121,7 +125,10 @@ export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onD
         )}
         {saved && (
           <div className="space-y-2">
-            <Notice>Đã lưu. Thời khoá biểu, Dashboard và lịch đã xuất sang Google / iPhone / Outlook tự cập nhật (app lịch ngoài có thể chậm vài giờ).</Notice>
+            <Notice>
+              Đã lưu. Thời khoá biểu, Dashboard và lịch đã xuất sang Google / iPhone / Outlook tự cập nhật (app lịch ngoài có thể chậm vài giờ).{" "}
+              <Link href="/lich/nghi-bu" className="underline">Xem, sửa ở Lịch nghỉ / bù</Link>
+            </Notice>
             <div className="flex flex-wrap gap-2">
               {saved.map((g) => (
                 <Button key={g.id} variant="secondary" onClick={() => setNotice({ id: g.id, text: `Báo lớp: ${g.text}` })}>

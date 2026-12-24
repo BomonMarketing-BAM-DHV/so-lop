@@ -2491,3 +2491,58 @@ describe("0042: nhóm sinh viên tự ghi tên đề tài", () => {
     expect(await as(T1, `select topic from class_groups where id = $1`, [G2])).toEqual([{ topic: "Đề của thầy" }]);
   });
 });
+
+describe("0043: lịch nghỉ / bù", () => {
+  let C = "";
+  let S1 = "";
+  let S2 = "";
+  beforeAll(async () => {
+    await db.exec(sql("0043_lich_nghi_bu.sql"));
+    C = (await as<{ id: string }>(T1, `select create_demo_class() id`))[0].id;
+    const ss = await as<{ id: string }>(T1, `select id from sessions where class_id = $1 and no <= 2 order by no`, [C]);
+    [S1, S2] = ss.map((s) => s.id);
+    await as(T1, `update sessions set date = '2027-01-05', room = 'P.502' where id = $1`, [S1]);
+    await as(T1, `update sessions set date = '2027-01-12', room = 'P.502' where id = $1`, [S2]);
+    await as(T1, `update sessions set date = null, note = 'Nghỉ 12/01, chưa có lịch bù' where id = $1`, [S2]); // như bản cũ của "Báo nghỉ / bù (AI)"
+    await db.exec(sql("0043_lich_nghi_bu.sql")); // chạy lại: ghi lại buổi đã báo nghỉ trước đó, không trùng
+  });
+
+  it("ghi lại buổi đã báo nghỉ trước khi có bảng", async () => {
+    const r = await as<Record<string, unknown>>(T1, `select session_no, kind, orig_date::text, new_date, orig_room from my_session_moves(null, null) where class_id = $1`, [C]);
+    expect(r).toEqual([{ session_no: 2, kind: "nghi", orig_date: "2027-01-12", new_date: null, orig_room: "P.502" }]);
+  });
+
+  it("báo nghỉ, xếp bù, bỏ bù, huỷ: buổi về đúng như cũ", async () => {
+    const id = (await as<{ id: string }>(T1, `select session_move_apply($1, 'nghi', '{"date":null,"note":"Nghỉ 05/01, chưa có lịch bù"}', 'Đi công tác', 'ai') id`, [S1]))[0].id;
+    expect(await as(T1, `select date, note from sessions where id = $1`, [S1])).toEqual([{ date: null, note: "Nghỉ 05/01, chưa có lịch bù" }]);
+    // xếp bù khác giờ, khác phòng: đổi ngày trước nên trigger không xoá giờ mới
+    await as(T1, `select session_move_apply($1, 'nghi', '{"date":"2027-01-09","start_time":"13:00","end_time":"16:00","room":"P.301","note":"Dạy bù cho buổi nghỉ 05/01"}')`, [S1]);
+    expect(await as(T1, `select date::text, start_time::text, end_time::text, room, note from sessions where id = $1`, [S1]))
+      .toEqual([{ date: "2027-01-09", start_time: "13:00:00", end_time: "16:00:00", room: "P.301", note: "Dạy bù cho buổi nghỉ 05/01" }]);
+    const m = await as<Record<string, unknown>>(T1, `select orig_date::text, new_date::text, reason, source, new_room from my_session_moves('2027-01-01', '2027-01-31') where id = $1`, [id]);
+    expect(m).toEqual([{ orig_date: "2027-01-05", new_date: "2027-01-09", reason: "Đi công tác", source: "tay", new_room: "P.301" }]);
+    expect(await as(T1, `select lecturer_agenda('2027-01-05', '2027-01-05') x`)).toHaveLength(0);
+    expect(await as(T1, `select session_no from lecturer_agenda('2027-01-09', '2027-01-09')`)).toEqual([{ session_no: 1 }]);
+    // huỷ báo nghỉ: buổi về ngày, phòng, giờ gốc
+    await as(T1, `select session_move_undo($1)`, [id]);
+    expect(await as(T1, `select date::text, start_time, room, note from sessions where id = $1`, [S1]))
+      .toEqual([{ date: "2027-01-05", start_time: null, room: "P.502", note: null }]);
+    expect(await as(T1, `select count(*)::int n from session_moves where session_id = $1`, [S1])).toEqual([{ n: 0 }]);
+  });
+
+  it("đổi phòng rồi nghỉ: giữ trạng thái gốc lần đầu; chặn người khác, trường lạ", async () => {
+    await as(T1, `select session_move_apply($1, 'doi_phong', '{"room":"P.999"}')`, [S1]);
+    await as(T1, `select session_move_apply($1, 'nghi', '{"date":null}')`, [S1]);
+    expect(await as(T1, `select kind, orig_room from session_moves where session_id = $1`, [S1])).toEqual([{ kind: "nghi", orig_room: "P.502" }]);
+    await expect(as(T2, `select session_move_apply($1, 'nghi', '{"date":null}')`, [S1])).rejects.toThrow(/quyền/);
+    await expect(as(T1, `select session_move_apply($1, 'doi_phong', '{"counted":false}')`, [S1])).rejects.toThrow(/Không sửa được/);
+    await expect(as(T1, `select session_move_apply($1, 'doi_gio', '{"date":null}')`, [S1])).rejects.toThrow(/buổi nghỉ/);
+    expect(await as(T2, `select * from session_moves`)).toHaveLength(0);
+    expect(await as(T2, `select * from my_session_moves(null, null)`)).toHaveLength(0);
+    await expect(as(null, `select * from my_session_moves(null, null)`)).rejects.toThrow(/permission denied/);
+    const id = (await as<{ id: string }>(T1, `select id from session_moves where session_id = $1`, [S1]))[0].id;
+    await expect(as(T2, `select session_move_undo($1)`, [id])).rejects.toThrow(/Không tìm thấy|quyền/);
+    await as(T1, `select session_move_undo($1)`, [id]);
+    expect(await as(T1, `select date::text, room from sessions where id = $1`, [S1])).toEqual([{ date: "2027-01-05", room: "P.502" }]);
+  });
+});

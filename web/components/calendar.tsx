@@ -53,6 +53,7 @@ function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
         <span className={cx("font-mono", compact ? "font-semibold text-cyan-100" : "text-cyan-200")}>{it.section_code}</span>
         {it.session_no != null && <span className="shrink-0 text-slate-400 tabular-nums">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
       </div>
+      {it.makeup_of !== undefined && <div className="truncate font-medium text-emerald-200">Dạy bù{compact || !it.makeup_of ? "" : ` (nghỉ ${dm(it.makeup_of)})`}</div>}
       {it.sub && <div className={cx("truncate font-medium", it.sub.role === "in" ? "text-violet-200" : "text-amber-200")}>{it.sub.role === "in" ? "Dạy thay" : "Nhờ dạy thay"}{compact ? "" : `: ${it.sub.name}`}</div>}
       {!compact && (
         <>
@@ -64,6 +65,27 @@ function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
           )}
         </>
       )}
+    </Link>
+  );
+}
+
+/** Buổi nghỉ (0043): vẽ ở ngày gốc, gạch ngang, ghi ngày dạy bù; bấm mở trang Lịch nghỉ / bù. */
+function CancelChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
+  const slot = slotText({ ...it, room: null });
+  const bu = it.makeup_date ? `Bù ${dm(it.makeup_date)}` : "Chờ bù";
+  return (
+    <Link
+      href={`/lich/nghi-bu?id=${it.assignment_id}`}
+      title={`Nghỉ: ${it.section_code} · ${it.course_name}${it.session_no ? ` · Buổi ${it.session_no}` : ""}${slot ? ` · ${slot}` : ""} · ${it.makeup_date ? `dạy bù ngày ${dm(it.makeup_date)}` : "chưa có lịch bù"}${it.title ? ` · ${it.title}` : ""}`}
+      className="block rounded-lg border border-dashed border-amber-300/40 bg-amber-400/[0.05] px-2 py-1 text-xs opacity-80 hover:bg-amber-400/[0.12] hover:opacity-100"
+    >
+      {!compact && it.course_name && <div className="text-[13px] font-semibold leading-snug text-slate-300 line-through line-clamp-2">{it.course_name}</div>}
+      <div className="flex items-center justify-between gap-1">
+        <span className="font-mono text-slate-300 line-through">{it.section_code}</span>
+        {it.session_no != null && <span className="shrink-0 text-slate-500 tabular-nums line-through">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
+      </div>
+      <div className="truncate font-medium text-amber-200">Nghỉ · {bu}</div>
+      {!compact && slot && <div className="text-slate-400 tabular-nums line-through">{slot}</div>}
     </Link>
   );
 }
@@ -162,18 +184,19 @@ function MineChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
 export function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   if (it.kind === "mine") return <MineChip it={it} compact={compact} />;
   if (it.kind === "session") return <SessionChip it={it} compact={compact} />;
+  if (it.kind === "cancel") return <CancelChip it={it} compact={compact} />;
   if (it.kind === "task") return <TaskChip it={it} compact={compact} />;
   if (it.kind === "grade") return <GradeChip it={it} compact={compact} />;
   return <DeadlineChip it={it} compact={compact} />;
 }
-const chipKey = (it: AgendaItem) => (it.kind === "session" ? `s${it.class_id}${it.session_no}` : `${it.kind[0]}${it.assignment_id}`);
+const chipKey = (it: AgendaItem) => (it.kind === "session" ? `s${it.class_id}${it.session_no}` : it.kind === "cancel" ? `x${it.assignment_id}` : `${it.kind[0]}${it.assignment_id}`);
 
 /** start / end: phút trong ngày (vẽ trên lưới giờ); không có = cả ngày / không rõ giờ. */
 type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent; start?: number; end?: number };
 
 /** Giờ bắt đầu – kết thúc của một mục trên Thời khoá biểu (phút trong ngày), hoặc {} nếu cả ngày / không rõ giờ. */
 function timeOf(it: AgendaItem): { start?: number; end?: number } {
-  if (it.kind === "session") {
+  if (it.kind === "session" || it.kind === "cancel") {
     const start = toMin(slotStartKey(it));
     if (start == null) return {};
     const end = toMin(it.end_time);
@@ -284,7 +307,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     const add = (d: string, e: Entry) => m.set(d, [...(m.get(d) ?? []), e]);
     if (data?.key === key) {
       for (const it of data.items) {
-        const t = it.kind === "session" ? (slotStartKey(it) ?? "") : it.all_day ? "00" : vnTime(it.due_at);
+        const t = it.kind === "session" || it.kind === "cancel" ? (slotStartKey(it) ?? "") : it.all_day ? "00" : vnTime(it.due_at);
         add(it.at_date, { key: chipKey(it), sort: t || "99", it, ...timeOf(it) });
       }
     }
@@ -362,6 +385,9 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           </Button>
           <ScheduleAiButton onDone={() => setRev((r) => r + 1)} />
           <NoticeAiButton label="Soạn thông báo" />
+          <Link href="/lich/nghi-bu" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10">
+            Lịch nghỉ / bù
+          </Link>
           <Link href="/day-thay" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10">
             Dạy thay
           </Link>
@@ -611,7 +637,7 @@ export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
     };
   }, [today, refreshKey]);
   const week = addDays(today, 6);
-  const sessions = items?.filter((x) => x.kind === "session" && x.at_date <= week) ?? [];
+  const sessions = items?.filter((x) => (x.kind === "session" || x.kind === "cancel") && x.at_date <= week) ?? [];
   const deadlines = items?.filter((x) => x.kind === "deadline" || x.kind === "grade" || ((x.kind === "task" || x.kind === "mine") && x.status !== "done")) ?? [];
   const label = (iso: string) => (iso === today ? "Hôm nay" : iso === addDays(today, 1) ? "Ngày mai" : `${DOW[(new Date(iso + "T00:00:00Z").getUTCDay() + 6) % 7]} ${dm(iso)}`);
 
@@ -627,9 +653,9 @@ export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
         {items && sessions.length === 0 && <p className="text-sm text-slate-400">Không có buổi dạy nào. Lớp cần có lịch học cố định để hiện ở đây.</p>}
         <ul className="space-y-1.5">
           {sessions.map((it) => (
-            <li key={`${it.class_id}${it.session_no}`} className="flex items-start gap-2 text-sm">
+            <li key={chipKey(it)} className="flex items-start gap-2 text-sm">
               <span className={cx("w-20 shrink-0 text-xs tabular-nums", it.at_date === today ? "font-semibold text-violet-200" : "text-slate-400")}>{label(it.at_date)}</span>
-              <div className="min-w-0 flex-1"><SessionChip it={it} /></div>
+              <div className="min-w-0 flex-1">{it.kind === "cancel" ? <CancelChip it={it} /> : <SessionChip it={it} />}</div>
             </li>
           ))}
         </ul>

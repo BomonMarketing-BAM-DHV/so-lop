@@ -87,8 +87,8 @@ export function groupByDay(d: PlannerData, days: string[]): Map<string, DayPlan>
   const m = new Map<string, DayPlan>(days.map((x) => [x, { schedule: [], todo: [] }]));
   const put = (day: string, part: keyof DayPlan, e: DayEntry) => m.get(day)?.[part].push(e);
   for (const it of d.agenda) {
-    const e: DayEntry = { k: "agenda", key: `a${it.kind}${it.class_id}${it.session_no ?? ""}${it.assignment_id ?? ""}`, sort: (it.kind === "session" ? slotStartKey(it) : it.start_time?.slice(0, 5)) ?? (it.due_at ? hm(it.due_at) : "99"), it };
-    put(it.at_date, it.kind === "session" ? "schedule" : "todo", e);
+    const e: DayEntry = { k: "agenda", key: `a${it.kind}${it.class_id}${it.session_no ?? ""}${it.assignment_id ?? ""}`, sort: (it.kind === "session" || it.kind === "cancel" ? slotStartKey(it) : it.start_time?.slice(0, 5)) ?? (it.due_at ? hm(it.due_at) : "99"), it };
+    put(it.at_date, it.kind === "session" || it.kind === "cancel" ? "schedule" : "todo", e);
   }
   for (const it of d.mine) {
     if (!it.starts_at) continue;

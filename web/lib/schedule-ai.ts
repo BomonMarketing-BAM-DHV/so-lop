@@ -14,6 +14,9 @@ export type Cls = { id: string; section_code: string; course_name: string; sessi
 export type SessPatch = Partial<Pick<Sess, "date" | "room" | "start_time" | "end_time" | "period_from" | "period_to" | "note">>;
 export type PlanItem = { i: number; change: Change; cls: Cls | null; session: Sess | null; patch: SessPatch | null; problem: string | null };
 
+/** Loại dòng ở Lịch nghỉ / bù (0043) của một thay đổi AI đọc được. */
+export const moveKindOf = (a: ChangeAction): "nghi" | "doi_phong" | "doi_gio" => (a === "doi_phong" ? "doi_phong" : a === "doi_gio" ? "doi_gio" : "nghi");
+
 export const ACTION_LABEL: Record<ChangeAction, string> = {
   doi_ngay: "Nghỉ + dạy bù", nghi: "Nghỉ (chưa có ngày bù)", bu: "Dạy bù", doi_phong: "Đổi phòng", doi_gio: "Đổi giờ",
 };
@@ -89,7 +92,8 @@ export function planChanges(classes: Cls[], changes: Change[]): PlanItem[] {
     const wait = cls.sessions.filter((s) => !s.date && !used.has(s.id)).sort((a, b) => a.no - b.no)[0];
     if (!wait) { it.problem = `Lớp ${cls.section_code} không có buổi nào đang chờ dạy bù.`; continue; }
     it.session = wait;
-    it.patch = { date: day, ...timePatch(ch), note: `Dạy bù${wait.note ? ` (${wait.note})` : ""}` };
+    const off = wait.note?.match(/[Nn]ghỉ (\d{2}\/\d{2})/)?.[1];
+    it.patch = { date: day, ...timePatch(ch), note: off ? `Dạy bù cho buổi nghỉ ${off}` : `Dạy bù${wait.note ? ` (${wait.note})` : ""}` };
     used.add(wait.id);
   }
   return items;
