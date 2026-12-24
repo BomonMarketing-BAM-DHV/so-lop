@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Tab Thuyết trình ổn định + báo có bản mới (không có SQL)
+- Thầy báo sau PR #77 vẫn lỗi (ảnh vẫn là giao diện cũ: không nút Xoá, ô Nhóm không có số SV → trang mở từ trước, chạy mã cũ). Thêm `/api/version` + `components/update-banner.tsx` (so `NEXT_PUBLIC_BUILD_SHA` với bản đang chạy, hiện "Tải lại").
+- Dòng nhảy chỗ khi đổi nhóm: `lib/presentations.ts` `normalizeOrder` đánh số 1..n cho mọi dòng đề tài, số đi theo nội dung đề tài khi đổi chỗ; dòng cũ thiếu số xếp sau. `planAdd`: dòng mới ở cuối. Chọn nhóm đang có đề tài khác → hỏi trước.
+- Nút Xoá có chữ, Thêm đề tài là nút chính và cuộn tới dòng mới; ô nhập / ô chọn toàn app viền đậm hơn, rê chuột viền xanh ngọc (`ui/mirror-input.tsx`).
+- Bấm thử bằng Chromium (`@sparticuz/chromium` + playwright-core) trên `next start` với trang tạm dữ liệu giả (không đưa vào PR): chọn Nhóm 8, đổi buổi, thêm, gõ, xoá, bỏ nhóm; thứ tự giữ nguyên.
+
 ## 2026-12-24 · Claude B — Sửa tab Thuyết trình (không có SQL)
 - Lỗi: tab coi mỗi đề tài là một dòng class_groups và nhận nhóm theo tên "Nhóm N". Bỏ chọn nhóm thì đổi tên chính dòng nhóm thành "Đề tài k*", nên sinh viên (kể cả bạn tự chọn nhóm) rơi khỏi "Nhóm N", ô Nhóm hiện "Chọn nhóm", bảng lẫn dòng nhóm trống. Không có nút xoá đề tài.
 - `web/lib/presentations.ts` (`planPick`, `planRemove`, `topicRows`, `teamRows`): dòng nhóm (tên "Nhóm N" hoặc có sinh viên) không bao giờ bị đổi tên / xoá; chọn nhóm = chuyển nội dung đề tài sang dòng nhóm (đổi chỗ nếu nhóm đã có đề tài); bỏ chọn = đưa đề tài ra dòng "Đề tài k" mới. Ô Nhóm chọn theo dòng nhóm (kèm số SV, "đã có đề tài", "+ Nhóm mới"). Thêm nút Xoá đề tài. Cột Buổi / Nhóm rộng hơn, ô đề tài cao theo chữ.
