@@ -2449,3 +2449,45 @@ describe("0041: sinh viên học ghép", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 41 }]);
   });
 });
+
+describe("0042: nhóm sinh viên tự ghi tên đề tài", () => {
+  let C = "";
+  let G1 = "";
+  let G2 = "";
+  const uid = async (mssv: string) => (await db.query<{ id: string }>(`select id from profiles where student_code = $1`, [mssv])).rows[0].id;
+  beforeAll(async () => {
+    await db.exec(sql("0042_sv_ghi_de_tai.sql"));
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK42') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'DT420', 'Ghi đề tài', 'DT4201', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "DT42001", ho_ten: "Võ Ghi Đề" }, { mssv: "DT42002", ho_ten: "Đỗ Chưa Nhóm" }])]);
+    for (const [m, name] of [["DT42001", "Võ Ghi Đề"], ["DT42002", "Đỗ Chưa Nhóm"]]) await as(null, `select activate_student($1, $2, 'matkhau1')`, [m, name]);
+    await as(T1, `insert into class_groups (class_id, kind, name, topic) values ($1, 'TT', 'Nhóm 1', null), ($1, 'TT', 'Nhóm 2', 'Đề của thầy')`, [C]);
+    [G1, G2] = (await as<{ id: string }>(T1, `select id from class_groups where class_id = $1 order by name`, [C])).map((r) => r.id);
+    await as(T1, `update enrollments e set tt_group_id = $2 from students s where s.id = e.student_id and e.class_id = $1 and s.student_code = 'DT42001'`, [C, G1]);
+  });
+
+  it("cổng chưa mở / đã khoá / chưa có nhóm thì không ghi được", async () => {
+    const s1 = await uid("DT42001");
+    const s2 = await uid("DT42002");
+    await expect(as(s1, `select set_my_group_topic($1, 'TT', 'Highlands')`, [C])).rejects.toThrow(/chưa mở/);
+    await as(T1, `update classes set portal = portal || '{"open":true,"topic_lock":true}' where id = $1`, [C]);
+    await expect(as(s1, `select set_my_group_topic($1, 'TT', 'Highlands')`, [C])).rejects.toThrow(/khoá/);
+    await as(T1, `update classes set portal = portal || '{"topic_lock":false}' where id = $1`, [C]);
+    await expect(as(s2, `select set_my_group_topic($1, 'TT', 'Highlands')`, [C])).rejects.toThrow(/chưa có nhóm/);
+    await expect(as(T2, `select set_my_group_topic($1, 'TT', 'x')`, [C])).rejects.toThrow(/danh sách/);
+  });
+
+  it("ghi, sửa, xoá tên đề tài của nhóm mình; không ghi đè đề tài của giảng viên", async () => {
+    const s1 = await uid("DT42001");
+    expect(await as(s1, `select set_my_group_topic($1, 'TT', '  Highlands Coffee  ') t`, [C])).toEqual([{ t: "Highlands Coffee" }]);
+    expect(await as(T1, `select topic, detail->>'topic_by' by from class_groups where id = $1`, [G1])).toEqual([{ topic: "Highlands Coffee", by: "sv" }]);
+    expect(await as(s1, `select set_my_group_topic($1, 'TT', 'Phúc Long') t`, [C])).toEqual([{ t: "Phúc Long" }]);
+    expect(await as(s1, `select set_my_group_topic($1, 'TT', '') t`, [C])).toEqual([{ t: null }]);
+    expect(await as(T1, `select topic, detail ? 'topic_by' has from class_groups where id = $1`, [G1])).toEqual([{ topic: null, has: false }]);
+    // giảng viên đặt đề tài → sinh viên không ghi đè
+    await as(T1, `update class_groups set topic = 'Đề thầy giao' where id = $1`, [G1]);
+    await expect(as(s1, `select set_my_group_topic($1, 'TT', 'Khác')`, [C])).rejects.toThrow(/giảng viên giao/);
+    await expect(as(s1, `select set_my_group_topic($1, 'TT', $2)`, [C, "x".repeat(201)])).rejects.toThrow(/200/);
+    expect(await as(T1, `select topic from class_groups where id = $1`, [G2])).toEqual([{ topic: "Đề của thầy" }]);
+  });
+});

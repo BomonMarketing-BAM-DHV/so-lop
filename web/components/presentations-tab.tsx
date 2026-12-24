@@ -28,7 +28,7 @@ const KINDS: { k: GroupKind; label: string }[] = [
 ];
 
 /** db: chỉ để trang thử nghiệm truyền dữ liệu giả; app thật dùng Supabase. */
-export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls: ClassRow; enrollments: Enrollment[]; onChanged: () => void; db?: () => Pick<SupabaseClient, "from"> }) {
+export function PresentationsTab({ cls, enrollments, onChanged, onPortal, db = sb }: { cls: ClassRow; enrollments: Enrollment[]; onChanged: () => void; onPortal?: (patch: Record<string, unknown>) => Promise<boolean>; db?: () => Pick<SupabaseClient, "from"> }) {
   const [kind, setKind] = useState<GroupKind>("TT");
   const [groups, setGroups] = useState<PGroup[] | null>(null);
   const [sessions, setSessions] = useState<Sess[]>([]);
@@ -63,6 +63,14 @@ export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls
   const teams = useMemo(() => teamRows(all, memberCount), [all, memberCount]);
   const dateOf = (no: number | null) => (no == null ? null : sessions.find((s) => s.no === no)?.date ?? null);
   const total = Math.max(cls.session_total ?? 0, sessions.length, ...all.map((g) => g.present_session ?? 0));
+
+  // Nhóm sinh viên tự ghi tên đề tài ở Cổng (0042); thầy khoá bằng portal.topic_lock.
+  const [topicLock, setTopicLock] = useState(cls.portal?.topic_lock === true);
+  async function toggleTopicLock(lock: boolean) {
+    setErr("");
+    if (!onPortal) return;
+    if (await onPortal({ topic_lock: lock })) setTopicLock(lock);
+  }
 
   async function save(g: PGroup, patch: Partial<PGroup>): Promise<boolean> {
     setErr("");
@@ -161,7 +169,11 @@ export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls
             </button>
           ))}
         </div>
-        <Button className="ml-auto" onClick={add} disabled={busy}>
+        {onPortal && <label className="ml-auto flex items-center gap-2 text-sm text-slate-300" title="Sinh viên ghi ở Cổng sinh viên → Nhóm. Không ghi đè đề tài thầy đã đặt.">
+          <input type="checkbox" className="h-4 w-4 accent-[#0f766e]" checked={!topicLock} onChange={(e) => toggleTopicLock(!e.target.checked)} />
+          Nhóm tự ghi tên đề tài
+        </label>}
+        <Button className={onPortal ? undefined : "ml-auto"} onClick={add} disabled={busy}>
           <Plus size={16} aria-hidden /> Thêm đề tài
         </Button>
       </div>
@@ -198,7 +210,8 @@ export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls
                       <tr data-row={g.id} className="border-t border-white/[0.06] align-top transition-colors duration-700 data-[flash]:bg-[#0f766e]/10 max-sm:grid max-sm:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)] max-sm:gap-2 max-sm:px-3 max-sm:py-3">
                         <td className="px-3 py-2 text-slate-400 tabular-nums max-sm:p-0 max-sm:pt-2">{i + 1}</td>
                         <td className="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
-                          <AutoText dataTopic={g.id} label={`Đề tài ${i + 1}`} value={g.topic ?? ""} rows={1} placeholder="Tên đề tài…" onSave={(v) => save(g, { topic: v || null })} />
+                          <AutoText dataTopic={g.id} label={`Đề tài ${i + 1}`} value={g.topic ?? ""} rows={1} placeholder="Tên đề tài…" onSave={(v) => save(g, { topic: v || null, ...(g.detail?.topic_by ? { detail: withoutKey(g.detail, "topic_by") } : {}) })} />
+                          {g.detail?.topic_by === "sv" && g.topic && <span className="mt-0.5 block text-xs text-teal-300">Nhóm tự ghi ở Cổng sinh viên</span>}
                         </td>
                         <td className="px-3 py-1.5 max-sm:col-start-2 max-sm:p-0">
                           <Select
@@ -383,4 +396,10 @@ function AutoText({ dataTopic, label, title, value, rows, placeholder, onSave }:
       />
     </label>
   );
+}
+
+function withoutKey(o: Record<string, unknown>, k: string): Record<string, unknown> {
+  const rest = { ...o };
+  delete rest[k];
+  return rest;
 }

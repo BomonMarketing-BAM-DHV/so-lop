@@ -199,7 +199,7 @@ export function ClassView({ classId }: { classId: string }) {
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={attEnrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
       {tab === "thuyet-trinh" && (
-        <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} />
+        <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} onPortal={savePortal} />
       )}
       {tab === "bang-tin" && <PostsTab cls={cls} />}
       {tab === "muc-rieng" && <ClassSectionsTab classId={cls.id} />}
