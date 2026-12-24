@@ -43,3 +43,15 @@ group("planChanges", () => {
     expect(ps[2].problem).toMatch(/không có buổi nào ngày 11\/12/);
   });
 });
+
+group("cảnh báo báo nghỉ nhầm buổi đã dạy", () => {
+  it("buổi đã điểm danh hoặc đã qua thì có cảnh báo", () => {
+    const c: Cls[] = [{ id: "c9", section_code: "2621701902", course_name: "Tiếp thị nội dung", sessions: [{ ...S(1, "2026-12-24"), marked: 33 }, S(2, "2026-12-31")] }];
+    const [a] = planChanges(c, [ch({ section_code: "2621701902", action: "nghi", date: "2026-12-24" })], "2026-12-24");
+    expect(a.warn).toMatch(/33 lượt điểm danh/);
+    const [b] = planChanges(c, [ch({ section_code: "2621701902", action: "nghi", date: "2026-12-31" })], "2026-12-24");
+    expect(b.warn).toBeFalsy();
+    const [d] = planChanges([{ ...c[0], sessions: [S(1, "2026-12-20")] }], [ch({ section_code: "2621701902", action: "nghi", date: "2026-12-20" })], "2026-12-24");
+    expect(d.warn).toMatch(/đã qua/);
+  });
+});

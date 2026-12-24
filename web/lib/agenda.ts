@@ -3,10 +3,11 @@ import { fetchGradeDeadlines } from "./grade-due";
 import { fetchMyItemsRange } from "./my-items";
 import { sb } from "./supabase/client";
 import { fetchSubstitutions, type Substitution } from "./substitutes";
+import { fetchMoves, mergeMoves } from "./session-moves";
 import { isMissingObject } from "./system-status";
 
 export type AgendaItem = {
-  kind: "session" | "deadline" | "task" | "grade" | "mine";
+  kind: "session" | "deadline" | "task" | "grade" | "mine" | "cancel";
   at_date: string;
   start_time: string | null;
   end_time: string | null;
@@ -33,6 +34,10 @@ export type AgendaItem = {
   location?: string | null;
   /** Dạy thay (0037): "in" = tôi dạy thay cho other_name; "out" = tôi nhờ other_name dạy buổi này */
   sub?: { role: "in" | "out"; name: string; session_id: string };
+  /** Lịch nghỉ / bù (0043). kind = "cancel": buổi nghỉ vẽ ở ngày gốc (assignment_id = id dòng nghỉ / bù, title = lý do),
+   *  makeup_date = ngày dạy bù (null = chờ bù). Buổi dạy bù: makeup_of = ngày nghỉ gốc. */
+  makeup_date?: string | null;
+  makeup_of?: string | null;
 };
 
 /** Gộp buổi dạy thay vào lịch: buổi mình nhờ thì ghi tên người dạy thay, buổi mình dạy thay thì thêm vào lịch. */
@@ -73,7 +78,7 @@ export function vnTime(ts: string | null) {
 
 /** Lịch dạy + hạn bài tập + hạn nộp điểm + hạn công việc bộ môn tôi phụ trách (chưa có bảng bộ môn thì bỏ qua). */
 export async function fetchAgendaAll(from: string, to: string): Promise<AgendaItem[]> {
-  const [agenda, tasks, grades, mine] = await Promise.all([
+  const [agenda, tasks, grades, mine, moves] = await Promise.all([
     fetchAgenda(from, to),
     sb().rpc("my_task_deadlines", { p_from: from, p_to: to }).then(({ data, error }) => {
       // Chưa có bảng bộ môn (database cũ) thì bỏ qua; lỗi khác báo ra để trang hiện "chưa tải được".
@@ -85,6 +90,8 @@ export async function fetchAgendaAll(from: string, to: string): Promise<AgendaIt
       if (isMissingObject(e)) return [];
       throw e;
     }),
+    // Lịch nghỉ / bù không đọc được thì lịch vẫn hiện như cũ (không có ô buổi nghỉ).
+    fetchMoves(from, to).catch(() => null),
   ]);
   const vnDay = (ts: string) => new Date(ts).toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10);
   const taskItems = (tasks as { task_id: string; department: string; title: string; due_at: string; status: string }[]).map((t): AgendaItem => ({
@@ -104,5 +111,5 @@ export async function fetchAgendaAll(from: string, to: string): Promise<AgendaIt
     class_id: "", section_code: "", course_name: "", session_no: null, assignment_id: m.id, title: m.title, due_at: m.starts_at,
     submitted: null, total: null, status: m.done_at ? "done" : "todo", mine_kind: m.kind, all_day: m.all_day, location: m.location,
   }));
-  return [...agenda, ...taskItems, ...gradeItems, ...mineItems].sort((a, b) => a.at_date.localeCompare(b.at_date));
+  return [...mergeMoves(agenda, moves ?? [], from, to), ...taskItems, ...gradeItems, ...mineItems].sort((a, b) => a.at_date.localeCompare(b.at_date));
 }
