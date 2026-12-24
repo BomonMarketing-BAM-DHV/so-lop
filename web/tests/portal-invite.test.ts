@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { portalInviteText, portalUrl } from "@/lib/portal-invite";
+import { groupPickText, portalInviteText, portalUrl } from "@/lib/portal-invite";
 
 describe("tin mời vào Cổng sinh viên", () => {
   it("ghép đúng link /sv", () => {
@@ -19,5 +19,21 @@ describe("tin mời vào Cổng sinh viên", () => {
   });
   it("không có tên lớp vẫn đọc được", () => {
     expect(portalInviteText("https://x.app").split("\n")[0]).toBe("Các bạn vào Cổng sinh viên tại: https://x.app/sv");
+  });
+});
+
+describe("tin gửi lớp khi mở tự chọn nhóm", () => {
+  it("có link, giới hạn, danh sách nhóm trưởng (bỏ nhóm chưa có nhóm trưởng)", () => {
+    const t = groupPickText("https://x.app", { className: "IMC – 01", kindLabel: "nhóm thuyết trình", max: 6, groups: [{ name: "Nhóm 1", leader: "Trần An" }, { name: "Nhóm 2", leader: null }] });
+    expect(t).toContain("lớp IMC – 01");
+    expect(t).toContain("https://x.app/sv");
+    expect(t).toContain("tối đa 6 bạn");
+    expect(t).toContain("Nhóm 1: Trần An");
+    expect(t).not.toContain("Nhóm 2:");
+  });
+  it("không giới hạn, chưa có nhóm trưởng thì chỉ có lời mời", () => {
+    const t = groupPickText("https://x.app", { kindLabel: "nhóm cuối kỳ", max: null, groups: [] });
+    expect(t.split("\n")).toHaveLength(1);
+    expect(t).not.toContain("tối đa");
   });
 });

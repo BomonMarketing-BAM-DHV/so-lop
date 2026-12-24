@@ -1,12 +1,14 @@
 "use client";
 // Quản lý nhóm Giữa kỳ (TT) và Cuối kỳ (CK): thêm nhóm, đặt đề tài, chấm điểm nhóm
-// (tự áp cho mọi thành viên), chia sinh viên tự động (đều theo MSSV hoặc ngẫu nhiên), xoá nhóm.
+// (tự áp cho mọi thành viên), chia sinh viên tự động (đều theo MSSV hoặc ngẫu nhiên), xoá nhóm,
+// và cho sinh viên tự chọn nhóm ở Cổng sinh viên (group-pick-setup.tsx).
 import { Percent, Plus, Shuffle, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { fmt } from "@/lib/grading/words";
 import { sb, viError } from "@/lib/supabase/client";
 import { n, type Enrollment, type Group, type GroupKind } from "@/lib/types";
 import { CellInput } from "./grade-cells";
+import { GroupPickSetup } from "./group-pick-setup";
 import { Badge, Button, cx, Dialog, ErrorText, Input, Notice } from "./ui";
 
 const KINDS: { k: GroupKind; label: string }[] = [
@@ -14,9 +16,12 @@ const KINDS: { k: GroupKind; label: string }[] = [
   { k: "CK", label: "Nhóm Cuối kỳ (Tiểu luận)" },
 ];
 
-export function GroupManager({ onClose, classId, enrollments, groupsOf, setGroups, setEnrollments, addGroup, saveGroupField, err, afterBulk }: {
+export function GroupManager({ onClose, classId, classLabel, portal, onPortal, enrollments, groupsOf, setGroups, setEnrollments, addGroup, saveGroupField, err, afterBulk }: {
   onClose: () => void;
   classId: string;
+  classLabel: string;
+  portal: Record<string, unknown>;
+  onPortal?: (patch: Record<string, unknown>) => Promise<boolean>;
   enrollments: Enrollment[];
   groupsOf: Record<GroupKind, Group[]>;
   setGroups: (f: (g: Group[]) => Group[]) => void;
@@ -117,6 +122,11 @@ export function GroupManager({ onClose, classId, enrollments, groupsOf, setGroup
             <Shuffle size={16} /> {busy ? "Đang chia…" : "Chia nhóm tự động"}
           </Button>
         </div>
+
+        {onPortal && (
+          <GroupPickSetup key={kind} classId={classId} classLabel={classLabel} kind={kind} enrollments={enrollments} groups={list}
+            portal={portal} onPortal={onPortal} afterBulk={afterBulk} />
+        )}
 
         <ErrorText>{myErr || err}</ErrorText>
         <Notice>{info}</Notice>

@@ -25,3 +25,15 @@ export function portalInviteText(origin: string, className?: string | null, prec
     "Quên mật khẩu thì nhắn giảng viên để đặt lại.",
   ].join("\n");
 }
+
+/** Tin gửi lớp khi mở cho sinh viên tự chọn nhóm (Bảng điểm → Quản lý nhóm → Sinh viên tự chọn nhóm). */
+export function groupPickText(origin: string, o: { className?: string | null; kindLabel: string; max: number | null; groups: { name: string; leader: string | null }[] }) {
+  const lines = [`Các bạn${o.className ? ` lớp ${o.className}` : ""} vào Cổng sinh viên tại: ${portalUrl(origin)} → mục "Nhóm" để tự chọn ${o.kindLabel}.`];
+  if (o.max) lines.push(`Mỗi nhóm tối đa ${o.max} bạn, tính cả nhóm trưởng. Nhóm đủ người thì app không cho vào thêm.`);
+  const led = o.groups.filter((g) => g.leader);
+  if (led.length) {
+    lines.push("", "Nhóm trưởng (đã có tên trong nhóm, không cần chọn lại):", ...led.map((g) => `${g.name}: ${g.leader}`));
+    lines.push("", "Các bạn hỏi nhóm trưởng số nhóm rồi vào đúng nhóm nhé.");
+  }
+  return lines.join("\n");
+}

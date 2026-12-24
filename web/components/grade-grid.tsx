@@ -25,6 +25,8 @@ type Props = {
   reloadGrades: () => Promise<void>;
   reloadGroups: () => Promise<void>;
   reloadEnrollments: () => Promise<void>;
+  /** Lưu cờ Cổng sinh viên (classes.portal) — dùng cho "Sinh viên tự chọn nhóm" trong Quản lý nhóm. */
+  onPortal?: (patch: Record<string, unknown>) => Promise<boolean>;
 };
 
 type NumField = "tt_pct" | "ck_pct" | "bonus_kk" | "minus_pts";
@@ -35,7 +37,7 @@ const f2 = (v: number | null | undefined) => fmt(v, 2);
 const lastName = (s: string) => s.trim().split(/\s+/).at(-1) ?? "";
 const SEP = "border-r border-white/10";
 
-export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, reloadGrades, reloadGroups, reloadEnrollments }: Props) {
+export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, reloadGrades, reloadGroups, reloadEnrollments, onPortal }: Props) {
   const [fullBusy, setFullBusy] = useState(false);
   const { profile } = useAuth();
   const [q, setQ] = useState("");
@@ -509,6 +511,9 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
         <GroupManager
           onClose={() => setManaging(false)}
           classId={cls.id}
+          classLabel={[cls.courses?.name, cls.section_code].filter(Boolean).join(" – ")}
+          portal={cls.portal ?? {}}
+          onPortal={onPortal}
           enrollments={enrollments}
           groupsOf={groupsOf}
           setGroups={setGroups}

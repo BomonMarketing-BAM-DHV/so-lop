@@ -2,6 +2,11 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Bước 55: Quét QR trong Cổng sinh viên, sinh viên tự chọn nhóm (migration 0039)
+- Quét QR: nút "Quét mã điểm danh" trong Cổng (lớp bật QR) mở camera sau ngay trong app, đọc mã bằng BarcodeDetector (Chrome Android) hoặc `jsqr` (Safari iPhone, chỉ tải khi bấm), gọi `qr_checkin` như cũ. Không mở được camera thì chụp ảnh mã. Thêm thư viện `jsqr` 1.4.0 (không có thư viện phụ thuộc).
+- 0039: `set_group_leader`, `group_pick_board`, `pick_my_group`; cấu hình `portal.self_register / pick_kind / pick_max / pick_both`. Giảng viên: Bảng điểm → Quản lý nhóm → "Sinh viên tự chọn nhóm" (số nhóm, tối đa, nhóm trưởng, Mở / Khoá, chép tin gửi lớp). Cài đặt lớp có thêm công tắc "Cho sinh viên tự chọn nhóm".
+- Kiểm thử: khối 0039 trong `tests/db.test.ts`, `tests/qr-link.test.ts`, `tests/portal-invite.test.ts`. Chưa thử camera trên điện thoại thật.
+
 ## 2026-12-22 · Claude B — Bước 54: Dạy thay (migration 0037)
 - 0037: bảng `session_substitutes` (buổi → giảng viên dạy thay, cùng bộ môn như chuyển lớp). Hàm `session_substitute_set` / `session_substitute_clear` (chủ lớp nhờ / huỷ, người dạy thay từ chối; chuông loại `class`), `my_substitutions(từ, đến)` (cả 2 chiều, kèm tiết), `sub_session_roster`, `sub_mark_attendance`, `sub_set_session_topic` (chỉ đúng buổi được nhờ). Không mở RLS bảng lớp cho người dạy thay.
 - Giao diện: tab Buổi học tick buổi → "Nhờ dạy thay"; Thời khoá biểu, Hôm nay, Lên lớp, Kế hoạch gộp buổi dạy thay (`mergeSubstitutions` trong `lib/agenda.ts`); trang `/day-thay` (điểm danh 1 chạm, nội dung buổi, danh sách nhờ / huỷ, tổng tiết + Xuất Excel để kê khai).
