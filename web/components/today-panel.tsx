@@ -73,7 +73,7 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
           {sessions.map((s) => (
             <li key={`${s.class_id}-${s.session_no}`}>
               <Link href={sessionHref(s, "diem-danh")} className="flex items-center gap-2 rounded-xl bg-cyan-500/[0.08] px-3 py-2 text-sm ring-1 ring-cyan-300/20 hover:bg-cyan-500/15">
-                <span className="w-24 shrink-0 tabular-nums text-cyan-100">{timeOf(s)}</span>
+                {timeOf(s) && <span className="w-[5.5rem] shrink-0 tabular-nums text-cyan-100 sm:w-24">{timeOf(s)}</span>}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-bold text-slate-50">{s.course_name || s.section_code}</span>
                   <span className="block truncate text-xs text-slate-300"><span className="font-mono">{s.section_code}</span>{s.session_no ? ` · buổi ${s.session_no}` : ""}{s.sub ? (s.sub.role === "in" ? ` · dạy thay cho ${s.sub.name}` : ` · nhờ ${s.sub.name} dạy thay`) : ""}</span>

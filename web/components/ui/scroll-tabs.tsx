@@ -4,7 +4,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "./cx";
 
-export function ScrollTabs({ label, active, tablist, className, children }: { label: string; active: string; tablist?: boolean; className?: string; children: ReactNode }) {
+/** wrap: điện thoại xếp các tab thành nhiều hàng chia đều (dùng cho thanh ít mục, ≤ 6), không phải vuốt ngang. */
+export function ScrollTabs({ label, active, tablist, wrap, className, children }: { label: string; active: string; tablist?: boolean; wrap?: boolean; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const [edge, setEdge] = useState({ left: false, right: false });
   const measure = useCallback(() => {
@@ -22,7 +23,7 @@ export function ScrollTabs({ label, active, tablist, className, children }: { la
   const nudge = (d: number) => ref.current?.scrollBy({ left: d * ref.current.clientWidth * 0.7, behavior: "smooth" });
   return (
     <div className={cx("relative", className)}>
-      <nav ref={ref} onScroll={measure} className="mirror flex gap-1 overflow-x-auto rounded-2xl p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={label} role={tablist ? "tablist" : undefined}>
+      <nav ref={ref} onScroll={measure} className={cx("mirror flex gap-1 overflow-x-auto rounded-2xl p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", wrap && "max-sm:flex-wrap max-sm:[&>*]:flex-[1_1_auto] max-sm:[&>*]:justify-center")} aria-label={label} role={tablist ? "tablist" : undefined}>
         {children}
       </nav>
       {edge.left && (

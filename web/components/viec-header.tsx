@@ -27,7 +27,7 @@ export function ViecHeader({ title }: { title: string }) {
   return (
     <div className="mb-4 space-y-3">
       <h1 className="text-xl font-semibold">{title}</h1>
-      <ScrollTabs label="Mục Việc của tôi" active={path} className="w-full sm:w-fit">
+      <ScrollTabs label="Mục Việc của tôi" active={path} wrap className="w-full sm:w-fit">
         {VIEC_TABS.map((t) => {
           const on = path === t.href;
           return (

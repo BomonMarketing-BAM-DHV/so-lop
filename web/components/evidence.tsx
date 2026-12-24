@@ -340,7 +340,7 @@ export function EvidenceStore({ uid }: { uid: string }) {
       <PendingTags onChanged={load} />
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => setAdding((v) => !v)}><Upload size={15} aria-hidden /> Thêm minh chứng riêng</Button>
-        <label className="relative min-w-0 flex-1">
+        <label className="relative min-w-[min(100%,16rem)] flex-1">
           <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" aria-hidden />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên, ghi chú, tên việc…" className="pl-9" aria-label="Tìm minh chứng" />
         </label>
