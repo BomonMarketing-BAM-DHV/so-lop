@@ -11,8 +11,6 @@ import { APP_NAME } from "@/lib/brand";
 import { getFx } from "@/lib/fx";
 import { cx } from "./ui";
 
-const INK = "text-[#16181d]";
-
 export type LandingProps<M extends string> = {
   /** Tên trang ở góc trái, vd "Cổng sinh viên" */
   label: string;
@@ -92,8 +90,8 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
     still ? {} : { initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.6, delay } };
 
   return (
-    <div className={cx("relative min-h-dvh overflow-x-hidden bg-[#fbfbf9] antialiased selection:bg-[#ccebe7] selection:text-[#134e4a]", INK)}>
-      <MotionBackdrop still={still} />
+    <div className={cx("relative min-h-dvh overflow-x-hidden bg-[#041615] antialiased selection:bg-[#5eead4]/40 selection:text-[#fff]", "text-[#f5f7f6]")}>
+      <AuroraBackdrop still={still} />
 
       {/* Thanh trên trong suốt */}
       <header className="fixed inset-x-0 top-0 z-20 flex items-center justify-between px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-8 sm:pb-4">
@@ -102,7 +100,7 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
             <Icon size={18} />
           </span>
           <span className="text-[21px] font-semibold tracking-tight sm:text-[24px]">{APP_NAME}</span>
-          <span className="mb-1 text-[20px] leading-none font-medium text-[#0f766e] sm:text-[22px]" aria-hidden>
+          <span className="mb-1 text-[20px] leading-none font-medium text-[#5eead4] sm:text-[22px]" aria-hidden>
             &#10033;
           </span>
         </Link>
@@ -124,16 +122,16 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
           aria-expanded={menu}
           onClick={() => setMenu((v) => !v)}
         >
-          <span className={cx("h-[2px] w-6 bg-[#16181d] transition-all duration-300", menu && "translate-y-[7px] rotate-45")} />
-          <span className={cx("h-[2px] w-6 bg-[#16181d] transition-all duration-300", menu && "opacity-0")} />
-          <span className={cx("h-[2px] w-6 bg-[#16181d] transition-all duration-300", menu && "-translate-y-[7px] -rotate-45")} />
+          <span className={cx("h-[2px] w-6 bg-[#fff] transition-all duration-300", menu && "translate-y-[7px] rotate-45")} />
+          <span className={cx("h-[2px] w-6 bg-[#fff] transition-all duration-300", menu && "opacity-0")} />
+          <span className={cx("h-[2px] w-6 bg-[#fff] transition-all duration-300", menu && "-translate-y-[7px] -rotate-45")} />
         </button>
       </header>
 
       {/* Menu điện thoại phủ cả màn hình */}
       <div
         className={cx(
-          "fixed inset-0 z-[15] flex flex-col justify-center gap-6 bg-[#fbfbf9]/95 px-8 text-[28px] font-medium tracking-tight backdrop-blur-sm transition-opacity duration-300 md:hidden",
+          "fixed inset-0 z-[15] flex flex-col justify-center gap-6 bg-[#041615]/95 px-8 text-[28px] font-medium tracking-tight backdrop-blur-sm transition-opacity duration-300 md:hidden",
           menu ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
         aria-hidden={!menu}
@@ -141,27 +139,27 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
         {p.nav.map((n) => (
           <button key={n.mode} type="button" tabIndex={menu ? 0 : -1} className="text-left" onClick={() => goLogin(n.mode)}>{n.label}</button>
         ))}
-        <Link href={p.other.href} tabIndex={menu ? 0 : -1} className="text-[20px] text-[#5b6168] underline underline-offset-4">{p.other.label}</Link>
+        <Link href={p.other.href} tabIndex={menu ? 0 : -1} className="text-[20px] text-[#fff]/70 underline underline-offset-4">{p.other.label}</Link>
       </div>
 
       <main className="relative z-10 mx-auto grid w-full max-w-6xl items-center gap-10 px-6 pt-28 pb-[calc(2.5rem+env(safe-area-inset-bottom))] lg:min-h-dvh lg:grid-cols-[1.15fr_1fr] lg:gap-14 lg:py-24">
         <section>
           <motion.div {...fade(0)}>
-            <h1 className="mb-6 min-h-[2.2em] text-[44px] leading-[1.08] font-normal tracking-tight whitespace-pre-wrap select-none sm:text-6xl lg:text-[72px]" aria-label={headline.replace("\n", " ")}>
+            <h1 className="mb-6 min-h-[2.2em] text-[46px] leading-[1.04] font-medium tracking-[-0.03em] whitespace-pre-wrap select-none sm:text-7xl lg:text-[84px] drop-shadow-[0_8px_40px_rgba(20,184,166,0.25)]" aria-label={headline.replace("\n", " ")}>
               <span aria-hidden>
                 {displayed}
-                {!done && <span className="animate-blink ml-[2px] inline-block h-[1em] w-[2px] bg-[#16181d] align-middle" />}
+                {!done && <span className="animate-blink ml-[3px] inline-block h-[0.95em] w-[3px] bg-[#5eead4] align-middle" />}
               </span>
             </h1>
           </motion.div>
 
           <motion.div {...fade(0.1)}>
-            <p className="mb-10 max-w-xl text-lg leading-relaxed text-[#5b6168] md:text-xl">{p.description}</p>
+            <p className="mb-10 max-w-xl text-lg leading-relaxed text-[#fff]/75 md:text-xl">{p.description}</p>
           </motion.div>
 
           <motion.div {...fade(0.2)}>
             <h2 className="mb-1 text-2xl font-medium tracking-tight">{p.question}</h2>
-            <p className="mb-5 text-[#6b7280]">Chọn một hoặc nhiều việc</p>
+            <p className="mb-5 text-[#fff]/60">Chọn một hoặc nhiều việc</p>
             <div className="flex flex-wrap gap-2.5">
               {tasks.map((t) => {
                 const on = picked.includes(t);
@@ -175,8 +173,8 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
                     className={cx(
                       "inline-flex min-h-11 items-center gap-1.5 rounded-full px-5 py-2.5 text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
                       on
-                        ? "bg-[#134e4a] text-[#fff] shadow-md shadow-[#134e4a]/10"
-                        : "border border-[#e4e4e0] bg-[#fff] text-[#134e4a] hover:bg-[#f1f3f1]",
+                        ? "bg-[#5eead4] text-[#042f2e] shadow-[0_0_30px_rgba(94,234,212,0.45)]"
+                        : "border border-[#fff]/20 bg-[#fff]/[0.08] text-[#fff] hover:bg-[#fff]/15 md:backdrop-blur-md",
                     )}
                   >
                     <AnimatePresence initial={false}>
@@ -207,7 +205,7 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
                     initial={still ? false : { opacity: 0 }}
                     animate={{ opacity: 0.6 }}
                     exit={still ? undefined : { opacity: 0 }}
-                    className="pt-2 text-sm text-[#5b6168] italic"
+                    className="pt-2 text-sm text-[#fff]/80 italic"
                   >
                     Bấm vào các việc ở trên để chọn.
                   </motion.p>
@@ -220,14 +218,14 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
                     transition={{ type: "spring", stiffness: 260, damping: 26 }}
                     className="overflow-hidden"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e4e4e0] bg-[#fafbf9] px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#fff]/15 bg-[#fff]/10 px-4 py-3 md:backdrop-blur-md">
                       <p className="text-sm">
                         Đăng nhập để: <b className="font-semibold">{picked.join(", ")}</b>
                       </p>
                       <button
                         type="button"
                         onClick={() => goLogin()}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold tracking-wide text-[#0f766e] uppercase hover:underline"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold tracking-wide text-[#5eead4] uppercase hover:underline"
                       >
                         {p.ctaLabel} <ArrowRight size={14} />
                       </button>
@@ -275,6 +273,42 @@ export function MotionBackdrop({ still, contained }: { still: boolean; contained
       <div className="sv-blob sv-blob-b" />
       <div className="sv-blob sv-blob-c" />
       <div className="sv-dots absolute inset-0" />
+    </div>
+  );
+}
+
+/** Nền "điện ảnh" (24/12/2026, thầy Kiên muốn ấn tượng hơn): nền tối xanh ngọc, các quầng sáng màu (ngọc, tím, hổ phách, hồng)
+ *  trôi và xoay chậm, một vệt sáng quét chéo, hạt nhiễu như phim. Chỉ CSS gradient + transform (không video, không canvas, không blur).
+ *  Máy có chuột: các quầng nhích theo con trỏ. still: đứng yên. contained: nằm trong khung thay vì phủ cả màn hình. */
+export function AuroraBackdrop({ still, contained }: { still: boolean; contained?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || still || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let raf = 0;
+    const onMove = (e: MouseEvent) => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        el.style.setProperty("--mx", (e.clientX / window.innerWidth - 0.5).toFixed(3));
+        el.style.setProperty("--my", (e.clientY / window.innerHeight - 0.5).toFixed(3));
+      });
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      cancelAnimationFrame(raf);
+    };
+  }, [still]);
+  return (
+    <div ref={ref} aria-hidden className={cx("aurora pointer-events-none inset-0 z-0 overflow-hidden", contained ? "absolute" : "fixed", still && "aurora-still")}>
+      <div className="aurora-blob aurora-a" />
+      <div className="aurora-blob aurora-b" />
+      <div className="aurora-blob aurora-c" />
+      <div className="aurora-blob aurora-d" />
+      <div className="aurora-beam" />
+      <div className="aurora-grain" />
+      <div className="aurora-vignette" />
     </div>
   );
 }
