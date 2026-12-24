@@ -2,11 +2,63 @@
 import { useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
-import { Sparkles } from "lucide-react";
-import { Button, Card, ErrorText, Field, Input, Notice } from "./ui";
+import { Presentation, Sparkles } from "lucide-react";
+import { MotionLanding } from "./motion-landing";
+import { Button, Card, cx, ErrorText, Field, Input, Notice } from "./ui";
 
+export type TeacherLoginMode = "login" | "signup";
+const EMAIL_INPUT_ID = "gv-email";
+const TASKS = ["Điểm danh", "Nhập điểm", "Giao bài", "Lịch dạy", "Việc bộ môn"] as const;
+
+/** Trang giảng viên khi chưa đăng nhập: trang mở đầu theo phong cách mẫu MotionSites (24/12/2026). */
 export function LoginForm() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  return (
+    <MotionLanding<TeacherLoginMode>
+      label="Trang giảng viên"
+      icon={Presentation}
+      homeHref="/"
+      headline={"Chào thầy cô,\nlớp đã sẵn sàng."}
+      description={
+        <>
+          Điểm danh, nhập điểm, giao bài và theo dõi lịch dạy, việc của bộ môn ở cùng một chỗ.
+          <br className="hidden sm:block" /> Dùng được trên máy tính lẫn điện thoại.
+        </>
+      }
+      question="Hôm nay thầy cô cần làm gì?"
+      tasks={TASKS}
+      ctaLabel="Đăng nhập"
+      nav={[
+        { label: "Đăng nhập", mode: "login" },
+        { label: "Tạo tài khoản", mode: "signup" },
+      ]}
+      other={{ label: "Cổng sinh viên", href: "/sv" }}
+      initialMode="login"
+      focusId={EMAIL_INPUT_ID}
+      card={(mode, setMode) => (
+        <LoginCard className="w-full max-w-md shadow-[0_20px_50px_rgba(15,23,42,0.08)]" title="Vào trang giảng viên" mode={mode} onModeChange={setMode} />
+      )}
+    />
+  );
+}
+
+/** Thẻ đăng nhập / tạo tài khoản giảng viên. Có title: nằm trong trang mở đầu nên tiêu đề dùng h2. */
+export function LoginCard({
+  className,
+  mode: outer,
+  onModeChange,
+  title,
+}: {
+  className?: string;
+  mode?: TeacherLoginMode;
+  onModeChange?: (m: TeacherLoginMode) => void;
+  title?: string;
+}) {
+  const [own, setOwn] = useState<TeacherLoginMode>("login");
+  const mode = outer ?? own;
+  const setMode = (m: TeacherLoginMode) => {
+    setOwn(m);
+    onModeChange?.(m);
+  };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -40,52 +92,50 @@ export function LoginForm() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center p-4">
-      <Card className="w-full max-w-sm p-6">
-        <div className="flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#0f766e] text-[#fff]"><Sparkles size={18} /></span>
-          <h1 className="text-xl font-semibold">{APP_NAME}</h1>
-        </div>
-        <p className="mt-2 text-sm text-slate-300">{mode === "login" ? "Đăng nhập trang giảng viên" : "Tạo tài khoản giảng viên (bằng đúng email được quản trị mời)"}</p>
-        <form onSubmit={submit} className="mt-5 space-y-4">
-          {mode === "signup" && (
-            <Field label="Họ tên">
-              <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-            </Field>
-          )}
-          <Field label="Email">
-            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+    <Card className={cx("p-6", className)}>
+      <div className="flex items-center gap-2">
+        <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#0f766e] text-[#fff]"><Sparkles size={18} /></span>
+        {title ? <h2 className="text-lg font-semibold">{title}</h2> : <h1 className="text-xl font-semibold">{APP_NAME}</h1>}
+      </div>
+      <p className="mt-2 text-sm text-slate-300">{mode === "login" ? "Đăng nhập trang giảng viên" : "Tạo tài khoản giảng viên (bằng đúng email được quản trị mời)"}</p>
+      <form onSubmit={submit} className="mt-5 space-y-4">
+        {mode === "signup" && (
+          <Field label="Họ tên">
+            <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
           </Field>
-          <Field label="Mật khẩu" hint={mode === "signup" ? "Ít nhất 6 ký tự." : undefined}>
-            <Input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-            />
-          </Field>
-          <ErrorText>{err}</ErrorText>
-          <Notice>{info}</Notice>
-          <Button type="submit" disabled={busy} className="w-full">
-            {busy ? "Đang xử lý…" : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
-          </Button>
-        </form>
-        <button
-          className="mt-4 w-full text-center text-sm text-cyan-300 hover:underline"
-          onClick={() => {
-            setMode(mode === "login" ? "signup" : "login");
-            setErr("");
-            setInfo("");
-          }}
-        >
-          {mode === "login" ? "Chưa có tài khoản? Tạo tài khoản" : "Đã có tài khoản? Đăng nhập"}
-        </button>
-        <p className="mt-3 text-center text-xs text-slate-400">
-          Sinh viên? <a href="/sv" className="text-cyan-300 hover:underline">Vào Cổng sinh viên (đăng nhập bằng MSSV)</a>
-        </p>
-      </Card>
-    </main>
+        )}
+        <Field label="Email">
+          <Input id={EMAIL_INPUT_ID} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        </Field>
+        <Field label="Mật khẩu" hint={mode === "signup" ? "Ít nhất 6 ký tự." : undefined}>
+          <Input
+            type="password"
+            required
+            minLength={6}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
+          />
+        </Field>
+        <ErrorText>{err}</ErrorText>
+        <Notice>{info}</Notice>
+        <Button type="submit" disabled={busy} className="w-full">
+          {busy ? "Đang xử lý…" : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
+        </Button>
+      </form>
+      <button
+        className="mt-4 w-full text-center text-sm text-cyan-300 hover:underline"
+        onClick={() => {
+          setMode(mode === "login" ? "signup" : "login");
+          setErr("");
+          setInfo("");
+        }}
+      >
+        {mode === "login" ? "Chưa có tài khoản? Tạo tài khoản" : "Đã có tài khoản? Đăng nhập"}
+      </button>
+      <p className="mt-3 text-center text-xs text-slate-400">
+        Sinh viên? <a href="/sv" className="text-cyan-300 hover:underline">Vào Cổng sinh viên (đăng nhập bằng MSSV)</a>
+      </p>
+    </Card>
   );
 }
