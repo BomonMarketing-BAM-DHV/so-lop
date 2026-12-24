@@ -2585,4 +2585,5 @@ describe("0044: nộp bổ sung", () => {
     await as(SV, `select * from submit_assignment($1, $2::jsonb, null)`, [A, JSON.stringify([{ path: p("e.pdf"), name: "e.pdf", size: 10 }])]);
     expect((await as<{ n: number }>(T1, `select jsonb_array_length(files) n from submissions where assignment_id = $1 limit 1`, [A]))[0].n).toBe(1);
   });
+
 });
