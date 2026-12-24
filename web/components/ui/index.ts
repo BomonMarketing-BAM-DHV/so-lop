@@ -12,3 +12,4 @@ export { Spinner, Skeleton, ErrorText, Notice } from "./feedback";
 export { LoadError } from "./load-error";
 export { FoldCard } from "./fold-card";
 export { ScrollTabs } from "./scroll-tabs";
+export { SectionNav, type SectionItem } from "./section-nav";

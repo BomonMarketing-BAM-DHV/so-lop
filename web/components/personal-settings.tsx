@@ -136,13 +136,13 @@ function NameSection() {
   return (
     <Card dense className="space-y-3 p-5">
       <h2 className="flex items-center gap-2 font-semibold"><UserRound size={18} className="text-cyan-300" aria-hidden /> Tên hiển thị</h2>
-      <form onSubmit={save} className="flex flex-wrap items-end gap-2">
-        <div className="min-w-60 flex-1">
-          <Field label="Họ tên" hint="Hiện ở góc trên màn hình, danh sách thành viên bộ môn và phiếu điểm Excel. Mỗi người chỉ sửa được tên của mình.">
-            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="VD: Trần Xuân Hoàng Hải" />
-          </Field>
+      <form onSubmit={save} className="space-y-1.5">
+        <label htmlFor="ten-hien-thi" className="block text-sm text-slate-200">Họ tên</label>
+        <div className="flex flex-wrap gap-2">
+          <Input id="ten-hien-thi" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="VD: Trần Xuân Hoàng Hải" className="min-w-0 flex-[1_1_14rem] sm:max-w-md" />
+          <Button type="submit" className="max-sm:flex-1" disabled={busy || name.trim() === (profile?.full_name ?? "")}>{busy ? "Đang lưu…" : "Lưu"}</Button>
         </div>
-        <Button type="submit" disabled={busy || name.trim() === (profile?.full_name ?? "")}>{busy ? "Đang lưu…" : "Lưu"}</Button>
+        <p className="text-xs text-slate-400">Hiện ở góc trên màn hình, danh sách thành viên bộ môn và phiếu điểm Excel. Mỗi người chỉ sửa được tên của mình.</p>
       </form>
       <ErrorText>{err}</ErrorText>
       <Notice>{info}</Notice>

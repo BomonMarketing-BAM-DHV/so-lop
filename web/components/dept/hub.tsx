@@ -1,13 +1,13 @@
 "use client";
 // Trang Bộ môn: chọn bộ môn, các tab Tổng quan · Công việc · Học kỳ & phân công · Chương trình đào tạo · Lịch làm việc · Tài liệu · Minh chứng & kê khai (trưởng bộ môn) · Thành viên.
 import { AnimatePresence, motion } from "framer-motion";
-import { Building2, Pencil, Plus } from "lucide-react";
+import { BookOpen, Building2, CalendarDays, FolderOpen, LayoutDashboard, ListTodo, Pencil, Plus, ShieldCheck, Users, UsersRound } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Department, Member } from "@/lib/dept";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
-import { Button, Card, cx, Dialog, ErrorText, Field, Input, LoadError, ScrollTabs, Select, Spinner, Textarea } from "../ui";
+import { Button, Card, Dialog, ErrorText, Field, Input, LoadError, SectionNav, Select, Spinner, Textarea } from "../ui";
 import { DeptCalendar } from "./calendar";
 import { DocsLibrary } from "./docs";
 import { EvidenceSummary } from "./evidence-summary";
@@ -28,6 +28,10 @@ const TABS: { k: DeptTab; label: string }[] = [
   { k: "minh-chung", label: "Minh chứng & kê khai" },
   { k: "thanh-vien", label: "Thành viên" },
 ];
+const DEPT_ICONS: Record<DeptTab, typeof Users> = {
+  "tong-quan": LayoutDashboard, "cong-viec": ListTodo, "hoc-ky": UsersRound, ctdt: BookOpen,
+  lich: CalendarDays, "tai-lieu": FolderOpen, "minh-chung": ShieldCheck, "thanh-vien": Users,
+};
 const LAST = "solop.dept";
 
 export function DepartmentHub() {
@@ -160,14 +164,8 @@ export function DepartmentHub() {
       </div>
       {dept?.description && <p className="max-w-3xl whitespace-pre-wrap text-sm text-slate-300">{dept.description}</p>}
 
-      <ScrollTabs label="Mục bộ môn" active={activeTab} tablist className="w-full sm:w-fit">
-        {tabs.map((t) => (
-          <button key={t.k} role="tab" aria-selected={activeTab === t.k} onClick={() => setTab(t.k)}
-            className={cx("min-h-10 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm", activeTab === t.k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}>
-            {t.label}
-          </button>
-        ))}
-      </ScrollTabs>
+      <SectionNav label="Mục bộ môn" active={activeTab} tablist onSelect={(k) => setTab(k as DeptTab)} className="w-full sm:w-fit sm:max-w-full"
+        items={tabs.map((t) => ({ key: t.k, label: t.label, icon: DEPT_ICONS[t.k] }))} />
       <ErrorText>{err}</ErrorText>
 
       {!ctx ? (

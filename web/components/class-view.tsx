@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, ChevronDown, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, ListChecks, Megaphone, Settings, Sheet, SlidersHorizontal, UserCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
@@ -20,7 +20,7 @@ import { ClassTabsEditor } from "./class-tabs-editor";
 import { applyTabs, useTabPrefs } from "@/lib/class-layout";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
-import { Badge, Button, Card, cx, ErrorText, ScrollTabs, Spinner } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, SectionNav, Spinner } from "./ui";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
@@ -39,6 +39,10 @@ const TABS = [
   { key: "muc-rieng", label: "Mục riêng" },
   { key: "cai-dat", label: "Cài đặt" },
 ] as const;
+const TAB_ICONS: Record<string, typeof Users> = {
+  diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "bang-tin": Megaphone, "bai-tap": FileText,
+  don: Inbox, "xac-nhan": BadgeCheck, "tien-trinh": ListChecks, "muc-rieng": LayoutList, "cai-dat": Settings,
+};
 
 const byCode = (a: Enrollment, b: Enrollment) => a.students.student_code.localeCompare(b.students.student_code, "vi", { numeric: true });
 
@@ -127,28 +131,22 @@ export function ClassView({ classId }: { classId: string }) {
       </div>
 
       <div className="flex items-center gap-1">
-      <div className="min-w-0 flex-1">
-      <ScrollTabs label="Các mục của lớp" active={tab}>
-        {applyTabs(TABS, tabPrefs, { keep: tab }).map((t) => (
-          <button
-            key={t.key}
-            aria-current={tab === t.key ? "page" : undefined}
-            onClick={() => setTab(t.key)}
-            className={cx(
-              "min-h-10 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition-colors",
-              tab === t.key ? "bg-violet-500/25 text-violet-50 ring-1 ring-inset ring-violet-300/40" : "text-slate-200 hover:bg-white/[0.06] hover:text-white",
-            )}
-          >
-            {t.label}
-            {t.key === "don" && pending > 0 && <Badge tone="amber" className="ml-1.5">{pending}</Badge>}
-          </button>
-        ))}
-      </ScrollTabs>
-      </div>
-      <button type="button" onClick={() => setEditTabs(true)} title="Đổi tên, thứ tự, ẩn các thẻ" aria-label="Tuỳ chỉnh các thẻ của lớp"
-        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">
-        <SlidersHorizontal size={17} aria-hidden />
-      </button>
+        <SectionNav
+          label="Các mục của lớp"
+          className="flex-1"
+          active={tab}
+          onSelect={setTab}
+          items={applyTabs(TABS, tabPrefs, { keep: tab }).map((t) => ({
+            key: t.key,
+            label: t.label,
+            icon: TAB_ICONS[t.key],
+            badge: t.key === "don" && pending > 0 ? <Badge tone="amber">{pending}</Badge> : undefined,
+          }))}
+        />
+        <button type="button" onClick={() => setEditTabs(true)} title="Đổi tên, thứ tự, ẩn các thẻ" aria-label="Tuỳ chỉnh các thẻ của lớp"
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 sm:h-10 sm:w-10">
+          <SlidersHorizontal size={17} aria-hidden />
+        </button>
       </div>
       {editTabs && <ClassTabsEditor tabs={TABS} prefs={tabPrefs} onClose={() => setEditTabs(false)} />}
 
@@ -203,7 +201,26 @@ export function ClassView({ classId }: { classId: string }) {
       {tab === "sv" && <ErrorText>{accounts.err}</ErrorText>}
       {tab === "sv" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <Card dense className="overflow-hidden">
+          {/* Điện thoại: danh sách thẻ, không phải kéo ngang bảng */}
+          <Card dense className="overflow-hidden sm:hidden">
+            <ul className="divide-y divide-white/[0.06]">
+              {enrollments.map((e, i) => (
+                <li key={e.id} className="flex items-start gap-3 px-3 py-2.5">
+                  <span className="w-6 shrink-0 pt-0.5 text-right text-xs text-slate-400 tabular-nums">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium text-slate-50">{e.students.full_name}</div>
+                    <div className="flex flex-wrap gap-x-2 text-xs text-slate-400">
+                      <span className="font-mono">{e.students.student_code}</span>
+                      {e.students.phone && <a href={`tel:${e.students.phone}`} className="text-cyan-300">{e.students.phone}</a>}
+                    </div>
+                    <div className="mt-1.5"><AccountCell e={e} activated={accounts.acc.get(e.id)} onReset={accounts.load} onError={accounts.setErr} /></div>
+                  </div>
+                </li>
+              ))}
+              {enrollments.length === 0 && <li className="p-6 text-center text-sm text-slate-400">Chưa có sinh viên.</li>}
+            </ul>
+          </Card>
+          <Card dense className="hidden overflow-hidden sm:block">
             <div className="max-h-[70dvh] overflow-auto">
               <table className="w-full min-w-[34rem] text-sm">
                 <thead className="sticky top-0 bg-galaxy-panel text-left text-xs text-slate-300">
@@ -253,48 +270,68 @@ export function ClassView({ classId }: { classId: string }) {
   );
 }
 
-/** Tiêu đề lớp theo thứ bậc từ lớn đến nhỏ: Trường • Năm học • Học kỳ • Môn • Lớp • Thời gian & phòng. */
+/** Tiêu đề lớp: tên môn + mã lớp nổi bật, bên dưới là lưới thông tin (Trường · Năm học & học kỳ · Lịch & phòng · Thời gian). */
 function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
   const sem = cls.semesters;
   const sched = scheduleSummary(cls.class_schedules ?? []);
   const range = cls.start_date ? `${dmy(cls.start_date)}${cls.end_date ? ` – ${dmy(cls.end_date)}` : ""}` : "";
-  const parts: { label: string; value: React.ReactNode; strong?: boolean }[] = [
+  const facts: { label: string; value: React.ReactNode; wide?: boolean }[] = [
     { label: "Trường", value: cls.school || "Chưa ghi trường" },
-    { label: "Năm học", value: sem?.academic_years?.name ?? "—" },
-    { label: "Học kỳ", value: sem?.term ?? sem?.code ?? "—" },
-    { label: "Môn học", value: <span className="text-lg font-bold">{cls.courses?.name}<span className="ml-1.5 font-mono text-sm font-normal text-cyan-200">{cls.courses?.code}</span></span>, strong: true },
-    { label: "Lớp học phần", value: <>{cls.section_code}{cls.label && <span className="font-normal text-slate-300"> ({cls.label})</span>}</>, strong: true },
-    {
-      label: "Thời gian & phòng học",
-      value: [sched || "Chưa có lịch cố định", range, `${cls.session_total} buổi`].filter(Boolean).join(" · "),
-    },
+    { label: "Năm học · Học kỳ", value: [sem?.academic_years?.name, sem?.term ?? sem?.code].filter(Boolean).join(" · ") || "—" },
+    { label: "Lịch học & phòng", value: sched || "Chưa có lịch cố định", wide: true },
+    { label: "Thời gian", value: [range || "Chưa có ngày bắt đầu", `${cls.session_total} buổi`].join(" · ") },
   ];
   const [open, setOpen] = useState(false);
   return (
-    <Card className="px-4 py-3">
+    <Card className="px-4 py-3 sm:px-5 sm:py-4">
       <h1 className="sr-only">{cls.courses?.code} – {cls.courses?.name} · Lớp {cls.section_code}</h1>
       {/* Điện thoại: 2 dòng gọn, bấm "Chi tiết" mới mở đủ thông tin */}
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-        className={cx("flex w-full items-start gap-2 text-left sm:hidden", open && "mb-2")}>
+        className={cx("flex w-full items-start gap-2 text-left sm:hidden", open && "mb-3")}>
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-bold leading-snug text-slate-50 line-clamp-2">{cls.courses?.name}</span>
-          <span className="block truncate text-sm"><span className="font-mono font-semibold text-cyan-200">{cls.section_code}</span></span>
-          <span className="block truncate text-xs text-slate-300">{[`${students} SV`, scheduleSummary(cls.class_schedules ?? []) || "Chưa có lịch", sem?.term ?? sem?.code].filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-sm"><span className="font-mono font-semibold text-cyan-200">{cls.section_code}</span>{cls.label && <span className="text-slate-300"> ({cls.label})</span>}</span>
+          <span className="block truncate text-xs text-slate-300">{[`${students} SV`, sched || "Chưa có lịch", sem?.term ?? sem?.code].filter(Boolean).join(" · ")}</span>
         </span>
-        <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 text-xs text-cyan-300">{open ? "Thu gọn" : "Chi tiết"}<ChevronDown size={14} className={cx("transition-transform", open && "rotate-180")} aria-hidden /></span>
+        <span className="mt-0.5 inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-1 text-xs text-cyan-300">{open ? "Thu gọn" : "Chi tiết"}<ChevronDown size={14} className={cx("transition-transform", open && "rotate-180")} aria-hidden /></span>
       </button>
-      <ol className={cx("flex-wrap items-stretch gap-x-1 gap-y-2 sm:flex", open ? "flex" : "hidden")} aria-label="Thông tin lớp từ lớn đến nhỏ">
-        {parts.map((p, i) => (
-          <li key={p.label} className="flex items-center gap-1">
-            {i > 0 && <span className="px-1 text-lg text-slate-500" aria-hidden>•</span>}
-            <div>
-              <div className="text-[11px] uppercase tracking-wide text-slate-400">{p.label}</div>
-              <div className={cx("leading-snug", p.strong ? "text-base font-semibold text-slate-50" : "text-sm text-slate-200")}>{p.value}</div>
-            </div>
-          </li>
+
+      {/* Máy tính: tên môn + lớp ở hàng trên, sĩ số / số buổi bên phải */}
+      <div className="hidden items-start gap-4 sm:flex">
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] uppercase tracking-wide text-slate-400">Môn học</div>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-xl font-bold leading-snug text-slate-50">{cls.courses?.name}</span>
+            {cls.courses?.code && <span className="rounded-md bg-cyan-400/10 px-1.5 py-0.5 font-mono text-xs text-cyan-200">{cls.courses.code}</span>}
+          </div>
+          <div className="mt-0.5 text-sm text-slate-300">
+            Lớp học phần <span className="font-mono font-semibold text-slate-50">{cls.section_code}</span>
+            {cls.label && <span> ({cls.label})</span>}
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Stat value={students} label="sinh viên" />
+          <Stat value={cls.session_total} label="buổi" />
+        </div>
+      </div>
+
+      <dl className={cx("grid-cols-1 gap-x-6 gap-y-2.5 border-white/10 sm:mt-3 sm:grid sm:grid-cols-2 sm:border-t sm:pt-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,1fr)]", open ? "grid" : "hidden")}>
+        {facts.map((f) => (
+          <div key={f.label} className="min-w-0">
+            <dt className="text-[11px] uppercase tracking-wide text-slate-400">{f.label}</dt>
+            <dd className="text-sm leading-snug text-slate-100">{f.value}</dd>
+          </div>
         ))}
-        <li className="ml-auto self-center text-sm text-slate-300 tabular-nums">{students} sinh viên</li>
-      </ol>
+      </dl>
     </Card>
+  );
+}
+
+function Stat({ value, label }: { value: number; label: string }) {
+  return (
+    <div className="min-w-[4.5rem] rounded-xl bg-white/[0.04] px-3 py-1.5 text-center ring-1 ring-inset ring-white/10">
+      <div className="text-lg font-semibold leading-tight text-slate-50 tabular-nums">{value}</div>
+      <div className="text-[11px] text-slate-400">{label}</div>
+    </div>
   );
 }

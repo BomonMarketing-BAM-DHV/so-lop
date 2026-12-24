@@ -50,7 +50,9 @@ const GRADING_FIELDS: { k: keyof GradingConfig; label: string; kind?: "bool" | "
 
 export function SettingsTab({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (patch: Partial<Cls>) => void; sessionsNeedReload: () => void }) {
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+    // Máy tính rộng: thẻ đang gập xếp 2 cột cho gọn, thẻ đang mở trải cả hàng (không để nửa trang trống);
+    // grid-flow-dense dồn các thẻ gập lấp chỗ trống.
+    <div className="grid grid-flow-dense grid-cols-1 gap-4 xl:grid-cols-2 xl:[&>details[open]]:col-span-2 xl:[&>details>div]:max-w-5xl">
       <PortalCard cls={cls} onSaved={onSaved} />
       <InfoCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
       <ScheduleCard cls={cls} onSaved={onSaved} sessionsNeedReload={sessionsNeedReload} />
@@ -78,7 +80,7 @@ function PortalCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) => 
     <FoldCard icon={Globe} title="Cổng sinh viên" defaultOpen={!cls.portal?.open} summary={cls.portal?.open ? "Đang mở cho sinh viên" : "Chưa mở"} hint={<>
         Sinh viên vào <span className="break-all font-mono text-cyan-200">{origin}/sv</span>, lần đầu bấm “Kích hoạt” bằng MSSV + họ tên (như danh sách lớp) rồi tự đặt mật khẩu. Không dùng email.
       </>}>
-      <div className="space-y-2">
+      <div className="grid gap-1 xl:grid-cols-2 xl:gap-x-4">
         {PORTAL.map((p) => (
           <label key={p.k} className="flex items-start gap-3 rounded-xl px-2 py-1.5 hover:bg-white/[0.03]">
             <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-400" checked={cls.portal?.[p.k] === true} onChange={(e) => toggle(p.k, e.target.checked)} />
@@ -129,7 +131,7 @@ function PortalShare({ cls, origin, onSaved }: { cls: Cls; origin: string; onSav
       <div className="text-sm font-medium text-slate-100">Gửi sinh viên link này</div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input readOnly value={url} aria-label="Link Cổng sinh viên" onFocus={(e) => e.currentTarget.select()}
-          className="min-w-0 flex-1 rounded-lg bg-black/20 px-3 py-1.5 font-mono text-sm text-cyan-100 ring-1 ring-inset ring-white/15" />
+          className="min-h-10 min-w-[min(100%,20rem)] flex-1 rounded-lg bg-black/20 px-3 py-1.5 font-mono text-sm text-cyan-100 ring-1 ring-inset ring-white/15" />
         <Button variant="secondary" onClick={() => copy("link")}>
           {done === "link" ? <Check size={16} /> : <Copy size={16} />} {done === "link" ? "Đã chép" : "Sao chép link"}
         </Button>
@@ -301,7 +303,7 @@ function ScheduleCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved:
   }
 
   return (
-    <FoldCard icon={CalendarCog} title="Lịch học cố định" className="xl:col-span-2" defaultOpen={!(cls.class_schedules?.length)} summary={scheduleSummary(cls.class_schedules ?? []) || "Chưa có lịch"}
+    <FoldCard icon={CalendarCog} title="Lịch học cố định" defaultOpen={!(cls.class_schedules?.length)} summary={scheduleSummary(cls.class_schedules ?? []) || "Chưa có lịch"}
       hint="Đổi lịch rồi bấm “Lưu & xếp lại ngày”: ngày và phòng của các buổi được tính lại, hiện trên Thời khoá biểu.">
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Ngày bắt đầu">
@@ -366,7 +368,7 @@ function GradingCard({ cls, onSaved }: { cls: Cls; onSaved: (p: Partial<Cls>) =>
   }
 
   return (
-    <FoldCard icon={SlidersHorizontal} title="Cấu hình điểm" className="xl:col-span-2" summary={changed ? `${changed} mục khác mặc định` : "Đang dùng mặc định"} hint={<>
+    <FoldCard icon={SlidersHorizontal} title="Cấu hình điểm" summary={changed ? `${changed} mục khác mặc định` : "Đang dùng mặc định"} hint={<>
         Các tham số của công thức điểm cũ (giống Google Sheets). {changed ? `${changed} mục khác mặc định.` : "Đang dùng mặc định."} Đổi xong, mọi điểm của lớp tính lại ngay.
       </>}>
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">

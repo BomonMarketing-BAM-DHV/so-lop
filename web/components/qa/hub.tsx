@@ -120,7 +120,7 @@ export function QaHub() {
         <Button variant="ghost" className="ml-auto" onClick={() => setCreating(true)}><Plus size={16} aria-hidden /> Trang mới</Button>
       </div>
 
-      <ScrollTabs label="Mục hỏi đáp" active={tab} tablist>
+      <ScrollTabs label="Mục hỏi đáp" active={tab} wrap tablist>
         {TABS.map((t) => (
           <button
             key={t.k}

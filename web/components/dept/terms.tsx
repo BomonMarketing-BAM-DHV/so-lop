@@ -134,7 +134,7 @@ export function TermsPanel() {
       <ErrorText>{err}</ErrorText>
       <Notice>{info}</Notice>
 
-      <ScrollTabs label="Mục học kỳ" active={sub} tablist className="w-full sm:w-fit">
+      <ScrollTabs label="Mục học kỳ" active={sub} wrap tablist className="w-full sm:w-fit">
         {([["phan-cong", "Phân công giảng dạy", Users], ["tien-do", "Tiến độ công việc", ClipboardList], ["dau-viec", "Đầu việc học kỳ", Check], ["han-diem", "Hạn nộp điểm", FileCheck2]] as const).map(([k, label, Icon]) => (
           <button key={k} role="tab" aria-selected={sub === k} onClick={() => setSub(k)}
             className={cx("flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm", sub === k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}>

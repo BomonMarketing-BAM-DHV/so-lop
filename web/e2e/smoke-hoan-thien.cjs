@@ -44,11 +44,12 @@ async function login(p, email) {
   await m.goto(`${APP}/lop/${cls}`);
   await m.waitForTimeout(2000);
   ok(await m.getByRole("button", { name: /Chi tiết/ }).isVisible(), "iPhone: thông tin lớp gọn, có nút Chi tiết");
-  ok(await m.getByRole("button", { name: "Xem thêm các mục bên phải" }).isVisible(), "iPhone: thanh tab có mũi tên báo còn tab");
+  ok(await m.getByRole("button", { name: /Các mục của lớp: đang mở/ }).isVisible(), "iPhone: nút chọn mục của lớp (thay thanh tab cuộn ngang)");
   const ov = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   ok(ov <= 1, `iPhone: không tràn ngang (${ov}px)`);
   await m.screenshot({ path: path.join(OUT, "20-ip-lop.png") });
-  await m.getByRole("button", { name: "Cài đặt" }).click();
+  await m.getByRole("button", { name: /Các mục của lớp: đang mở/ }).click();
+  await m.getByRole("dialog").getByRole("button", { name: "Cài đặt" }).click();
   await m.waitForTimeout(800);
   ok(await m.locator("summary", { hasText: "Cấu hình điểm" }).isVisible() && !(await m.getByLabel("TX gốc").isVisible()), "Cài đặt lớp: Cấu hình điểm gập sẵn");
   await m.locator("summary", { hasText: "Cấu hình điểm" }).click();
