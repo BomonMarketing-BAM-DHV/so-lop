@@ -2546,3 +2546,43 @@ describe("0043: lịch nghỉ / bù", () => {
     expect(await as(T1, `select date::text, room from sessions where id = $1`, [S1])).toEqual([{ date: "2027-01-05", room: "P.502" }]);
   });
 });
+
+describe("0044: nộp bổ sung", () => {
+  let C = "";
+  let SEM = "";
+  beforeAll(async () => {
+    await db.exec(sql("0044_nop_bo_sung.sql"));
+    SEM = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK44') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'BS440', 'Nộp bổ sung', 'BS4401', null, null, 5::smallint) id`, [SEM]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "BS44001", ho_ten: "Lê Nộp Bổ" }, { mssv: "BS44002", ho_ten: "Trần Cùng Nhóm" }])]);
+    for (const [m, name] of [["BS44001", "Lê Nộp Bổ"], ["BS44002", "Trần Cùng Nhóm"]]) await as(null, `select activate_student($1, $2, 'matkhau1')`, [m, name]);
+  });
+
+  it("0044 nộp bổ sung: giữ file cũ, thêm file mới cho cả nhóm, không đổi giờ nộp; kiểm đường dẫn, trùng, khoá hạn", async () => {
+    const SV = (await db.query<{ id: string }>(`select id from profiles where student_code = 'BS44001'`)).rows[0].id;
+    const G = (await as<{ id: string }>(T1, `insert into class_groups (class_id, kind, name) values ($1, 'TT', 'Nhóm BS') returning id`, [C]))[0].id;
+    await as(T1, `update enrollments e set tt_group_id = $2 from students st where st.id = e.student_id and e.class_id = $1`, [C, G]);
+    const A = (await as<{ id: string }>(T1, `insert into assignments (class_id, no, title, kind, mode, max_files, published, due_at) values ($1, 13, 'Website nhóm', 'group_mid', 'file', 2, true, now() + interval '1 day') returning id`, [C]))[0].id;
+    const p = (name: string) => `${SEM}/${C}/${A}/BS44001_${name}`;
+    await expect(as(SV, `select * from append_submission($1, $2::jsonb)`, [A, JSON.stringify([{ path: p("a.pdf"), name: "a.pdf", size: 10 }])])).rejects.toThrow(/chưa nộp/);
+    await as(SV, `select * from submit_assignment($1, $2::jsonb, null)`, [A, JSON.stringify([{ path: p("a.pdf"), name: "a.pdf", size: 10 }])]);
+    const before = await as<{ t: string }>(T1, `select submitted_at::text t from submissions where assignment_id = $1 limit 1`, [A]);
+    const r = await as<{ files_total: number }>(SV, `select * from append_submission($1, $2::jsonb)`, [A, JSON.stringify([{ path: p("bsx1_b.pdf"), name: "b.pdf", size: 10 }])]);
+    expect(r[0].files_total).toBe(2);
+    const rows = await as<{ code: string; n: number; t: string; c: number; added: string | null }>(T1, `
+      select st.student_code code, jsonb_array_length(s.files) n, s.submitted_at::text t, s.submit_count c, s.files->1->>'added_at' added
+      from submissions s join enrollments e on e.id = s.enrollment_id join students st on st.id = e.student_id
+      where s.assignment_id = $1 order by 1`, [A]);
+    expect(rows.map((x) => [x.code, x.n, x.c])).toEqual([["BS44001", 2, 1], ["BS44002", 2, 1]]); // cả nhóm, không tăng số lần nộp
+    expect(rows.every((x) => x.t === before[0].t && x.added)).toBe(true); // giờ nộp giữ nguyên, file mới có added_at
+    await expect(as(SV, `select * from append_submission($1, $2::jsonb)`, [A, JSON.stringify([{ path: p("bsx1_b.pdf"), name: "b.pdf", size: 10 }])])).rejects.toThrow(/đã có/);
+    await expect(as(SV, `select * from append_submission($1, $2::jsonb)`, [A, JSON.stringify([{ path: `${SEM}/${C}/${A}/BS44002_c.pdf`, name: "c.pdf", size: 10 }])])).rejects.toThrow(/không hợp lệ/);
+    await expect(as(SV, `select * from append_submission($1, $2::jsonb)`, [A, JSON.stringify(["x", "y", "z"].map((n) => ({ path: p(n + ".pdf"), name: n, size: 1 })))])).rejects.toThrow(/tối đa 2/);
+    await as(T1, `update assignments set due_at = now() - interval '1 hour', allow_late = false where id = $1`, [A]);
+    await expect(as(SV, `select * from append_submission($1, $2::jsonb)`, [A, JSON.stringify([{ path: p("d.pdf"), name: "d.pdf", size: 10 }])])).rejects.toThrow(/quá hạn/);
+    // nộp lại (thay bài) vẫn xoá danh sách cũ như trước
+    await as(T1, `update assignments set allow_late = true where id = $1`, [A]);
+    await as(SV, `select * from submit_assignment($1, $2::jsonb, null)`, [A, JSON.stringify([{ path: p("e.pdf"), name: "e.pdf", size: 10 }])]);
+    expect((await as<{ n: number }>(T1, `select jsonb_array_length(files) n from submissions where assignment_id = $1 limit 1`, [A]))[0].n).toBe(1);
+  });
+});

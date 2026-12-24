@@ -7,6 +7,12 @@ Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một
 - `0043_lich_nghi_bu.sql`: `session_moves` + `session_move_apply` / `session_move_undo` / `my_session_moves`; ghi lại các buổi nghỉ cũ từ ghi chú. `lib/session-moves.ts`, trang `/lich/nghi-bu`, ô buổi nghỉ gạch ngang trên Thời khoá biểu / Dashboard / Kế hoạch, ẩn lịch trường trùng buổi nghỉ, nhãn "Dạy bù".
 - Lưu ý dữ liệu: 2621701902 buổi 1 (24/12) đang báo nghỉ nhưng có 33 lượt điểm danh QR sáng 24/12 → hỏi thầy; nếu lớp vẫn học thì "Huỷ báo nghỉ" ở trang mới.
 
+## 2026-12-24 · Claude B — Nộp bổ sung (0044)
+- Thầy Kiên: sinh viên muốn nộp lại + nộp bổ sung. Nộp lại đã có (thay toàn bộ bài, giờ nộp theo lần cuối). Thêm "Nộp bổ sung": giữ file cũ, thêm file mới, không đổi giờ nộp.
+- `0044_nop_bo_sung.sql` + `nang-cap/2026-12-24-nop-bo-sung.sql`: `append_submission` (xem CLAUDE.md §4). **Chưa chạy trên Supabase thật**, chờ thầy duyệt PR.
+- `lib/upload.ts` `appendPath`; Cổng SV (`student-assignments.tsx`) nút Nộp bổ sung; tab Bài tập hiện "Bổ sung <giờ>" dưới file, sau hạn ghi "(sau hạn)".
+- Kiểm thử: `tests/db.test.ts` mục 0044 (cả nhóm, giữ giờ nộp, chặn sai MSSV / trùng / quá số file / hết hạn), `tests/upload.test.ts`. Chưa bấm thử giao diện trên trình duyệt.
+
 ## 2026-12-24 · Claude B — Thời khoá biểu tuần theo khung giờ (không có SQL)
 - Thầy Kiên: chia Thời khoá biểu thành khung sáng / trưa / chiều, thêm khung giờ. Ca của thầy bắt đầu 07:30, 12:45, 18:00 nên em dùng 3 khung **Sáng (trước 12:00) / Chiều (12:00–18:00) / Tối (từ 18:00)**, chờ thầy sửa nhãn nếu muốn.
 - `lib/week-grid.ts` (`toMin`, `BANDS`, `bandOf`, `hourRange` mặc định 7–21 giờ nới theo mục, `layoutDay` xếp mục trùng giờ cạnh nhau, `sessionEnd`), `components/week-grid.tsx` (`WeekGrid`: cột giờ, vạch mỗi giờ, nền khác nhau từng khung, hàng "Cả ngày" cho hạn nộp điểm / lịch cả ngày, mục đặt theo giờ bắt đầu – kết thúc). `calendar.tsx`: tuần ở màn hình ≥ 1024 px dùng lưới giờ, nhỏ hơn dùng danh sách ngày như cũ kèm tiêu đề Sáng / Chiều / Tối; Tháng giữ nguyên. Lịch họp của tôi lấy thêm giờ kết thúc (`lib/agenda.ts`).
