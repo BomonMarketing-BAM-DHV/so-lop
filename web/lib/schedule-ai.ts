@@ -9,10 +9,16 @@ export type Change = {
 export type Sess = {
   id: string; no: number; date: string | null; room: string | null;
   start_time: string | null; end_time: string | null; period_from: number | null; period_to: number | null; note: string | null;
+  /** Số lượt điểm danh đã có của buổi (để cảnh báo báo nghỉ nhầm buổi đã dạy). */
+  marked?: number;
 };
 export type Cls = { id: string; section_code: string; course_name: string; sessions: Sess[] };
 export type SessPatch = Partial<Pick<Sess, "date" | "room" | "start_time" | "end_time" | "period_from" | "period_to" | "note">>;
-export type PlanItem = { i: number; change: Change; cls: Cls | null; session: Sess | null; patch: SessPatch | null; problem: string | null };
+export type PlanItem = {
+  i: number; change: Change; cls: Cls | null; session: Sess | null; patch: SessPatch | null; problem: string | null;
+  /** Dòng có vẻ nhầm (báo nghỉ buổi đã điểm danh / đã qua): hộp xem trước bỏ tick sẵn và tô vàng. */
+  warn?: string | null;
+};
 
 /** Loại dòng ở Lịch nghỉ / bù (0043) của một thay đổi AI đọc được. */
 export const moveKindOf = (a: ChangeAction): "nghi" | "doi_phong" | "doi_gio" => (a === "doi_phong" ? "doi_phong" : a === "doi_gio" ? "doi_gio" : "nghi");
@@ -45,7 +51,7 @@ function timePatch(ch: Change): SessPatch {
 }
 
 /** Lập kế hoạch sửa buổi học. Mỗi buổi chỉ bị sửa 1 lần; "bù" ghép với buổi "nghỉ" trong cùng thông báo hoặc buổi đang chờ bù. */
-export function planChanges(classes: Cls[], changes: Change[]): PlanItem[] {
+export function planChanges(classes: Cls[], changes: Change[], today?: string): PlanItem[] {
   const used = new Set<string>();
   const items: PlanItem[] = changes.map((change, i) => ({ i, change, cls: findClass(classes, change.section_code), session: null, patch: null, problem: null }));
   const byDate = (c: Cls, ch: Change) => {
@@ -59,6 +65,12 @@ export function planChanges(classes: Cls[], changes: Change[]): PlanItem[] {
     const s = byDate(cls, ch);
     if (!s) { it.problem = `Lớp ${cls.section_code} không có buổi nào ngày ${dm(ch.date)}.`; continue; }
     if (used.has(s.id)) { it.problem = `Buổi ${s.no} đã có thay đổi khác ở trên.`; continue; }
+    if (ch.action === "doi_ngay" || ch.action === "nghi") {
+      const w: string[] = [];
+      if (s.marked) w.push(`buổi này đã có ${s.marked} lượt điểm danh`);
+      if (today && s.date && s.date < today) w.push("ngày này đã qua");
+      if (w.length) it.warn = `Kiểm tra lại: ${w.join(", ")}. Lớp ${cls.section_code} có đúng là nghỉ ${dm(s.date)} không?`;
+    }
     if (ch.action === "doi_ngay") {
       if (!ch.new_date) { it.problem = "Thiếu ngày dạy bù."; continue; }
       it.patch = { date: ch.new_date, ...timePatch(ch), note: `Dạy bù cho buổi nghỉ ${dm(s.date)}` };

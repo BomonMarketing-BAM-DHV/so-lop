@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { aiEnabled, postAi } from "@/lib/ai-client";
 import Link from "next/link";
 import { ACTION_LABEL, describe, moveKindOf, planChanges, type Change, type Cls, type PlanItem } from "@/lib/schedule-ai";
+import { shortDate, todayVN } from "@/lib/schedule";
 import { applyMove } from "@/lib/session-moves";
 import { sb, viError } from "@/lib/supabase/client";
 import { AiCapture } from "./ai-capture";
@@ -30,11 +31,14 @@ export function ScheduleAiButton({ onDone }: { onDone: () => void }) {
 export async function fetchMyClasses(): Promise<Cls[]> {
   const uid = (await sb().auth.getUser()).data.user?.id ?? "";
   const { data, error } = await sb().from("classes")
-    .select("id, section_code, courses(name), sessions(id, no, date, room, start_time, end_time, period_from, period_to, note), semesters!inner(teacher_id)")
+    .select("id, section_code, courses(name), sessions(id, no, date, room, start_time, end_time, period_from, period_to, note, attendance(count)), semesters!inner(teacher_id)")
     .eq("semesters.teacher_id", uid);
   if (error) throw error;
-  type Row = { id: string; section_code: string; courses: { name: string } | null; sessions: Cls["sessions"] };
-  return ((data ?? []) as unknown as Row[]).map((r) => ({ id: r.id, section_code: r.section_code, course_name: r.courses?.name ?? "", sessions: r.sessions }));
+  type Row = { id: string; section_code: string; courses: { name: string } | null; sessions: (Cls["sessions"][number] & { attendance?: { count: number }[] })[] };
+  return ((data ?? []) as unknown as Row[]).map((r) => ({
+    id: r.id, section_code: r.section_code, course_name: r.courses?.name ?? "",
+    sessions: r.sessions.map(({ attendance, ...x }) => ({ ...x, marked: attendance?.[0]?.count ?? 0 })),
+  }));
 }
 
 export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -56,9 +60,10 @@ export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onD
         postAi<{ changes: Change[] }>("/api/ai/schedule", { text: input.text, file: input.file && { mime: input.file.mime, base64: input.file.base64 } }),
         fetchMyClasses(),
       ]);
-      const p = planChanges(classes, changes);
+      const p = planChanges(classes, changes, todayVN());
       setPlan(p);
-      setPick(new Set(p.filter((x) => x.patch).map((x) => x.i)));
+      // Dòng có cảnh báo (buổi đã điểm danh / đã qua) để thầy cô tự tick, tránh báo nghỉ nhầm buổi đã dạy.
+      setPick(new Set(p.filter((x) => x.patch && !x.warn).map((x) => x.i)));
       if (!changes.length) setErr("AI không thấy thay đổi lịch nào trong nội dung này.");
     } catch (e) {
       setErr(viError(e));
@@ -114,8 +119,9 @@ export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onD
                       <Badge tone={it.change.action === "nghi" ? "amber" : it.change.action === "doi_phong" ? "slate" : "cyan"}>{ACTION_LABEL[it.change.action]}</Badge>
                       {it.cls && <span className="truncate text-xs text-slate-400">{it.cls.course_name}</span>}
                     </div>
-                    {it.patch && <p className="tabular-nums">{describe(it)}</p>}
+                    {it.patch && <p className="tabular-nums">{describe(it)}{it.session?.date ? ` (${shortDate(it.session.date)})` : ""}</p>}
                     {it.problem && <p className="text-xs text-amber-200">{it.problem}</p>}
+                    {it.warn && <p className="text-xs font-medium text-rose-200">{it.warn}</p>}
                     {it.change.note && <p className="text-xs text-slate-400">“{it.change.note}”</p>}
                   </div>
                 </li>
