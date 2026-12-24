@@ -276,11 +276,11 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
       ) : (
         <Card dense className="overflow-hidden">
           <div className="max-h-[70dvh] overflow-auto">
-            <table className="w-max min-w-full text-sm">
+            <table className="w-max text-sm">
               <thead className="sticky top-0 z-10 bg-galaxy-panel text-xs text-slate-300">
                 <tr>
-                  <th rowSpan={2} className="sticky left-0 z-20 bg-galaxy-panel px-2 py-2 text-left">#</th>
-                  <th rowSpan={2} className="sticky left-8 z-20 min-w-[160px] bg-galaxy-panel px-2 py-2 text-left">Sinh viên</th>
+                  <th rowSpan={2} className="sticky left-0 z-20 w-10 min-w-10 bg-galaxy-panel px-2 py-2 text-left">#</th>
+                  <th rowSpan={2} className="sticky left-10 z-20 w-56 min-w-56 bg-galaxy-panel px-2 py-2 text-left">Sinh viên</th>
                   {shownSessions.map((s) => (
                     <th key={s.id} colSpan={cfg.cols.length} className="border-l border-white/10 px-2 py-1 text-center">
                       Buổi {s.no}{s.date ? <span className="ml-1 font-normal text-slate-400">{dmy(s.date)}</span> : null}
@@ -309,8 +309,8 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
                   const abs = absences.get(e.id) ?? 0;
                   return (
                     <tr key={e.id} className="border-t border-white/[0.06]">
-                      <td className="sticky left-0 bg-galaxy-panel px-2 py-1 tabular-nums text-slate-400">{i + 1}</td>
-                      <td className="sticky left-8 bg-galaxy-panel px-2 py-1">
+                      <td className="sticky left-0 w-10 min-w-10 bg-galaxy-panel px-2 py-1 tabular-nums text-slate-400">{i + 1}</td>
+                      <td className="sticky left-10 w-56 min-w-56 bg-galaxy-panel px-2 py-1">
                         <div className="max-w-[200px] truncate font-medium">{e.students.full_name}</div>
                         <div className="font-mono text-[11px] text-slate-400">{e.students.student_code}</div>
                       </td>

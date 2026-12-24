@@ -70,7 +70,7 @@ export function SessionSheet({ cfg, session, enrollments, marks, qrSrc, reqs, ab
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[12rem] flex-1">
+          <div className="relative min-w-[12rem] flex-1 sm:max-w-md">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên hoặc MSSV" className="pl-8" aria-label="Tìm sinh viên" />
           </div>
@@ -94,7 +94,7 @@ export function SessionSheet({ cfg, session, enrollments, marks, qrSrc, reqs, ab
           const unmarked = main && !marks.has(markKey(sid, e.id, main.id));
           return (
             <li key={e.id} className={cx("flex flex-col gap-2 px-3 py-2 lg:flex-row lg:items-center", unmarked && "bg-amber-500/[0.04]")}>
-              <div className="flex min-w-0 items-start gap-2 lg:w-64 lg:shrink-0">
+              <div className="flex min-w-0 items-start gap-2 lg:w-72 lg:shrink-0">
                 <span className="w-7 shrink-0 pt-0.5 text-right text-xs tabular-nums text-slate-400">{i + 1}</span>
                 <div className="min-w-0">
                   <div className="truncate font-medium">{e.students.full_name}</div>
