@@ -40,7 +40,7 @@ export type Assignment = {
   /** File đề / tài liệu giảng viên đính kèm (0038); sinh viên tải được khi bài đã công bố. */
   attachments: FileRef[] | null;
 };
-export type FileRef = { path: string; name: string; size: number; type?: string; store?: Store };
+export type FileRef = { path: string; name: string; size: number; type?: string; store?: Store; added_at?: string };
 type Sub = {
   assignment_id: string;
   enrollment_id: string;
@@ -618,9 +618,16 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
                       {a.mode === "file" ? (
                         <div className="flex flex-col gap-0.5">
                           {(s?.files ?? []).map((f) => (
-                            <button key={f.path} onClick={() => openFile(f).catch((x) => setErr(viError(x)))} className="inline-flex max-w-56 items-center gap-1 truncate text-left text-xs text-cyan-300 hover:underline" title={f.name}>
-                              <Paperclip size={12} className="shrink-0" /> <span className="truncate">{f.name}</span>
-                            </button>
+                            <span key={f.path} className="flex flex-col items-start">
+                              <button onClick={() => openFile(f).catch((x) => setErr(viError(x)))} className="inline-flex max-w-56 items-center gap-1 truncate text-left text-xs text-cyan-300 hover:underline" title={f.name}>
+                                <Paperclip size={12} className="shrink-0" /> <span className="truncate">{f.name}</span>
+                              </button>
+                              {f.added_at && (
+                                <span className={cx("text-[11px] tabular-nums", a.due_at && new Date(f.added_at) > new Date(a.due_at) ? "text-amber-200" : "text-slate-400")}>
+                                  Bổ sung {vnDateTime(f.added_at)}{a.due_at && new Date(f.added_at) > new Date(a.due_at) ? " (sau hạn)" : ""}
+                                </span>
+                              )}
+                            </span>
                           ))}
                         </div>
                       ) : s?.form_answers ? (

@@ -23,6 +23,11 @@ export function submissionPath(semesterId: string, classId: string, assignmentId
   return `${semesterId}/${classId}/${assignmentId}/${mssv}_${safeFileName(fileName)}`;
 }
 
+/** File nộp bổ sung (0044): thêm mã ngẫu nhiên để không ghi đè file cùng tên đã nộp trước. */
+export function appendPath(semesterId: string, classId: string, assignmentId: string, mssv: string, fileName: string, rand = Math.random().toString(36).slice(2, 8)) {
+  return `${semesterId}/${classId}/${assignmentId}/${mssv}_bs${rand}_${safeFileName(fileName)}`;
+}
+
 /** File đề / tài liệu giảng viên đính vào bài tập (0038): de/<class_id>/<assignment_id>/<ngẫu nhiên>_<tên file>. */
 export function assignmentFilePath(classId: string, assignmentId: string, fileName: string) {
   const rand = Math.random().toString(36).slice(2, 10);

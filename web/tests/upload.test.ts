@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFile, safeFileName, submissionPath, contentDisposition } from "@/lib/upload";
+import { appendPath, checkFile, safeFileName, submissionPath, contentDisposition } from "@/lib/upload";
 
 describe("đường dẫn file nộp", () => {
   it("bỏ dấu, bỏ ký tự lạ, giữ đuôi", () => {
@@ -12,6 +12,8 @@ describe("đường dẫn file nộp", () => {
   it("đúng mẫu semester/class/assignment/MSSV_tên", () => {
     expect(submissionPath("s", "c", "a", "2001234", "Báo cáo.pdf")).toBe("s/c/a/2001234_Bao_cao.pdf");
     expect(submissionPath("s", "c", "a", "X", "a/b.pdf").split("/")).toHaveLength(4);
+    expect(appendPath("s", "c", "a", "2001234", "Báo cáo.pdf", "abc123")).toBe("s/c/a/2001234_bsabc123_Bao_cao.pdf");
+    expect(appendPath("s", "c", "a", "X", "b.pdf")).not.toBe(appendPath("s", "c", "a", "X", "b.pdf"));
   });
   it("kiểm loại file và dung lượng", () => {
     expect(checkFile({ name: "a.PDF", size: 10 }, ["pdf"], 20)).toBe("");

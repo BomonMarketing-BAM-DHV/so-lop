@@ -8,7 +8,7 @@ import { fmt } from "@/lib/grading/words";
 import { sb, viError } from "@/lib/supabase/client";
 import { n } from "@/lib/types";
 import { storeFile } from "@/lib/files";
-import { checkFile, submissionPath } from "@/lib/upload";
+import { appendPath, checkFile, submissionPath } from "@/lib/upload";
 import { AttachmentList, KIND_LABEL, mb, openFile, type Assignment, type FileRef } from "../assignments-tab";
 import { FormAnswers, FormFill, missingAnswers, type Answers } from "../form-fields";
 import { Badge, Button, Card, cx, ErrorText, GlowDropzone, Spinner } from "../ui";
@@ -76,6 +76,8 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
 
 function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignment; sub?: MySub; cls: MyClass; mssv: string; showScore: boolean; onDone: () => Promise<void> }) {
   const [open, setOpen] = useState(!sub?.submitted);
+  // "replace" = Nộp bài / Nộp lại (thay bài cũ); "append" = Nộp bổ sung (0044, giữ file cũ, không đổi giờ nộp).
+  const [how, setHow] = useState<"replace" | "append">("replace");
   const [files, setFiles] = useState<File[]>([]);
   const [answers, setAnswers] = useState<Answers>(sub?.form_answers ?? {});
   const [busy, setBusy] = useState("");
@@ -99,12 +101,13 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
     setResult(null);
     try {
       let payload: { p_assignment: string; p_files?: FileRef[]; p_answers?: Answers } = { p_assignment: a.id };
+      const append = how === "append" && a.mode === "file" && !!sub?.submitted;
       if (a.mode === "file") {
         if (!files.length) throw new Error("Chọn file để nộp.");
         const refs: FileRef[] = [];
         for (const [i, f] of files.entries()) {
           setBusy(`Đang tải lên ${i + 1}/${files.length}: ${f.name}`);
-          const path = submissionPath(cls.semester_id, cls.class_id, a.id, mssv, f.name);
+          const path = append ? appendPath(cls.semester_id, cls.class_id, a.id, mssv, f.name) : submissionPath(cls.semester_id, cls.class_id, a.id, mssv, f.name);
           const store = await storeFile("submissions", path, f, (pct) => setBusy(`Đang tải lên ${i + 1}/${files.length}: ${f.name} · ${pct}%`));
           refs.push({ path, name: f.name, size: f.size, type: f.type, ...(store === "r2" ? { store } : {}) });
         }
@@ -115,12 +118,20 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
         payload = { ...payload, p_answers: answers };
       }
       setBusy("Đang ghi nhận…");
-      const { data, error } = await sb().rpc("submit_assignment", payload);
-      if (error) throw error;
-      const r = (Array.isArray(data) ? data[0] : data) as { submitted_at: string; timeliness: string };
-      setResult({ at: r.submitted_at, label: r.timeliness });
+      if (append) {
+        const { data, error } = await sb().rpc("append_submission", { p_assignment: a.id, p_files: payload.p_files });
+        if (error) throw error;
+        const r = (Array.isArray(data) ? data[0] : data) as { files_total: number; appended_at: string };
+        setResult({ at: r.appended_at, label: `Đã thêm ${payload.p_files?.length ?? 0} file, bài nộp có ${r.files_total} file; giờ nộp vẫn tính theo lần nộp trước` });
+      } else {
+        const { data, error } = await sb().rpc("submit_assignment", payload);
+        if (error) throw error;
+        const r = (Array.isArray(data) ? data[0] : data) as { submitted_at: string; timeliness: string };
+        setResult({ at: r.submitted_at, label: r.timeliness });
+      }
       setFiles([]);
       setOpen(false);
+      setHow("replace");
       await onDone();
     } catch (e) {
       setErr(viError(e));
@@ -185,7 +196,7 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
           </div>
           {(sub?.files ?? []).map((f) => (
             <button key={f.path} onClick={() => openFile(f).catch((e) => setErr(viError(e)))} className="flex max-w-full items-center gap-1 truncate text-left text-cyan-300 hover:underline">
-              <Paperclip size={13} className="shrink-0" /> <span className="truncate">{f.name}</span> <span className="shrink-0 text-xs text-slate-400">({mb(f.size)})</span>
+              <Paperclip size={13} className="shrink-0" /> <span className="truncate">{f.name}</span> <span className="shrink-0 text-xs text-slate-400">({mb(f.size)}{f.added_at && ` · bổ sung ${vnDateTime(f.added_at)}`})</span>
             </button>
           ))}
           {a.mode === "form" && !open && <FormAnswers schema={a.form_schema ?? []} answers={sub?.form_answers ?? null} />}
@@ -202,7 +213,12 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
       {a.mode !== "offline" && !locked && (
         <div className="mt-3">
           {!open ? (
-            <Button variant="secondary" onClick={() => setOpen(true)}>Nộp lại</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => { setHow("replace"); setOpen(true); }}>Nộp lại</Button>
+              {done && a.mode === "file" && (
+                <Button variant="secondary" onClick={() => { setHow("append"); setOpen(true); }}>Nộp bổ sung</Button>
+              )}
+            </div>
           ) : (
             <div className="space-y-3">
               {a.mode === "file" ? (
@@ -240,11 +256,17 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
               )}
               <div className="flex gap-2">
                 <Button onClick={submit} disabled={!!busy || (a.mode === "file" && !files.length)}>
-                  <Send size={16} /> {d?.late ? "Nộp (trễ hạn)" : "Nộp bài"}
+                  <Send size={16} /> {how === "append" && done ? "Thêm vào bài đã nộp" : d?.late ? "Nộp (trễ hạn)" : "Nộp bài"}
                 </Button>
-                {done && <Button variant="ghost" onClick={() => setOpen(false)}>Huỷ</Button>}
+                {done && <Button variant="ghost" onClick={() => { setOpen(false); setHow("replace"); setFiles([]); }}>Huỷ</Button>}
               </div>
-              {done && <p className="text-xs text-slate-400">Nộp lại sẽ thay bài cũ; thời điểm nộp tính theo lần cuối.</p>}
+              {done && (
+                <p className="text-xs text-slate-400">
+                  {how === "append"
+                    ? "Nộp bổ sung giữ các file đã nộp và thêm file mới; giờ nộp vẫn tính theo lần nộp trước, giảng viên thấy giờ bổ sung của từng file."
+                    : "Nộp lại sẽ thay bài cũ; thời điểm nộp tính theo lần cuối."}
+                </p>
+              )}
             </div>
           )}
         </div>
