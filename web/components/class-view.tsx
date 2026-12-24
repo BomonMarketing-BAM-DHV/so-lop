@@ -1,7 +1,7 @@
 "use client";
 import { ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, ListChecks, Megaphone, Presentation, Settings, Sheet, Sun, UserCheck, Users, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { dmy, scheduleSummary } from "@/lib/schedule";
 import type { ClassRow, Enrollment, GradeRow, Group, ScheduleRow } from "@/lib/types";
@@ -25,6 +25,8 @@ import { ClassToday } from "./class-today";
 import { ClassGroupsTab } from "./class-groups-tab";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
+import { HocGhepBadge, HocGhepCard } from "./hoc-ghep";
+import { loadHocGhep, type HocGhep } from "@/lib/hoc-ghep";
 import { Badge, Button, Card, cx, ErrorText, Spinner } from "./ui";
 
 type Cls = ClassRow & {
@@ -58,6 +60,11 @@ export function ClassView({ classId }: { classId: string }) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [grades, setGrades] = useState<Map<string, GradeRow>>(new Map());
+  // Học ghép (0041): bạn của lớp này học ở lớp khác / bạn lớp khác sang học ở đây
+  const [hocGhep, setHocGhep] = useState<Map<string, HocGhep>>(new Map());
+  const reloadHocGhep = useCallback(async () => setHocGhep(await loadHocGhep(classId)), [classId]);
+  // Bạn học ghép ở lớp khác thì không điểm danh ở lớp này
+  const attEnrollments = useMemo(() => enrollments.filter((e) => hocGhep.get(e.id)?.role !== "home"), [enrollments, hocGhep]);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(0);
@@ -102,11 +109,12 @@ export function ClassView({ classId }: { classId: string }) {
         reloadEnrollments(),
         reloadGroups(),
         reloadGrades(),
+        reloadHocGhep(),
         sb().from("requests").select("id", { count: "exact", head: true }).eq("class_id", classId).eq("status", "pending").then(({ count }) => setPending(count ?? 0)),
       ]);
       setLoading(false);
     })();
-  }, [classId, reloadEnrollments, reloadGroups, reloadGrades]);
+  }, [classId, reloadEnrollments, reloadGroups, reloadGrades, reloadHocGhep]);
 
   async function savePortal(patch: Record<string, unknown>) {
     if (!cls) return false;
@@ -175,6 +183,7 @@ export function ClassView({ classId }: { classId: string }) {
           groups={groups}
           setGroups={setGroups}
           grades={grades}
+          hocGhep={hocGhep}
           reloadGrades={reloadGrades}
           reloadGroups={reloadGroups}
           reloadEnrollments={reloadEnrollments}
@@ -182,7 +191,12 @@ export function ClassView({ classId }: { classId: string }) {
         />
       )}
 
-      {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} onPortal={savePortal} />}
+      {tab === "diem-danh" && enrollments.length > attEnrollments.length && (
+        <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+          {enrollments.length - attEnrollments.length} bạn học ghép ở lớp khác ({[...new Set([...hocGhep.values()].filter((h) => h.role === "home").map((h) => h.otherCode))].join(", ")}) nên không có trong danh sách điểm danh ở đây; điểm danh ở lớp đó.
+        </p>
+      )}
+      {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={attEnrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
       {tab === "thuyet-trinh" && (
         <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} />
@@ -218,6 +232,7 @@ export function ClassView({ classId }: { classId: string }) {
                   <span className="w-6 shrink-0 pt-0.5 text-right text-xs text-slate-400 tabular-nums">{i + 1}</span>
                   <div className="min-w-0 flex-1">
                     <div className="font-medium text-slate-50">{e.students.full_name}</div>
+                    {hocGhep.has(e.id) && <div className="mt-0.5"><HocGhepBadge h={hocGhep.get(e.id)} /></div>}
                     <div className="flex flex-wrap gap-x-2 text-xs text-slate-400">
                       <span className="font-mono">{e.students.student_code}</span>
                       {e.students.phone && <a href={`tel:${e.students.phone}`} className="text-cyan-300">{e.students.phone}</a>}
@@ -246,7 +261,7 @@ export function ClassView({ classId }: { classId: string }) {
                     <tr key={e.id} className="border-t border-white/[0.06]">
                       <td className="px-3 py-1.5 text-slate-400 tabular-nums">{i + 1}</td>
                       <td className="px-3 py-1.5 font-mono text-xs">{e.students.student_code}</td>
-                      <td className="px-3 py-1.5">{e.students.full_name}</td>
+                      <td className="px-3 py-1.5">{e.students.full_name}{hocGhep.has(e.id) && <> <HocGhepBadge h={hocGhep.get(e.id)} /></>}</td>
                       <td className="px-3 py-1">
                         <AccountCell e={e} activated={accounts.acc.get(e.id)} onReset={accounts.load} onError={accounts.setErr} />
                       </td>
@@ -262,6 +277,7 @@ export function ClassView({ classId }: { classId: string }) {
               </table>
             </div>
           </Card>
+          <div className="space-y-4">
           <Card className="h-fit p-4">
             <h3 className="mb-3 font-semibold">Nhập thêm từ Excel/CSV</h3>
             <RosterImport
@@ -273,6 +289,9 @@ export function ClassView({ classId }: { classId: string }) {
               }}
             />
           </Card>
+          <HocGhepCard cls={cls} enrollments={enrollments} hocGhep={hocGhep}
+            onChanged={async () => { await Promise.all([reloadHocGhep(), reloadGrades()]); }} />
+          </div>
         </div>
       )}
     </div>

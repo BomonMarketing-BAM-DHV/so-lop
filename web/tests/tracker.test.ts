@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { short } from "@/components/tracker-tab";
+import { shortLabel as short } from "@/lib/tracker";
 import { cleanTemplates, upsertTemplate } from "@/lib/att-templates";
 import { ATTEND_SIMPLE, attendanceToMark, cleanTracker, countByOption, cycleValue, derivePresent, markKey, setAttCount, TRACKER_PRESETS, trackerSheet } from "@/lib/tracker";
 

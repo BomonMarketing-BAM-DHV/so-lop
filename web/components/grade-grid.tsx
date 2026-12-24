@@ -13,6 +13,8 @@ import { useAuth } from "./auth";
 import { n, type ClassRow, type Enrollment, type GradeRow, type Group, type GroupKind } from "@/lib/types";
 import { byGroupName, CellInput, groupNo, GroupSelect, parseNum } from "./grade-cells";
 import { GroupManager } from "./group-manager";
+import { HocGhepBadge } from "./hoc-ghep";
+import { gradeFromRow, type HocGhep } from "@/lib/hoc-ghep";
 import { Badge, Button, Card, cx, Dialog, ErrorText, FloatingDock, Input } from "./ui";
 
 type Props = {
@@ -22,6 +24,8 @@ type Props = {
   groups: Group[];
   setGroups: (f: (g: Group[]) => Group[]) => void;
   grades: Map<string, GradeRow>;
+  /** Học ghép (0041): dòng "home" lấy nguyên số liệu từ lớp học ghép, không sửa ở đây. */
+  hocGhep?: Map<string, HocGhep>;
   reloadGrades: () => Promise<void>;
   reloadGroups: () => Promise<void>;
   reloadEnrollments: () => Promise<void>;
@@ -37,7 +41,7 @@ const f2 = (v: number | null | undefined) => fmt(v, 2);
 const lastName = (s: string) => s.trim().split(/\s+/).at(-1) ?? "";
 const SEP = "border-r border-white/10";
 
-export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, reloadGrades, reloadGroups, reloadEnrollments, onPortal }: Props) {
+export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, hocGhep, reloadGrades, reloadGroups, reloadEnrollments, onPortal }: Props) {
   const [fullBusy, setFullBusy] = useState(false);
   const { profile } = useAuth();
   const [q, setQ] = useState("");
@@ -57,9 +61,11 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
   const allRows = useMemo(() => {
     const list = enrollments.map((e) => {
       const db = grades.get(e.id);
+      const hg = hocGhep?.get(e.id);
+      const lock = hg?.role === "home" ? hg.otherCode : null;
       const tt = e.tt_group_id ? groupById.get(e.tt_group_id) : undefined;
       const ck = e.ck_group_id ? groupById.get(e.ck_group_id) : undefined;
-      const r: GradeResult = computeGrade(g, {
+      const r: GradeResult = lock && db ? gradeFromRow(db) : computeGrade(g, {
         sessionTotal: cls.session_total,
         heldMarked: db?.sessions_held ?? 0,
         present: db?.present_n ?? 0,
@@ -75,7 +81,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
         ckGroupScore: n(ck?.score),
         ckPct: n(e.ck_pct),
       });
-      return { e, db, tt, ck, r };
+      return { e, db, tt, ck, r, hg, lock };
     });
     const cmp =
       sort.key === "mssv"
@@ -85,7 +91,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
             a.e.students.full_name.localeCompare(b.e.students.full_name, "vi");
     list.sort((a, b) => cmp(a, b) * sort.dir);
     return list;
-  }, [enrollments, grades, groupById, g, cls.session_total, sort]);
+  }, [enrollments, grades, hocGhep, groupById, g, cls.session_total, sort]);
   // Ô tìm kiếm chỉ lọc phần hiển thị; xuất file và "đã chọn" luôn dùng cả lớp (allRows).
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -308,7 +314,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
         </div>
         <Card dense className="overflow-hidden">
           <ul className="divide-y divide-white/[0.06]">
-            {rows.map(({ e, db, r }, i) => (
+            {rows.map(({ e, db, r, lock }, i) => (
               <li key={e.id}>
                 <button
                   onClick={() => setEditId(e.id)}
@@ -322,6 +328,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
                       <span className="font-mono">{e.students.student_code}</span>
                       {db ? ` · Có mặt ${db.present_n}/${r.held}` : ""}
                       {r.status && r.status !== "Đạt chuyên cần" ? ` · ${r.status}` : ""}
+                      {lock ? ` · Học ghép ở ${lock}` : ""}
                     </span>
                   </span>
                   <span className="shrink-0 text-right text-xs leading-tight tabular-nums">
@@ -385,7 +392,8 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ e, db, r }, i) => {
+              {rows.map(({ e, db, r, hg, lock }, i) => {
+                const locked = <span className="block px-2 text-center text-slate-500" title={`Học ghép: sửa ở lớp ${lock}`}>–</span>;
                 const bonus = n(db?.bonus_pts) ?? 0;
                 return (
                   <tr key={e.id} className={cx("border-t border-white/[0.06] hover:bg-white/[0.04]", selected.has(e.id) && "bg-violet-500/[0.12]")}>
@@ -396,31 +404,31 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
                     </td>
                     <td className="px-2 py-0.5 text-right text-slate-400 tabular-nums">{i + 1}</td>
                     <td className="px-2 py-0.5 font-mono text-xs tabular-nums">{e.students.student_code}</td>
-                    <td className={cx(SEP, "sticky left-0 bg-galaxy-panel px-2 py-0.5 whitespace-nowrap")}>{e.students.full_name}</td>
+                    <td className={cx(SEP, "sticky left-0 bg-galaxy-panel px-2 py-0.5 whitespace-nowrap")}>{e.students.full_name}{hg && <> <HocGhepBadge h={hg} /></>}</td>
                     <td className="px-2 py-0.5 text-center tabular-nums">{db ? `${db.present_n}/${r.held}` : ""}</td>
                     <td className="px-2 py-0.5 text-center tabular-nums">{r.absent ? `${r.absentOk}/${r.absentKo}` : "–"}</td>
                     <td className={cx("px-2 py-0.5 text-right tabular-nums", !bonus && "text-slate-500")}>{f2(bonus)}</td>
                     <td className={cx(SEP, "bg-cyan-400/[0.04] px-0.5")}>
-                      <CellInput id={`${i}:minus`} label={`Trừ – ${e.students.full_name}`} placeholder="0,00" value={n(e.minus_pts) ? f2(n(e.minus_pts)) : ""} onCommit={(v) => saveNum(e, "minus_pts", v)} />
+                      {lock ? locked : <CellInput id={`${i}:minus`} label={`Trừ – ${e.students.full_name}`} placeholder="0,00" value={n(e.minus_pts) ? f2(n(e.minus_pts)) : ""} onCommit={(v) => saveNum(e, "minus_pts", v)} />}
                     </td>
                     <td className="px-2 py-0.5 text-right tabular-nums">{f2(r.tx)}</td>
                     <td className="bg-cyan-400/[0.04] px-1 py-0.5">
-                      <GroupSelect id={`${i}:ttg`} kind="TT" value={e.tt_group_id} groups={groupsOf.TT} label={`Nhóm TT – ${e.students.full_name}`} onPick={(p) => assignGroup(e, "TT", p)} />
+                      {lock ? locked : <GroupSelect id={`${i}:ttg`} kind="TT" value={e.tt_group_id} groups={groupsOf.TT} label={`Nhóm TT – ${e.students.full_name}`} onPick={(p) => assignGroup(e, "TT", p)} />}
                     </td>
                     <td className="bg-cyan-400/[0.04] px-0.5">
-                      <CellInput id={`${i}:ttp`} align="center" label={`%TT – ${e.students.full_name}`} placeholder="100%" bright value={pctText(n(e.tt_pct))} onCommit={(v) => saveNum(e, "tt_pct", v)} />
+                      {lock ? locked : <CellInput id={`${i}:ttp`} align="center" label={`%TT – ${e.students.full_name}`} placeholder="100%" bright value={pctText(n(e.tt_pct))} onCommit={(v) => saveNum(e, "tt_pct", v)} />}
                     </td>
                     <td className="px-2 py-0.5 text-right tabular-nums">{f2(r.tt)}</td>
                     <td className="px-2 py-0.5 text-right tabular-nums">{f2(r.bt)}</td>
                     <td className="bg-cyan-400/[0.04] px-0.5">
-                      <CellInput id={`${i}:kk`} label={`KK – ${e.students.full_name}`} placeholder="0,00" value={n(e.bonus_kk) ? f2(n(e.bonus_kk)) : ""} onCommit={(v) => saveNum(e, "bonus_kk", v)} />
+                      {lock ? locked : <CellInput id={`${i}:kk`} label={`KK – ${e.students.full_name}`} placeholder="0,00" value={n(e.bonus_kk) ? f2(n(e.bonus_kk)) : ""} onCommit={(v) => saveNum(e, "bonus_kk", v)} />}
                     </td>
                     <td className={cx(SEP, "px-2 py-0.5 text-right font-semibold tabular-nums")}>{f2(r.gk)}</td>
                     <td className="bg-cyan-400/[0.04] px-1 py-0.5">
-                      <GroupSelect id={`${i}:ckg`} kind="CK" value={e.ck_group_id} groups={groupsOf.CK} label={`Nhóm CK – ${e.students.full_name}`} onPick={(p) => assignGroup(e, "CK", p)} />
+                      {lock ? locked : <GroupSelect id={`${i}:ckg`} kind="CK" value={e.ck_group_id} groups={groupsOf.CK} label={`Nhóm CK – ${e.students.full_name}`} onPick={(p) => assignGroup(e, "CK", p)} />}
                     </td>
                     <td className="bg-cyan-400/[0.04] px-0.5">
-                      <CellInput id={`${i}:ckp`} align="center" label={`%CK – ${e.students.full_name}`} placeholder={ckDefault} bright value={pctText(n(e.ck_pct))} onCommit={(v) => saveNum(e, "ck_pct", v)} />
+                      {lock ? locked : <CellInput id={`${i}:ckp`} align="center" label={`%CK – ${e.students.full_name}`} placeholder={ckDefault} bright value={pctText(n(e.ck_pct))} onCommit={(v) => saveNum(e, "ck_pct", v)} />}
                     </td>
                     <td className={cx(SEP, "px-2 py-0.5 text-right font-semibold tabular-nums")}>{f2(r.ck)}</td>
                     <td className="px-2 py-0.5">{r.status && <Badge tone={statusTone(r.status)}>{r.status}</Badge>}</td>
@@ -445,7 +453,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
       {(() => {
         const row = editId ? rows.find((x) => x.e.id === editId) : undefined;
         if (!row) return null;
-        const { e, db, r } = row;
+        const { e, db, r, lock } = row;
         const bonus = n(db?.bonus_pts) ?? 0;
         const facts: [string, string][] = [
           ["Có mặt", db ? `${db.present_n}/${r.held}` : "–"],
@@ -473,6 +481,11 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
                   </div>
                 ))}
               </dl>
+              {lock ? (
+                <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+                  Bạn này học ghép ở lớp {lock}. Điểm danh, nhóm, điểm trừ, khuyến khích, % đóng góp sửa ở lớp {lock}; điểm ở đây tự lấy từ lớp đó.
+                </p>
+              ) : (
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <label className="space-y-1">
                   <span className="text-slate-300">Điểm trừ</span>
@@ -499,6 +512,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
                   <CellInput id="m:ckp" align="center" label={`%CK – ${e.students.full_name}`} placeholder={ckDefault} bright className={box} value={pctText(n(e.ck_pct))} onCommit={(v) => saveNum(e, "ck_pct", v)} />
                 </label>
               </div>
+              )}
               <ErrorText>{err}</ErrorText>
               <p className="text-xs text-slate-400">Gõ xong là tự lưu. Điểm nhóm nhập trong Quản lý nhóm.</p>
               <Button className="w-full" onClick={() => setEditId(null)}>Xong</Button>

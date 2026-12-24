@@ -2,6 +2,34 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Thời khoá biểu tuần theo khung giờ (không có SQL)
+- Thầy Kiên: chia Thời khoá biểu thành khung sáng / trưa / chiều, thêm khung giờ. Ca của thầy bắt đầu 07:30, 12:45, 18:00 nên em dùng 3 khung **Sáng (trước 12:00) / Chiều (12:00–18:00) / Tối (từ 18:00)**, chờ thầy sửa nhãn nếu muốn.
+- `lib/week-grid.ts` (`toMin`, `BANDS`, `bandOf`, `hourRange` mặc định 7–21 giờ nới theo mục, `layoutDay` xếp mục trùng giờ cạnh nhau, `sessionEnd`), `components/week-grid.tsx` (`WeekGrid`: cột giờ, vạch mỗi giờ, nền khác nhau từng khung, hàng "Cả ngày" cho hạn nộp điểm / lịch cả ngày, mục đặt theo giờ bắt đầu – kết thúc). `calendar.tsx`: tuần ở màn hình ≥ 1024 px dùng lưới giờ, nhỏ hơn dùng danh sách ngày như cũ kèm tiêu đề Sáng / Chiều / Tối; Tháng giữ nguyên. Lịch họp của tôi lấy thêm giờ kết thúc (`lib/agenda.ts`).
+- Kiểm thử `tests/week-grid.test.ts`; bấm thử bằng Chromium trên trang tạm dữ liệu giả ở 1440 / 2560 px (không đưa vào PR).
+
+## 2026-12-24 · Claude B — Điểm danh 1 buổi dễ bấm + nối Đơn từ với điểm danh (không có SQL)
+- Thầy Kiên: bảng điểm danh rộng, ô "–" nhỏ khó bấm, chú thích tách rời; hỏi Cổng SV đã có xin vào trễ / về sớm / vắng có phép chưa (đã có ở Đơn từ, chọn ngày); không cần minh chứng.
+- `components/att-session.tsx` (`SessionSheet`): khi chọn 1 buổi, mỗi bạn một dòng, mỗi lựa chọn một nút có khung (bấm lại = bỏ trống; điện thoại hiện chữ tắt CM / VKP…, màn rộng hiện đủ nhãn), thanh đếm từng trạng thái (bấm để lọc, kiêm chú thích, có "Chưa điểm danh"), ô tìm, nút chính "Còn lại có mặt: n" cho từng cột điểm danh, đơn của buổi hiện trên dòng (duyệt tại chỗ). "Cả học kỳ" vẫn là bảng cũ.
+- `lib/att-requests.ts` + `-db.ts`: nhận loại đơn theo nhãn lựa chọn (không dấu: "tre", "som", "co phep", bỏ "khong phep"). Duyệt / ghi đơn → ô điểm danh buổi trùng ngày đổi theo (xin phép: mọi cột điểm danh; trễ: cột đầu; sớm: cột cuối; lớp chưa có mẫu: attendance có mặt khi trễ / sớm, vắng khi xin phép). Bỏ duyệt / xoá đơn → gỡ ô đó. Giảng viên tự bấm VCP / VT / VS → ghi kèm đơn đã duyệt (lý do `AUTO_REASON`), có đơn chờ thì duyệt luôn, đổi ô khác thì gỡ đơn app ghi (không gỡ đơn SV gửi). Lý do: `v_grades` chỉ tính có phép / trễ / sớm theo đơn đã duyệt; trước đây bấm VCP trong sổ vẫn bị tính vắng không phép.
+- Cổng SV → Đơn từ: 3 nút loại đơn, chọn **buổi học** (mặc định buổi hôm nay / sắp tới; "Ngày khác…" nếu cần). Giảng viên thấy "Buổi N" ở tab Đơn từ.
+- Lưu ý dữ liệu lớp 2621701902: mẫu điểm danh đặt "Về sớm", "Vào trễ" là **không** có mặt → bạn vào trễ bị tính vắng (+ trừ trễ). Chưa sửa, chờ thầy.
+- Kiểm thử `tests/att-requests.test.ts`; bấm thử bằng Chromium trên trang tạm dữ liệu giả (không đưa vào PR).
+
+## 2026-12-24 · Claude B — Tab Thuyết trình sắp theo buổi (không có SQL)
+- Thầy hỏi vì sao đề tài buổi 2 (Persona, Nhóm 8) nằm cuối: dữ liệu cũ của dòng đó chưa có số thứ tự nên PR #79 xếp nó sau mọi dòng có số. Nay `topicRows` sắp theo buổi thuyết trình, chưa có buổi xếp cuối, cùng buổi theo `detail.no`. Đổi buổi thì dòng chuyển tới đúng chỗ, tự cuộn tới và tô sáng 1 giây. Bấm thử bằng Chromium với trang tạm dữ liệu giả (không đưa vào PR).
+
+## 2026-12-24 · Claude B — Tab Thuyết trình ổn định + báo có bản mới (không có SQL)
+- Thầy báo sau PR #77 vẫn lỗi (ảnh vẫn là giao diện cũ: không nút Xoá, ô Nhóm không có số SV → trang mở từ trước, chạy mã cũ). Thêm `/api/version` + `components/update-banner.tsx` (so `NEXT_PUBLIC_BUILD_SHA` với bản đang chạy, hiện "Tải lại").
+- Dòng nhảy chỗ khi đổi nhóm: `lib/presentations.ts` `normalizeOrder` đánh số 1..n cho mọi dòng đề tài, số đi theo nội dung đề tài khi đổi chỗ; dòng cũ thiếu số xếp sau. `planAdd`: dòng mới ở cuối. Chọn nhóm đang có đề tài khác → hỏi trước.
+- Nút Xoá có chữ, Thêm đề tài là nút chính và cuộn tới dòng mới; ô nhập / ô chọn toàn app viền đậm hơn, rê chuột viền xanh ngọc (`ui/mirror-input.tsx`).
+- Bấm thử bằng Chromium (`@sparticuz/chromium` + playwright-core) trên `next start` với trang tạm dữ liệu giả (không đưa vào PR): chọn Nhóm 8, đổi buổi, thêm, gõ, xoá, bỏ nhóm; thứ tự giữ nguyên.
+
+## 2026-12-24 · Claude B — Sửa tab Thuyết trình (không có SQL)
+- Lỗi: tab coi mỗi đề tài là một dòng class_groups và nhận nhóm theo tên "Nhóm N". Bỏ chọn nhóm thì đổi tên chính dòng nhóm thành "Đề tài k*", nên sinh viên (kể cả bạn tự chọn nhóm) rơi khỏi "Nhóm N", ô Nhóm hiện "Chọn nhóm", bảng lẫn dòng nhóm trống. Không có nút xoá đề tài.
+- `web/lib/presentations.ts` (`planPick`, `planRemove`, `topicRows`, `teamRows`): dòng nhóm (tên "Nhóm N" hoặc có sinh viên) không bao giờ bị đổi tên / xoá; chọn nhóm = chuyển nội dung đề tài sang dòng nhóm (đổi chỗ nếu nhóm đã có đề tài); bỏ chọn = đưa đề tài ra dòng "Đề tài k" mới. Ô Nhóm chọn theo dòng nhóm (kèm số SV, "đã có đề tài", "+ Nhóm mới"). Thêm nút Xoá đề tài. Cột Buổi / Nhóm rộng hơn, ô đề tài cao theo chữ.
+- Dữ liệu lớp 2621701902 (Tiếp thị nội dung) đã hỏng từ bản cũ: dòng "Đề tài 1*" đang giữ 4 sinh viên + nhóm trưởng của Nhóm 1, dòng "Nhóm 1" trống người nhưng có đề tài. Chưa sửa, chờ thầy đồng ý.
+- Kiểm thử `tests/presentations.test.ts`.
+
 ## 2026-12-24 · Claude B — Bước 56: Gom mục trang lớp theo nhóm việc + trang Hôm nay của lớp (không có SQL)
 - Thầy Kiên: tính năng nằm rải rác, khó tìm; mỗi lớp cần 1 trang tổng xem buổi hôm nay; vùng bấm cần có khung.
 - `web/lib/class-nav.ts`: 5 nhóm việc. Hôm nay (`hom-nay`) · Lên lớp (Điểm danh, Buổi học, Thuyết trình, Bảng tin) · Bài & điểm (Bảng điểm, Bài tập & Form, Xác nhận điểm) · Sinh viên & nhóm (Sinh viên, Nhóm, Đơn từ) · Lớp & cài đặt (Tiến trình, Mục riêng, Cài đặt). Khoá `?tab=` cũ giữ nguyên; mở lớp mặc định là `hom-nay`. `pickSession`: buổi hôm nay → buổi kế tiếp → buổi cuối.
@@ -10,7 +38,6 @@ Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một
 - `components/class-groups-tab.tsx`: mục Nhóm (xem mọi nhóm + mở hộp Quản lý nhóm như ở Bảng điểm). `teach-today.tsx` nhận `?lop=`.
 - Vùng bấm: `@utility tap` + luật nền con trỏ bàn tay / nhấn lún 1px (`globals.css`, `@layer base`); nút ghost có viền mảnh; tab SectionNav (Bộ môn) có viền; FoldCard viền sáng khi rê.
 - Kiểm thử `tests/class-nav.test.ts`; e2e cập nhật theo thanh mục mới. Chưa bấm thử bằng tài khoản thật.
-
 ## 2026-12-24 · Claude B — Bước 55: Quét QR trong Cổng sinh viên, sinh viên tự chọn nhóm (migration 0039)
 - Quét QR: nút "Quét mã điểm danh" trong Cổng (lớp bật QR) mở camera sau ngay trong app, đọc mã bằng BarcodeDetector (Chrome Android) hoặc `jsqr` (Safari iPhone, chỉ tải khi bấm), gọi `qr_checkin` như cũ. Không mở được camera thì chụp ảnh mã. Thêm thư viện `jsqr` 1.4.0 (không có thư viện phụ thuộc).
 - 0039: `set_group_leader`, `group_pick_board`, `pick_my_group`; cấu hình `portal.self_register / pick_kind / pick_max / pick_both`. Giảng viên: Bảng điểm → Quản lý nhóm → "Sinh viên tự chọn nhóm" (số nhóm, tối đa, nhóm trưởng, Mở / Khoá, chép tin gửi lớp). Cài đặt lớp có thêm công tắc "Cho sinh viên tự chọn nhóm".

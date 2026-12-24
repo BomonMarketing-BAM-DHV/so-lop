@@ -12,6 +12,8 @@ import { viError } from "@/lib/supabase/client";
 import { fetchFeeds, fetchOutlookEvents, outlookDays, syncFeed, syncStaleFeeds, type CalendarFeed, type OutlookEvent } from "@/lib/outlook";
 import { OutlookChip, OutlookDialog } from "./outlook-event";
 import { dedupeOutlook } from "@/lib/outlook-dedupe";
+import { bandOf, sessionEnd, toMin } from "@/lib/week-grid";
+import { WeekGrid } from "./week-grid";
 import { EventDialog, type EventTarget } from "./event-dialog";
 import { fetchItem } from "@/lib/my-items";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
@@ -166,7 +168,23 @@ export function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean 
 }
 const chipKey = (it: AgendaItem) => (it.kind === "session" ? `s${it.class_id}${it.session_no}` : `${it.kind[0]}${it.assignment_id}`);
 
-type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent };
+/** start / end: phút trong ngày (vẽ trên lưới giờ); không có = cả ngày / không rõ giờ. */
+type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent; start?: number; end?: number };
+
+/** Giờ bắt đầu – kết thúc của một mục trên Thời khoá biểu (phút trong ngày), hoặc {} nếu cả ngày / không rõ giờ. */
+function timeOf(it: AgendaItem): { start?: number; end?: number } {
+  if (it.kind === "session") {
+    const start = toMin(slotStartKey(it));
+    if (start == null) return {};
+    const end = toMin(it.end_time);
+    return { start, end: end != null && end > start ? end : sessionEnd(start, it.period_from, it.period_to) };
+  }
+  if (it.kind === "grade" || it.all_day || !it.due_at) return {};
+  const start = toMin(vnTime(it.due_at));
+  if (start == null) return {};
+  const end = toMin(it.end_time);
+  return { start, end: end != null && end > start ? end : start };
+}
 const OUTLOOK_PREF = "solop.showOutlook";
 
 /** Lớp lịch Outlook: danh sách lịch đã kết nối, tự đồng bộ khi mở (nếu cũ hơn 30 phút), nút "Đồng bộ ngay". */
@@ -267,11 +285,17 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     if (data?.key === key) {
       for (const it of data.items) {
         const t = it.kind === "session" ? (slotStartKey(it) ?? "") : it.all_day ? "00" : vnTime(it.due_at);
-        add(it.at_date, { key: chipKey(it), sort: t || "99", it });
+        add(it.at_date, { key: chipKey(it), sort: t || "99", it, ...timeOf(it) });
       }
     }
     for (const ev of outlookView.shown) {
-      outlookDays(ev).forEach((d, i) => add(d, { key: `o${ev.id}`, sort: ev.all_day || i > 0 ? "00" : vnTime(ev.starts_at), ev }));
+      outlookDays(ev).forEach((d, i) => {
+        const timed = !ev.all_day && i === 0;
+        const start = timed ? toMin(vnTime(ev.starts_at)) : null;
+        const sameDay = outlookDays(ev).length === 1;
+        const end = start != null && sameDay ? toMin(vnTime(ev.ends_at)) : null;
+        add(d, { key: `o${ev.id}`, sort: timed ? vnTime(ev.starts_at) : "00", ev, ...(start != null ? { start, end: end != null && end > start ? end : 24 * 60 } : {}) });
+      });
     }
     for (const list of m.values()) list.sort((a, b) => a.sort.localeCompare(b.sort));
     return m;
@@ -289,11 +313,11 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
 
   const days = Array.from({ length: view === "week" ? 7 : 42 }, (_, i) => addDays(from, i));
   const month = anchor.slice(0, 7);
-  const renderEntry = (e: Entry) =>
+  const renderEntry = (e: Entry, compact = false) =>
     e.it ? (
-      <AgendaChip key={e.key} it={e.it} />
+      <AgendaChip key={e.key} it={e.it} compact={compact} />
     ) : (
-      <OutlookChip key={e.key} ev={e.ev!} color={outlook.colorOf.get(e.ev!.feed_id)?.color} onOpen={setOpenEv} />
+      <OutlookChip key={e.key} ev={e.ev!} color={outlook.colorOf.get(e.ev!.feed_id)?.color} compact={compact} onOpen={setOpenEv} />
     );
 
   return (
@@ -370,12 +394,23 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={view} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+          {view === "week" && (
+            <>
+              <div className="lg:hidden">
+                <MobileWeek days={days} today={today} byDay={byDay} render={(e) => renderEntry(e)} onAdd={addEventOn} />
+              </div>
+              <div className="hidden lg:block">
+                <WeekGrid days={days} today={today} byDay={byDay} render={renderEntry} onAdd={addEventOn} />
+              </div>
+              {!loading && byDay.size === 0 && (
+                <p className="p-4 text-center text-sm text-slate-400">Không có buổi dạy, hạn chót, công việc hay lịch họp nào trong tuần này.</p>
+              )}
+            </>
+          )}
+          {view === "month" && (
+          <>
           <div className="md:hidden">
-            {view === "week" ? (
-              <MobileWeek days={days} today={today} byDay={byDay} render={renderEntry} onAdd={addEventOn} />
-            ) : (
-              <MobileMonth days={days} month={month} today={today} byDay={byDay} render={renderEntry} />
-            )}
+            <MobileMonth days={days} month={month} today={today} byDay={byDay} render={(e) => renderEntry(e)} />
           </div>
           <Card dense className="hidden overflow-hidden md:block">
             <div className="hidden grid-cols-7 border-b border-white/10 text-center text-xs text-slate-300 md:grid">
@@ -396,7 +431,6 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
                     key={d}
                     className={cx(
                       "border-b border-white/[0.06] p-1.5 md:border-r",
-                      view === "week" && "md:min-h-64",
                       view === "month" && items.length === 0 && "hidden md:block",
                       out && "opacity-50",
                       isToday && "bg-violet-500/[0.10]",
@@ -435,9 +469,11 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
               })}
             </div>
             {!loading && byDay.size === 0 && (
-              <p className="p-4 text-center text-sm text-slate-400">Không có buổi dạy, hạn chót, công việc hay lịch họp nào trong {view === "week" ? "tuần" : "tháng"} này.</p>
+              <p className="p-4 text-center text-sm text-slate-400">Không có buổi dạy, hạn chót, công việc hay lịch họp nào trong tháng này.</p>
             )}
           </Card>
+          </>
+          )}
         </motion.div>
       </AnimatePresence>
       <div className="flex flex-wrap items-center gap-2 text-xs" aria-label="Chú thích màu">
@@ -484,7 +520,17 @@ function MobileWeek({ days, today, byDay, render, onAdd }: { days: string[]; tod
               {isToday && <span className="sr-only">hôm nay</span>}
             </div>
             <div className="min-w-0 flex-1 space-y-1.5 self-center">
-              {items.length ? items.map(render) : <p className="text-xs text-slate-500">Không có lịch</p>}
+              {items.length ? items.map((e, k) => {
+                const b = e.start == null ? null : bandOf(e.start);
+                const prev = k > 0 && items[k - 1].start != null ? bandOf(items[k - 1].start) : null;
+                const head = b && (k === 0 || b.key !== prev?.key);
+                return (
+                  <div key={e.key}>
+                    {head && <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{b.label}</div>}
+                    {render(e)}
+                  </div>
+                );
+              }) : <p className="text-xs text-slate-500">Không có lịch</p>}
             </div>
             <button
               type="button"

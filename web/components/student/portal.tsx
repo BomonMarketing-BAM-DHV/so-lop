@@ -41,9 +41,15 @@ export function StudentPortal() {
     return m && SECTIONS.some((x) => x.k === m) ? m : "tin";
   });
   const [err, setErr] = useState("");
+  // Học ghép (0041): ghi danh lớp gốc → ghi danh ở lớp học thực tế. Chưa chạy SQL thì bỏ qua.
+  const [hosts, setHosts] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     let alive = true;
+    sb().from("enrollments").select("id, host_enrollment_id").not("host_enrollment_id", "is", null)
+      .then(({ data }) => {
+        if (alive && data) setHosts(new Map((data as { id: string; host_enrollment_id: string }[]).map((r) => [r.id, r.host_enrollment_id])));
+      });
     sb()
       .rpc("my_classes")
       .then(({ data, error }) => {
@@ -110,7 +116,8 @@ export function StudentPortal() {
           ))}
         </div>
       )}
-      <ClassPanel key={cls.class_id} cls={cls} mssv={mssv} tab={tab} setTab={setTab} />
+      <ClassPanel key={cls.class_id} cls={cls} mssv={mssv} tab={tab} setTab={setTab}
+        hostClass={classes.find((c) => c.enrollment_id === hosts.get(cls.enrollment_id))} />
     </div>
   );
 }
@@ -131,7 +138,7 @@ function urlTarget(): SvTarget {
   return typeof window === "undefined" ? { lop: null, muc: null } : parseSvLink(window.location.pathname + window.location.search, window.location.origin);
 }
 
-function ClassPanel({ cls, mssv, tab, setTab }: { cls: MyClass; mssv: string; tab: string; setTab: (k: string) => void }) {
+function ClassPanel({ cls, mssv, tab, setTab, hostClass }: { cls: MyClass; mssv: string; tab: string; setTab: (k: string) => void; hostClass?: MyClass }) {
   const open = cls.portal?.open === true;
   const sections = SECTIONS.filter((s) => s.k !== "xn" || (cls.portal?.confirm === true && cls.portal?.show_grades === true));
   const cur = sections.some((s) => s.k === tab) ? tab : "tin";
@@ -149,6 +156,13 @@ function ClassPanel({ cls, mssv, tab, setTab }: { cls: MyClass; mssv: string; ta
           {cls.lecturer && ` · GV: ${cls.lecturer}`}
         </div>
       </Card>
+
+      {hostClass && (
+        <Card className="border-amber-400/30 px-4 py-3 text-sm text-amber-100">
+          Bạn học ghép ở lớp <b>{hostClass.section_code}</b>{hostClass.label ? ` (${hostClass.label})` : ""}: điểm danh, nhóm, nộp bài ở lớp đó.
+          Điểm của lớp này lấy từ lớp {hostClass.section_code}.
+        </Card>
+      )}
 
       {!open ? (
         <Card className="p-5 text-sm text-slate-300">Giảng viên chưa mở Cổng sinh viên cho lớp này. Bạn quay lại sau nhé.</Card>
