@@ -4,7 +4,7 @@ import { Check, Send, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { vnDateTime } from "@/lib/datetime";
 import { fmt } from "@/lib/grading/words";
-import { dmy, todayVN } from "@/lib/schedule";
+import { dmy, todayVN, weekdayOf } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { n, type GradeRow } from "@/lib/types";
 import { CONF_LABEL } from "../confirm-tab";
@@ -115,10 +115,20 @@ export function StudentAttendance({ cls }: { cls: MyClass }) {
 
 /* ---------------------------- Đơn từ ---------------------------- */
 
+const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+type DatedSession = { no: number; date: string };
+
+/** Buổi mặc định khi mở form: buổi hôm nay, không có thì buổi sắp tới gần nhất, không có nữa thì buổi cuối. */
+export function defaultSessionDate(list: DatedSession[], today: string): string {
+  return (list.find((s) => s.date === today) ?? list.find((s) => s.date > today) ?? list.at(-1))?.date ?? today;
+}
+
 export function StudentRequests({ cls }: { cls: MyClass }) {
   const [list, setList] = useState<Req[] | null>(null);
+  const [sessions, setSessions] = useState<DatedSession[] | null>(null);
   const [type, setType] = useState<ReqType>("leave");
   const [date, setDate] = useState(todayVN());
+  const [other, setOther] = useState(false); // chọn ngày khác (không trùng buổi nào)
   const [reason, setReason] = useState("");
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
@@ -129,18 +139,28 @@ export function StudentRequests({ cls }: { cls: MyClass }) {
     setList(data as Req[]);
   }, [cls.enrollment_id]);
   useLoad(load);
+  useEffect(() => {
+    sb().from("sessions").select("no, date").eq("class_id", cls.class_id).not("date", "is", null).order("no").then(({ data }) => {
+      const l = (data ?? []) as DatedSession[];
+      setSessions(l);
+      setDate(defaultSessionDate(l, todayVN()));
+      setOther(!l.length);
+    });
+  }, [cls.class_id]);
+  const noOf = (d: string | null) => (d ? sessions?.find((s) => s.date === d)?.no : undefined);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
     setInfo("");
+    if (!date) return setErr("Chọn buổi học.");
     if (!reason.trim()) return setErr("Ghi lý do.");
     setBusy(true);
-    const { error } = await sb().from("requests").insert({ class_id: cls.class_id, enrollment_id: cls.enrollment_id, type, for_date: date || null, reason: reason.trim(), status: "pending" });
+    const { error } = await sb().from("requests").insert({ class_id: cls.class_id, enrollment_id: cls.enrollment_id, type, for_date: date, reason: reason.trim(), status: "pending" });
     setBusy(false);
     if (error) return setErr(viError(error));
     setReason("");
-    setInfo("Đã gửi đơn. Giảng viên sẽ duyệt.");
+    setInfo("Đã gửi đơn. Giảng viên duyệt xong thì điểm danh buổi đó tự cập nhật.");
     await load();
   }
 
@@ -149,20 +169,38 @@ export function StudentRequests({ cls }: { cls: MyClass }) {
       <Card className="p-4">
         <form onSubmit={send} className="space-y-3">
           <h3 className="font-semibold">Gửi đơn</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Loại đơn">
-              <Select value={type} onChange={(e) => setType(e.target.value as ReqType)}>
-                {(["leave", "late", "early"] as ReqType[]).map((t) => (
-                  <option key={t} value={t}>{REQ_LABEL[t]}</option>
-                ))}
-              </Select>
+          <Field label="Loại đơn">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Loại đơn">
+              {(["leave", "late", "early"] as ReqType[]).map((t) => (
+                <button key={t} type="button" role="radio" aria-checked={type === t} onClick={() => setType(t)}
+                  className={cx("tap rounded-xl border px-2 py-2 text-sm font-medium",
+                    type === t ? "border-[#0f766e] bg-[#0f766e] text-[#fff]" : "border-white/25 text-slate-200 hover:border-[#0f766e]/55")}>
+                  {t === "leave" ? "Vắng có phép" : t === "late" ? "Vào trễ" : "Về sớm"}
+                </button>
+              ))}
+            </div>
+          </Field>
+          {sessions === null ? (
+            <Spinner />
+          ) : (
+            <Field label="Buổi học" hint={sessions.length ? undefined : "Lớp chưa có lịch buổi học, chọn ngày."}>
+              {!other ? (
+                <Select value={date} onChange={(e) => { if (e.target.value === "__other") { setOther(true); setDate(todayVN()); } else setDate(e.target.value); }}>
+                  {sessions.map((s) => (
+                    <option key={s.no} value={s.date}>Buổi {s.no} · {WD[weekdayOf(s.date)]} {dmy(s.date)}{s.date === todayVN() ? " (hôm nay)" : ""}</option>
+                  ))}
+                  <option value="__other">Ngày khác…</option>
+                </Select>
+              ) : (
+                <div className="flex gap-2">
+                  <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+                  {sessions.length > 0 && <Button type="button" variant="ghost" onClick={() => { setOther(false); setDate(defaultSessionDate(sessions, todayVN())); }}>Chọn buổi</Button>}
+                </div>
+              )}
             </Field>
-            <Field label="Ngày">
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-            </Field>
-          </div>
+          )}
           <Field label="Lý do">
-            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-16" placeholder="Vd: bị ốm, có giấy khám bệnh" />
+            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-16" placeholder={type === "leave" ? "Vd: bị ốm" : type === "late" ? "Vd: kẹt xe, vào lớp khoảng 7 giờ 30" : "Vd: có việc gia đình, xin về lúc 10 giờ"} />
           </Field>
           <ErrorText>{err}</ErrorText>
           <Notice>{info}</Notice>
@@ -178,7 +216,7 @@ export function StudentRequests({ cls }: { cls: MyClass }) {
               <li key={r.id} className="space-y-0.5 px-4 py-2 text-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span>
-                    <b>{REQ_LABEL[r.type]}</b> {dmy(r.for_date)}
+                    <b>{REQ_LABEL[r.type]}</b> {noOf(r.for_date) ? `buổi ${noOf(r.for_date)} · ` : ""}{dmy(r.for_date)}
                     {r.type === "bonus" && r.points != null && <span className="text-emerald-300"> +{n(r.points)}</span>}
                   </span>
                   <Badge tone={STATUS_LABEL[r.status].tone}>{STATUS_LABEL[r.status].text}</Badge>

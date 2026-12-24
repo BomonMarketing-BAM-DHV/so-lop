@@ -2,6 +2,14 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Điểm danh 1 buổi dễ bấm + nối Đơn từ với điểm danh (không có SQL)
+- Thầy Kiên: bảng điểm danh rộng, ô "–" nhỏ khó bấm, chú thích tách rời; hỏi Cổng SV đã có xin vào trễ / về sớm / vắng có phép chưa (đã có ở Đơn từ, chọn ngày); không cần minh chứng.
+- `components/att-session.tsx` (`SessionSheet`): khi chọn 1 buổi, mỗi bạn một dòng, mỗi lựa chọn một nút có khung (bấm lại = bỏ trống; điện thoại hiện chữ tắt CM / VKP…, màn rộng hiện đủ nhãn), thanh đếm từng trạng thái (bấm để lọc, kiêm chú thích, có "Chưa điểm danh"), ô tìm, nút chính "Còn lại có mặt: n" cho từng cột điểm danh, đơn của buổi hiện trên dòng (duyệt tại chỗ). "Cả học kỳ" vẫn là bảng cũ.
+- `lib/att-requests.ts` + `-db.ts`: nhận loại đơn theo nhãn lựa chọn (không dấu: "tre", "som", "co phep", bỏ "khong phep"). Duyệt / ghi đơn → ô điểm danh buổi trùng ngày đổi theo (xin phép: mọi cột điểm danh; trễ: cột đầu; sớm: cột cuối; lớp chưa có mẫu: attendance có mặt khi trễ / sớm, vắng khi xin phép). Bỏ duyệt / xoá đơn → gỡ ô đó. Giảng viên tự bấm VCP / VT / VS → ghi kèm đơn đã duyệt (lý do `AUTO_REASON`), có đơn chờ thì duyệt luôn, đổi ô khác thì gỡ đơn app ghi (không gỡ đơn SV gửi). Lý do: `v_grades` chỉ tính có phép / trễ / sớm theo đơn đã duyệt; trước đây bấm VCP trong sổ vẫn bị tính vắng không phép.
+- Cổng SV → Đơn từ: 3 nút loại đơn, chọn **buổi học** (mặc định buổi hôm nay / sắp tới; "Ngày khác…" nếu cần). Giảng viên thấy "Buổi N" ở tab Đơn từ.
+- Lưu ý dữ liệu lớp 2621701902: mẫu điểm danh đặt "Về sớm", "Vào trễ" là **không** có mặt → bạn vào trễ bị tính vắng (+ trừ trễ). Chưa sửa, chờ thầy.
+- Kiểm thử `tests/att-requests.test.ts`; bấm thử bằng Chromium trên trang tạm dữ liệu giả (không đưa vào PR).
+
 ## 2026-12-24 · Claude B — Tab Thuyết trình sắp theo buổi (không có SQL)
 - Thầy hỏi vì sao đề tài buổi 2 (Persona, Nhóm 8) nằm cuối: dữ liệu cũ của dòng đó chưa có số thứ tự nên PR #79 xếp nó sau mọi dòng có số. Nay `topicRows` sắp theo buổi thuyết trình, chưa có buổi xếp cuối, cùng buổi theo `detail.no`. Đổi buổi thì dòng chuyển tới đúng chỗ, tự cuộn tới và tô sáng 1 giây. Bấm thử bằng Chromium với trang tạm dữ liệu giả (không đưa vào PR).
 

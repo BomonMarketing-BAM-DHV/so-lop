@@ -10,11 +10,14 @@ import { dmy, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import {
-  attCols, attendanceToMark, cleanTracker, COLOR_CLS, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf, setAttCount,
+  attCols, attendanceToMark, cleanTracker, COLOR_CLS, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf, setAttCount, shortLabel,
   TRACKER_COLORS, TRACKER_PRESETS, trackerSheet, type MarkMap, type TrackerCol, type TrackerColor, type TrackerConfig, type TrackerKind,
 } from "@/lib/tracker";
 import type { ClassRow, Enrollment } from "@/lib/types";
 import type { SessionRow } from "./attendance-tab";
+import { reqKindOfLabel } from "@/lib/att-requests";
+import { markFromRequest, syncRequestsFromMarks } from "@/lib/att-requests-db";
+import { SessionSheet, type SessionReq } from "./att-session";
 import { QrProjector } from "./qr-projector";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Input, Select, Spinner } from "./ui";
 
@@ -47,6 +50,14 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
   const [edit, setEdit] = useState(false);
   const [qr, setQr] = useState(false);
   const att = useMemo(() => attCols(cfg), [cfg]);
+  const [reqs, setReqs] = useState<(SessionReq & { for_date: string })[]>([]); // đơn trễ / sớm / xin phép còn hiệu lực
+
+  const loadReqs = useCallback(async () => {
+    const { data, error } = await sb().from("requests").select("id, enrollment_id, type, status, reason, for_date")
+      .eq("class_id", cls.id).in("type", ["leave", "late", "early"]).in("status", ["pending", "approved"]).not("for_date", "is", null);
+    if (!error) setReqs(data as (SessionReq & { for_date: string })[]);
+  }, [cls.id]);
+  useEffect(() => { Promise.resolve().then(loadReqs); }, [loadReqs]);
 
   const load = useCallback(async () => {
     const { data: ss, error: e2 } = await sb().from("sessions").select("id, no, date, counted, room").eq("class_id", cls.id).order("no");
@@ -128,6 +139,11 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
       }
       if (!error) {
         setQrSrc((cur) => { const n = new Set(cur); for (const k of pairs.keys()) n.delete(k); return n; });
+        // Ô "Vắng có phép" / "Vào trễ" / "Về sớm" → ghi kèm đơn đã duyệt, để điểm chuyên cần tính đúng loại.
+        const dateOf = new Map(sessions.map((x) => [x.id, x.date]));
+        const r = await syncRequestsFromMarks(cls.id, cfg, [...pairs.values()].map((p) => ({ ...p, date: dateOf.get(p.s) ?? null })), next);
+        if (r.error) setErr(`Đã lưu điểm danh nhưng chưa ghi được đơn tương ứng: ${r.error}`);
+        if (r.changed) loadReqs();
         onChanged();
       }
     }
@@ -146,6 +162,19 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
   }
 
   const session = sessions.find((s) => s.id === sel);
+
+  async function approve(r: SessionReq & { for_date?: string }) {
+    setErr("");
+    const { error } = await sb().rpc("decide_request", { p_id: r.id, p_status: "approved" });
+    if (error) return setErr(viError(error));
+    const full = reqs.find((x) => x.id === r.id);
+    if (full) {
+      const e = await markFromRequest(cls.id, full, true);
+      if (e) setErr(`Đã duyệt đơn nhưng chưa cập nhật được điểm danh: ${e}`);
+    }
+    await Promise.all([load(), loadReqs()]);
+    onChanged();
+  }
 
   async function saveSession(patch: Partial<SessionRow>) {
     if (!session) return;
@@ -190,9 +219,7 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
   if (err && !sessions.length) return <ErrorText>{err}</ErrorText>;
 
   const shownSessions = sel === "all" ? sessions : sessions.filter((s) => s.id === sel);
-  const st = session ? enrollments.map((e) => derivePresent(cfg, session.id, e.id, marks)) : [];
-  const nPresent = st.filter((x) => x === true).length;
-  const nAbsent = st.filter((x) => x === false).length;
+  const hasReqOpt = att.some((c) => c.options?.some((o) => reqKindOfLabel(o.label)));
   const firstPresent = (c: TrackerCol) => c.options!.find((o) => o.present) ?? c.options![0];
 
   return (
@@ -232,30 +259,28 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
                 <input type="checkbox" checked={session.counted} onChange={(e) => saveSession({ counted: e.target.checked })} className="h-4 w-4 accent-cyan-400" />
                 Tính điểm danh buổi này
               </label>
-              <div className="flex flex-wrap gap-1.5 pb-1.5 text-sm">
-                <Badge tone="green">{nPresent} có mặt</Badge>
-                <Badge tone={nAbsent ? "rose" : "slate"}>{nAbsent} vắng</Badge>
-                {enrollments.length - nPresent - nAbsent > 0 && <Badge tone="amber">{enrollments.length - nPresent - nAbsent} chưa điểm danh</Badge>}
-              </div>
               <Button className="ml-auto" onClick={() => setQr(true)}><QrCode size={16} /> Chiếu mã QR</Button>
             </>
           )}
         </Card>
       )}
 
-      <Legend cfg={cfg} />
+      {!session && <Legend cfg={cfg} />}
       <ErrorText>{err}</ErrorText>
 
       {sessions.length === 0 ? (
         <Card className="p-6 text-sm text-slate-300">Lớp chưa có buổi học nào. Vào tab <b>Cài đặt</b> để đặt số buổi.</Card>
+      ) : session ? (
+        <SessionSheet cfg={cfg} session={session} enrollments={enrollments} marks={marks} qrSrc={qrSrc} absences={absences}
+          reqs={reqs.filter((r) => r.for_date === session.date)} onSave={save} onApprove={approve} />
       ) : (
         <Card dense className="overflow-hidden">
           <div className="max-h-[70dvh] overflow-auto">
-            <table className="w-max min-w-full text-sm">
+            <table className="w-max text-sm">
               <thead className="sticky top-0 z-10 bg-galaxy-panel text-xs text-slate-300">
                 <tr>
-                  <th rowSpan={2} className="sticky left-0 z-20 bg-galaxy-panel px-2 py-2 text-left">#</th>
-                  <th rowSpan={2} className="sticky left-8 z-20 min-w-[160px] bg-galaxy-panel px-2 py-2 text-left">Sinh viên</th>
+                  <th rowSpan={2} className="sticky left-0 z-20 w-10 min-w-10 bg-galaxy-panel px-2 py-2 text-left">#</th>
+                  <th rowSpan={2} className="sticky left-10 z-20 w-56 min-w-56 bg-galaxy-panel px-2 py-2 text-left">Sinh viên</th>
                   {shownSessions.map((s) => (
                     <th key={s.id} colSpan={cfg.cols.length} className="border-l border-white/10 px-2 py-1 text-center">
                       Buổi {s.no}{s.date ? <span className="ml-1 font-normal text-slate-400">{dmy(s.date)}</span> : null}
@@ -284,8 +309,8 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
                   const abs = absences.get(e.id) ?? 0;
                   return (
                     <tr key={e.id} className="border-t border-white/[0.06]">
-                      <td className="sticky left-0 bg-galaxy-panel px-2 py-1 tabular-nums text-slate-400">{i + 1}</td>
-                      <td className="sticky left-8 bg-galaxy-panel px-2 py-1">
+                      <td className="sticky left-0 w-10 min-w-10 bg-galaxy-panel px-2 py-1 tabular-nums text-slate-400">{i + 1}</td>
+                      <td className="sticky left-10 w-56 min-w-56 bg-galaxy-panel px-2 py-1">
                         <div className="max-w-[200px] truncate font-medium">{e.students.full_name}</div>
                         <div className="font-mono text-[11px] text-slate-400">{e.students.student_code}</div>
                       </td>
@@ -309,7 +334,8 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
         </Card>
       )}
       <p className="text-xs text-slate-400">
-        Bấm ô để đổi lần lượt; bấm tiếp ở lựa chọn cuối thì ô trống lại. Ghi chú tự lưu khi rời ô.
+        {session ? "Bấm nút để chọn; bấm lại nút đang chọn thì bỏ trống. Ghi chú tự lưu khi rời ô." : "Bấm ô để đổi lần lượt; bấm tiếp ở lựa chọn cuối thì ô trống lại. Ghi chú tự lưu khi rời ô."}
+        {hasReqOpt && " Chọn vắng có phép / vào trễ / về sớm thì app ghi kèm đơn đã duyệt (thấy ở tab Đơn từ) để điểm chuyên cần tính đúng."}
         {att.length > 1 && ` Cột điểm danh tự vào điểm chuyên cần: ${cfg.rule === "any" ? "có mặt ít nhất 1 lần là có mặt cả buổi" : "vắng 1 lần là tính vắng cả buổi"}.`}
         {att.length === 1 && " Cột điểm danh tự vào điểm chuyên cần như trước."}
         {att.length === 0 && " Mẫu này chưa có cột điểm danh nên chưa vào điểm chuyên cần. Bật ở Mẫu điểm danh."}
@@ -336,19 +362,14 @@ function Cell({ col, value, who, sessionNo, qr, onSet }: { col: TrackerCol; valu
     <button onClick={() => onSet(cycleValue(col, value))} aria-label={`${col.label} buổi ${sessionNo}: ${who}: ${o?.label ?? "trống"}${qr ? " (QR)" : ""}`}
       title={o ? `${o.label}${qr ? " · tự quét QR" : ""}` : "Trống"}
       className={cx("h-8 min-w-[3.5rem] rounded-lg px-1.5 text-[11px] font-medium ring-1 ring-inset",
-        o ? cx(COLOR_CLS[o.color], "ring-transparent") : "text-slate-500 ring-white/15 hover:bg-white/[0.06]")}>
-      {o ? (col.kind === "level" ? "●" : short(o.label)) : "–"}
+        o ? cx(COLOR_CLS[o.color], "ring-transparent") : "text-slate-400 ring-white/25 hover:bg-white/[0.06] hover:ring-[#0f766e]/55")}>
+      {o ? (col.kind === "level" ? "●" : shortLabel(o.label)) : "–"}
       {qr && o && <span className="ml-0.5 text-[9px] opacity-80">QR</span>}
       {o && col.kind === "level" && <span className="sr-only">{o.label}</span>}
     </button>
   );
 }
 
-/** Nhãn ngắn trong ô: "Nghỉ có phép" → "NCP", "Có mặt" → "CM"; nhãn ≤ 4 ký tự giữ nguyên. */
-export function short(label: string) {
-  if (label.length <= 4) return label;
-  return label.split(/\s+/).map((w) => w[0]?.toUpperCase() ?? "").join("").slice(0, 4);
-}
 
 function Legend({ cfg }: { cfg: TrackerConfig }) {
   return (
@@ -358,7 +379,7 @@ function Legend({ cfg }: { cfg: TrackerConfig }) {
           <b className="font-medium">{c.label}:</b>
           {c.options!.map((o) => (
             <span key={o.v} className="inline-flex items-center gap-1">
-              <span className={cx("inline-block rounded px-1 text-[10px] font-medium", COLOR_CLS[o.color])}>{c.kind === "level" ? "●" : short(o.label)}</span>{o.label}
+              <span className={cx("inline-block rounded px-1 text-[10px] font-medium", COLOR_CLS[o.color])}>{c.kind === "level" ? "●" : shortLabel(o.label)}</span>{o.label}
             </span>
           ))}
         </span>
@@ -517,7 +538,7 @@ export function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean
               <div className="space-y-1.5 pl-2">
                 {(c.options ?? []).map((o, k) => (
                   <div key={o.v} className="flex flex-wrap items-center gap-2">
-                    <span className={cx("inline-block w-10 rounded text-center text-[11px] font-medium", COLOR_CLS[o.color])}>{c.kind === "level" ? "●" : short(o.label)}</span>
+                    <span className={cx("inline-block w-10 rounded text-center text-[11px] font-medium", COLOR_CLS[o.color])}>{c.kind === "level" ? "●" : shortLabel(o.label)}</span>
                     <Input value={o.label} maxLength={30} aria-label="Tên lựa chọn" className="w-44"
                       onChange={(e) => patch(i, { options: c.options!.map((x, j) => (j === k ? { ...x, label: e.target.value } : x)) })} />
                     <Select value={o.color} aria-label="Màu" className="w-36"

@@ -196,6 +196,12 @@ export function attendanceToMark(cfg: TrackerConfig, present: boolean): { col: s
   return c && o ? { col: c.id, v: o.v } : null;
 }
 
+/** Nhãn ngắn trong ô: "Nghỉ có phép" → "NCP", "Có mặt" → "CM"; nhãn ≤ 4 ký tự giữ nguyên. */
+export function shortLabel(label: string) {
+  if (label.length <= 4) return label;
+  return label.split(/\s+/).map((w) => w[0]?.toUpperCase() ?? "").join("").slice(0, 4);
+}
+
 export function nextId(used: Set<string>, prefix = "c"): string {
   for (let i = 1; ; i++) if (!used.has(`${prefix}${i}`)) return `${prefix}${i}`;
 }
