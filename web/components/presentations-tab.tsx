@@ -124,6 +124,17 @@ export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls
     }, 50);
   }
 
+  /** Đổi buổi thì dòng chuyển tới đúng chỗ theo buổi: cuộn tới dòng đó và tô sáng một lúc để thầy / cô thấy nó đi đâu. */
+  function showRow(id: string) {
+    setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      el.dataset.flash = "1";
+      setTimeout(() => delete el.dataset.flash, 1200);
+    }, 30);
+  }
+
   const toggle = (id: string) =>
     setOpen((o) => {
       const n = new Set(o);
@@ -184,7 +195,7 @@ export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls
                   const isOpen = open.has(g.id);
                   return (
                     <Fragment key={g.id}>
-                      <tr className="border-t border-white/[0.06] align-top max-sm:grid max-sm:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)] max-sm:gap-2 max-sm:px-3 max-sm:py-3">
+                      <tr data-row={g.id} className="border-t border-white/[0.06] align-top transition-colors duration-700 data-[flash]:bg-[#0f766e]/10 max-sm:grid max-sm:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)] max-sm:gap-2 max-sm:px-3 max-sm:py-3">
                         <td className="px-3 py-2 text-slate-400 tabular-nums max-sm:p-0 max-sm:pt-2">{i + 1}</td>
                         <td className="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
                           <AutoText dataTopic={g.id} label={`Đề tài ${i + 1}`} value={g.topic ?? ""} rows={1} placeholder="Tên đề tài…" onSave={(v) => save(g, { topic: v || null })} />
@@ -195,7 +206,9 @@ export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls
                             className={SEL}
                             disabled={busy}
                             value={g.present_session ?? ""}
-                            onChange={(e) => save(g, { present_session: e.target.value ? Number(e.target.value) : null })}
+                            onChange={async (e) => {
+                              if (await save(g, { present_session: e.target.value ? Number(e.target.value) : null })) showRow(g.id);
+                            }}
                           >
                             <option value="">Chọn buổi</option>
                             {Array.from({ length: total }, (_, k) => k + 1).map((no) => (

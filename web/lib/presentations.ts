@@ -41,9 +41,12 @@ export function orderOf(g: PRow): number {
 export const isTeam = (g: PRow, members: ReadonlyMap<string, number>) => teamNo(g.name) != null || (members.get(g.id) ?? 0) > 0;
 
 /** Dòng hiện trong bảng đề tài: đề tài chưa có nhóm + nhóm đang có nội dung (nhóm trống không hiện thành dòng). */
+/** Bảng đề tài sắp theo buổi thuyết trình (24/12/2026, thầy Kiên: đề tài buổi 2 phải nằm trên đầu);
+ *  đề tài chưa chọn buổi xếp cuối; cùng buổi thì theo số thứ tự cố định (detail.no). */
+const sessionKey = (g: PRow) => g.present_session ?? 1e6;
 export function topicRows(rows: readonly PRow[], members: ReadonlyMap<string, number>) {
   return rows.filter((g) => !isTeam(g, members) || hasContent(g))
-    .sort((a, b) => orderOf(a) - orderOf(b) || a.name.localeCompare(b.name, "vi", { numeric: true }));
+    .sort((a, b) => sessionKey(a) - sessionKey(b) || orderOf(a) - orderOf(b) || a.name.localeCompare(b.name, "vi", { numeric: true }));
 }
 export function teamRows(rows: readonly PRow[], members: ReadonlyMap<string, number>) {
   return rows.filter((g) => isTeam(g, members)).sort((a, b) => numIn(a.name) - numIn(b.name) || a.name.localeCompare(b.name, "vi"));

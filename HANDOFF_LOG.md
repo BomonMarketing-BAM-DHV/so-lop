@@ -2,6 +2,9 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Tab Thuyết trình sắp theo buổi (không có SQL)
+- Thầy hỏi vì sao đề tài buổi 2 (Persona, Nhóm 8) nằm cuối: dữ liệu cũ của dòng đó chưa có số thứ tự nên PR #79 xếp nó sau mọi dòng có số. Nay `topicRows` sắp theo buổi thuyết trình, chưa có buổi xếp cuối, cùng buổi theo `detail.no`. Đổi buổi thì dòng chuyển tới đúng chỗ, tự cuộn tới và tô sáng 1 giây. Bấm thử bằng Chromium với trang tạm dữ liệu giả (không đưa vào PR).
+
 ## 2026-12-24 · Claude B — Tab Thuyết trình ổn định + báo có bản mới (không có SQL)
 - Thầy báo sau PR #77 vẫn lỗi (ảnh vẫn là giao diện cũ: không nút Xoá, ô Nhóm không có số SV → trang mở từ trước, chạy mã cũ). Thêm `/api/version` + `components/update-banner.tsx` (so `NEXT_PUBLIC_BUILD_SHA` với bản đang chạy, hiện "Tải lại").
 - Dòng nhảy chỗ khi đổi nhóm: `lib/presentations.ts` `normalizeOrder` đánh số 1..n cho mọi dòng đề tài, số đi theo nội dung đề tài khi đổi chỗ; dòng cũ thiếu số xếp sau. `planAdd`: dòng mới ở cuối. Chọn nhóm đang có đề tài khác → hỏi trước.

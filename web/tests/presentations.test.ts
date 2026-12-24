@@ -87,7 +87,7 @@ describe("tab Thuyết trình: chọn / bỏ nhóm không làm sinh viên rơi k
 
   it("bảng chỉ hiện đề tài, ô Nhóm liệt kê mọi nhóm", () => {
     const rows = base();
-    expect(topicRows(rows, members).map((r) => r.name)).toEqual(["Đề tài 1", "Đề tài 2", "Nhóm 2"]);
+    expect(topicRows(rows, members).map((r) => r.name)).toEqual(["Đề tài 1", "Đề tài 2", "Nhóm 2"]); // buổi 3, 4, 5
     expect(teamRows(rows, members).map((r) => r.name)).toEqual(["Nhóm 1", "Nhóm 2", "Nhóm 3"]);
   });
 
@@ -116,9 +116,20 @@ describe("tab Thuyết trình: chọn / bỏ nhóm không làm sinh viên rơi k
     const persona = topicRows(after, m).find((r) => r.topic === "Persona")!;
     expect(persona.name).toMatch(/^Đề tài/);
     expect(persona.present_session).toBe(2);
-    // Đổi buổi cũng không làm đổi thứ tự (thứ tự theo số cố định, không theo buổi)
+    // Bảng sắp theo buổi: đổi buổi thì đề tài chuyển tới đúng chỗ của buổi mới
     const after2 = after.map((r) => (r.topic === "Sứ mệnh" ? { ...r, present_session: 9 } : r));
-    expect(topicRows(after2, m).map((r) => r.topic)).toEqual(order0);
+    expect(topicRows(after2, m).map((r) => r.topic)).toEqual(["Persona", "Thương hiệu", "Content mix", "Sứ mệnh"]);
+  });
+
+  it("sắp theo buổi, chưa có buổi xếp cuối (ảnh thầy gửi: buổi 2 bị rớt xuống cuối)", () => {
+    const rows = [
+      row("Nhóm 5", { topic: "Sứ mệnh", present_session: 3, detail: { no: 1 } }),
+      row("Nhóm 8", { topic: "Persona", present_session: 2, detail: { no: 8 } }),
+      row("Đề tài 9", { topic: null, detail: { no: 2 } }),
+      row("Nhóm 6", { topic: "Storytelling", present_session: 6 }),
+    ];
+    const m = new Map([["id-Nhóm 5", 4], ["id-Nhóm 8", 5], ["id-Nhóm 6", 5]]);
+    expect(topicRows(rows, m).map((r) => r.topic ?? "(trống)")).toEqual(["Persona", "Sứ mệnh", "Storytelling", "(trống)"]);
   });
 
   it("thêm đề tài: dòng mới ở cuối, tên không trùng", () => {
