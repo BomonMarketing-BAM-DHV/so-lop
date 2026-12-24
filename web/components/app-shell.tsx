@@ -1,5 +1,5 @@
 "use client";
-import { Building2, CalendarDays, LayoutGrid, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
+import { Building2, CalendarDays, Gauge, LayoutGrid, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
@@ -12,6 +12,7 @@ import { NotificationBell } from "./notification-bell";
 import { Button, Card, cx, Skeleton } from "./ui";
 
 export const TEACHER_NAV = [
+  { href: "/tong-quan", label: "Tổng quan", icon: Gauge },
   { href: "/", label: "Lớp học", icon: LayoutGrid },
   { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
   { href: "/viec", label: "Việc của tôi", icon: ListTodo },
@@ -92,7 +93,7 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
       <header className="sticky top-0 z-30 border-b border-white/15 bg-galaxy-900 pt-[env(safe-area-inset-top)] md:bg-galaxy-900/95 md:backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-2">
           <div className="flex items-center gap-1 sm:gap-4">
-            <Link href="/" className="flex items-center gap-2 font-semibold text-slate-50">
+            <Link href="/tong-quan" className="flex items-center gap-2 font-semibold text-slate-50">
               <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0f766e] text-[#fff] shadow-glow-cyan">
                 <Sparkles size={16} />
               </span>

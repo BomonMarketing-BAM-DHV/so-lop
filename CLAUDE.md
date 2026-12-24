@@ -224,6 +224,8 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Trang lớp gom theo nhóm việc + trang Hôm nay** (24/12/2026, không có SQL): mục lớp chia 5 nhóm ở `web/lib/class-nav.ts` (Hôm nay · Lên lớp · Bài & điểm · Sinh viên & nhóm · Lớp & cài đặt); mở lớp vào `?tab=hom-nay` (`components/class-today.tsx`); mục mới `nhom`. Thêm mục mới cho lớp thì thêm vào `CLASS_TABS` **và** đúng 1 nhóm trong `CLASS_GROUPS` (kiểm thử báo lỗi nếu thiếu). Ô bấm mới dùng `tap` + viền `border-white/15`, hover viền xanh ngọc.
 
+**Trang mở đầu + Tổng quan theo phong cách mẫu MotionSites** (24/12/2026, thầy Kiên chọn, không có SQL): khung chung `web/components/motion-landing.tsx` (`MotionLanding`, `useTypewriter`, `MotionBackdrop` nền 3 vệt màu bằng CSS, `useMotionLevel`). `/sv` và trang giảng viên khi chưa đăng nhập dùng trang mở đầu (PR #89). Trang `/tong-quan` (`components/overview.tsx`, mục đầu menu, logo trỏ về đây): khung chào gõ dần theo buổi trong ngày, 4 thẻ số đếm lên, lịch dạy hôm nay dạng dòng thời gian (Đang dạy / Sắp tới / Đã xong), Cần xử lý, Lịch 7 ngày tới. Chuyển động chỉ opacity / transform, đứng yên khi `prefers-reduced-motion` hoặc mức hiệu ứng Nhẹ / Tắt. Trang nhập liệu (điểm danh, bảng điểm, bài tập) không thêm chuyển động.
+
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
 ## 9. Câu hỏi chờ thầy chốt

@@ -57,17 +57,21 @@ export function useTypewriter(text: string, speed = 45, startDelay = 500, instan
   return { displayed: text.slice(0, shown), done: shown >= text.length };
 }
 
-export function MotionLanding<M extends string>(p: LandingProps<M>) {
-  const { headline, tasks } = p;
-  const Icon = p.icon;
+/** reduce: máy bật "Giảm chuyển động". still: thêm cả mức hiệu ứng Nhẹ / Tắt của máy (Cài đặt → Hiệu ứng) → nền đứng yên. */
+export function useMotionLevel() {
   const reduce = useReducedMotion() ?? false;
   const [calm, setCalm] = useState(false);
   useEffect(() => {
-    // Mức hiệu ứng riêng của máy (Cài đặt → Hiệu ứng): Nhẹ / Tắt thì nền đứng yên.
     const t = setTimeout(() => setCalm(getFx() !== "full"), 0);
     return () => clearTimeout(t);
   }, []);
-  const still = reduce || calm;
+  return { reduce, still: reduce || calm };
+}
+
+export function MotionLanding<M extends string>(p: LandingProps<M>) {
+  const { headline, tasks } = p;
+  const Icon = p.icon;
+  const { reduce, still } = useMotionLevel();
   const { displayed, done } = useTypewriter(headline, 45, 500, reduce);
   const [menu, setMenu] = useState(false);
   const [mode, setMode] = useState<M>(p.initialMode);
@@ -243,8 +247,9 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
   );
 }
 
-/** Nền: 3 vệt màu nhạt. Máy có chuột: rê chuột qua lại thì các vệt nhích theo (giống tua video trong mẫu). */
-function MotionBackdrop({ still }: { still: boolean }) {
+/** Nền: 3 vệt màu nhạt. Máy có chuột: rê chuột qua lại thì các vệt nhích theo (giống tua video trong mẫu).
+ *  contained: nằm trong một khung (absolute, vd khung chào ở trang Tổng quan) thay vì phủ cả màn hình. */
+export function MotionBackdrop({ still, contained }: { still: boolean; contained?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -265,7 +270,7 @@ function MotionBackdrop({ still }: { still: boolean }) {
     };
   }, [still]);
   return (
-    <div ref={ref} aria-hidden className={cx("sv-backdrop pointer-events-none fixed inset-0 z-0 overflow-hidden", still && "sv-backdrop-still")}>
+    <div ref={ref} aria-hidden className={cx("sv-backdrop pointer-events-none inset-0 z-0 overflow-hidden", contained ? "absolute" : "fixed", still && "sv-backdrop-still")}>
       <div className="sv-blob sv-blob-a" />
       <div className="sv-blob sv-blob-b" />
       <div className="sv-blob sv-blob-c" />
