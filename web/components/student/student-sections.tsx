@@ -199,11 +199,110 @@ export function StudentRequests({ cls }: { cls: MyClass }) {
 type Member = { group_id: string; group_name: string; topic: string | null; enrollment_id: string; student_code: string; full_name: string; is_me: boolean; is_leader: boolean };
 
 export function StudentGroups({ cls }: { cls: MyClass }) {
+  const [ver, setVer] = useState(0); // tăng sau khi chọn / rời nhóm để thẻ nhóm tải lại
+  const picking = cls.portal?.self_register === true;
+  const pickKind = cls.portal?.pick_kind === "CK" ? "CK" : "TT";
   return (
     <div className="space-y-3">
-      <GroupCard cls={cls} kind="TT" title="Nhóm giữa kỳ (Thuyết trình)" open={cls.portal?.peer_tt === true} />
-      <GroupCard cls={cls} kind="CK" title="Nhóm cuối kỳ (Tiểu luận)" open={cls.portal?.peer_ck === true} />
+      {picking && <GroupPicker cls={cls} kind={pickKind} onChanged={() => setVer((v) => v + 1)} />}
+      <GroupCard key={`TT${ver}`} cls={cls} kind="TT" title="Nhóm giữa kỳ (Thuyết trình)" open={cls.portal?.peer_tt === true} />
+      <GroupCard key={`CK${ver}`} cls={cls} kind="CK" title="Nhóm cuối kỳ (Tiểu luận)" open={cls.portal?.peer_ck === true} />
     </div>
+  );
+}
+
+type PickRow = { group_id: string; name: string; no: number; topic: string | null; present_session: number | null; members: number; leader_name: string | null; is_mine: boolean; is_leader: boolean };
+
+/** Tự chọn nhóm (0039): giảng viên mở ở Quản lý nhóm. Nhóm trưởng đã có sẵn trong nhóm, không đổi được. */
+function GroupPicker({ cls, kind, onChanged }: { cls: MyClass; kind: "TT" | "CK"; onChanged: () => void }) {
+  const [rows, setRows] = useState<PickRow[] | null>(null);
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState("");
+  const raw = Number(cls.portal?.pick_max);
+  const max = Number.isInteger(raw) && raw > 0 ? raw : null;
+  const peer = cls.portal?.[kind === "TT" ? "peer_tt" : "peer_ck"] === true;
+  const load = useCallback(async () => {
+    const { data, error } = await sb().rpc("group_pick_board", { p_class: cls.class_id });
+    if (error) return setErr(viError(error));
+    setErr("");
+    setRows(data as PickRow[]);
+  }, [cls.class_id]);
+  useLoad(load);
+
+  const mine = rows?.find((r) => r.is_mine) ?? null;
+  const lead = rows?.find((r) => r.is_leader) ?? null;
+
+  async function pick(r: PickRow | null) {
+    if (mine && r && !confirm(`Chuyển từ ${mine.name} sang ${r.name}?`)) return;
+    if (!r && mine && !confirm(`Rời ${mine.name}?`)) return;
+    setBusy(r?.group_id ?? "leave");
+    setErr("");
+    setInfo("");
+    const { error } = await sb().rpc("pick_my_group", { p_class: cls.class_id, p_group: r?.group_id ?? null });
+    setBusy("");
+    if (error) setErr(viError(error));
+    else setInfo(r ? `Bạn đã vào ${r.name}.` : "Bạn đã rời nhóm.");
+    await load();
+    onChanged();
+  }
+
+  if (!rows) return err ? <LoadError>{err}</LoadError> : <Spinner />;
+  return (
+    <Card className="space-y-3 p-4">
+      <div>
+        <h3 className="font-semibold">Chọn {kind === "TT" ? "nhóm giữa kỳ (Thuyết trình)" : "nhóm cuối kỳ (Tiểu luận)"}</h3>
+        <p className="mt-1 text-sm text-slate-300">
+          {lead
+            ? `Bạn là nhóm trưởng ${lead.name}. Báo số nhóm cho các bạn để vào đúng nhóm.`
+            : mine
+              ? `Bạn đang ở ${mine.name}. Đổi nhóm thì bấm "Vào" ở nhóm khác còn chỗ.`
+              : "Bạn chưa có nhóm. Hỏi nhóm trưởng số nhóm rồi bấm \"Vào\" ở nhóm đó."}
+          {max && ` Mỗi nhóm tối đa ${max} bạn.`}
+        </p>
+        {peer && <p className="mt-1 text-xs text-amber-200">Giảng viên đã mở đánh giá % đóng góp, nên không tự đổi nhóm được nữa.</p>}
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-slate-400">Giảng viên chưa tạo nhóm. Bạn quay lại sau nhé.</p>
+      ) : (
+        <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10">
+          {rows.map((r) => {
+            const full = max != null && r.members >= max;
+            return (
+              <li key={r.group_id} className={cx("flex items-center gap-3 px-3 py-2.5", r.is_mine && "bg-violet-500/[0.12]")}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <Badge tone={kind === "TT" ? "violet" : "cyan"}>{r.name}</Badge>
+                    <span className={cx("text-xs tabular-nums", full ? "text-amber-200" : "text-slate-300")}>
+                      {r.members}{max ? `/${max}` : ""} bạn{full ? " · đủ" : ""}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-slate-400">
+                    {r.leader_name ? `Nhóm trưởng: ${r.leader_name}` : "Chưa có nhóm trưởng"}
+                    {r.topic && ` · ${r.topic}`}
+                    {r.present_session != null && ` · Buổi ${r.present_session}`}
+                  </div>
+                </div>
+                {r.is_mine ? (
+                  lead || peer ? <Badge tone="green">Nhóm của bạn</Badge> : (
+                    <Button variant="ghost" className="shrink-0 px-2.5 py-1.5 text-xs" disabled={!!busy} onClick={() => pick(null)}>
+                      {busy === "leave" ? "Đang rời…" : "Rời nhóm"}
+                    </Button>
+                  )
+                ) : !lead && !peer ? (
+                  <Button variant={mine ? "secondary" : "primary"} className="shrink-0 px-3 py-1.5 text-xs" disabled={!!busy || full} onClick={() => pick(r)}>
+                    {busy === r.group_id ? "Đang vào…" : full ? "Đã đủ" : "Vào"}
+                  </Button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <ErrorText>{err}</ErrorText>
+      <Notice>{info}</Notice>
+      <button type="button" onClick={() => { setInfo(""); load(); }} className="text-xs text-cyan-300 hover:underline">Tải lại số bạn mỗi nhóm</button>
+    </Card>
   );
 }
 

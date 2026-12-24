@@ -19,7 +19,8 @@ type Cls = ClassRow & { class_schedules: ScheduleRow[] };
 const PORTAL: { k: string; label: string; hint: string }[] = [
   { k: "open", label: "Mở Cổng sinh viên cho lớp này", hint: "Sinh viên đăng nhập thấy lớp, bài tập đã công bố, điểm danh, gửi đơn." },
   { k: "show_grades", label: "Cho sinh viên xem điểm", hint: "Xem TX, BT, TT, GK, CK, tình trạng chuyên cần của chính mình." },
-  { k: "qr", label: "Điểm danh bằng mã QR", hint: "Thầy/cô chiếu mã ở tab Điểm danh, sinh viên quét để tự điểm danh." },
+  { k: "qr", label: "Điểm danh bằng mã QR", hint: "Thầy/cô chiếu mã ở tab Điểm danh, sinh viên bấm “Quét mã điểm danh” trong Cổng sinh viên để tự điểm danh." },
+  { k: "self_register", label: "Cho sinh viên tự chọn nhóm", hint: "Đặt số nhóm, nhóm trưởng, số bạn tối đa ở Bảng điểm → Quản lý nhóm → “Sinh viên tự chọn nhóm”." },
   { k: "peer_tt", label: "Mở đánh giá % đóng góp nhóm giữa kỳ (TT)", hint: "Sinh viên chấm % đóng góp cho bạn cùng nhóm." },
   { k: "peer_ck", label: "Mở đánh giá % đóng góp nhóm cuối kỳ (CK)", hint: "" },
   { k: "confirm", label: "Mở xác nhận điểm", hint: "Sinh viên bấm Xác nhận hoặc Khiếu nại điểm (cần bật “Cho sinh viên xem điểm”)." },

@@ -2275,3 +2275,101 @@ describe("0037: dạy thay", () => {
     expect(await as(A, `select app_schema_version() v`)).toEqual([{ v: 37 }]);
   });
 });
+
+describe("0039: sinh viên tự chọn nhóm", () => {
+  let C = "";
+  let G1 = "";
+  let G2 = "";
+  const eid = async (mssv: string) =>
+    (await as<{ id: string }>(T1, `select e.id from enrollments e join students s on s.id = e.student_id where e.class_id = $1 and s.student_code = $2`, [C, mssv]))[0].id;
+  beforeAll(async () => {
+    await db.exec(sql("0039_tu_chon_nhom.sql"));
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK39') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'TC390', 'Tự chọn nhóm', 'TC3901', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([
+      { mssv: "TC39001", ho_ten: "Trần Nhóm Trưởng" },
+      { mssv: "TC39002", ho_ten: "Lê Thành Viên" },
+      { mssv: "TC39003", ho_ten: "Phạm Bạn Ba" },
+    ])]);
+    for (const [m, name] of [["TC39001", "Trần Nhóm Trưởng"], ["TC39002", "Lê Thành Viên"], ["TC39003", "Phạm Bạn Ba"]]) {
+      await as(null, `select activate_student($1, $2, 'matkhau1')`, [m, name]);
+    }
+    await as(T1, `insert into class_groups (class_id, kind, name, topic) values ($1, 'TT', 'Nhóm 1', 'Vinamilk'), ($1, 'TT', 'Nhóm 2', null), ($1, 'TT', 'Đề tài 3', 'Chưa có nhóm')`, [C]);
+    [G1, G2] = (await as<{ id: string }>(T1, `select id from class_groups where class_id = $1 and name in ('Nhóm 1', 'Nhóm 2') order by name`, [C])).map((r) => r.id);
+  });
+
+  // tài khoản sinh viên do activate_student tạo: lấy id thật theo MSSV
+  const uid = async (mssv: string) =>
+    (await db.query<{ id: string }>(`select id from profiles where student_code = $1`, [mssv])).rows[0].id;
+
+  it("chỉ chủ lớp chọn nhóm trưởng; nhóm trưởng vào luôn nhóm", async () => {
+    const e1 = await eid("TC39001");
+    await expect(as(T2, `select set_group_leader($1, $2)`, [G1, e1])).rejects.toThrow(/quyền/);
+    await expect(as(await uid("TC39001"), `select set_group_leader($1, $2)`, [G1, e1])).rejects.toThrow(/quyền/);
+    await as(T1, `select set_group_leader($1, $2)`, [G1, e1]);
+    expect(await as(T1, `select tt_group_id from enrollments where id = $1`, [e1])).toEqual([{ tt_group_id: G1 }]);
+    // đổi sang làm nhóm trưởng nhóm 2: thôi ở nhóm 1
+    await as(T1, `select set_group_leader($1, $2)`, [G2, e1]);
+    expect(await as(T1, `select name, leader_id from class_groups where id in ($1, $2) order by name`, [G1, G2])).toEqual([
+      { name: "Nhóm 1", leader_id: null }, { name: "Nhóm 2", leader_id: e1 },
+    ]);
+    await as(T1, `select set_group_leader($1, $2)`, [G1, e1]);
+  });
+
+  it("chưa mở thì không thấy, không chọn được", async () => {
+    const s2 = await uid("TC39002");
+    await as(T1, `update classes set portal = portal || '{"open":true}' where id = $1`, [C]);
+    expect(await as(s2, `select * from group_pick_board($1)`, [C])).toHaveLength(0);
+    await expect(as(s2, `select pick_my_group($1, $2)`, [C, G1])).rejects.toThrow(/chưa mở/);
+  });
+
+  it("mở chọn: thấy nhóm \"Nhóm N\" kèm nhóm trưởng, đề tài; vào nhóm, đủ chỗ thì bị chặn", async () => {
+    const [s1, s2, s3] = [await uid("TC39001"), await uid("TC39002"), await uid("TC39003")];
+    await as(T1, `update classes set portal = portal || '{"self_register":true,"pick_kind":"TT","pick_max":2}' where id = $1`, [C]);
+    const b = await as<{ name: string; no: number; topic: string | null; members: number; leader_name: string | null; is_mine: boolean }>(s2,
+      `select name, no, topic, members, leader_name, is_mine from group_pick_board($1)`, [C]);
+    expect(b).toEqual([
+      { name: "Nhóm 1", no: 1, topic: "Vinamilk", members: 1, leader_name: "Trần Nhóm Trưởng", is_mine: false },
+      { name: "Nhóm 2", no: 2, topic: null, members: 0, leader_name: null, is_mine: false },
+    ]);
+    expect(await as(X, `select * from group_pick_board($1)`, [C])).toHaveLength(0);
+    await expect(as(X, `select pick_my_group($1, $2)`, [C, G1])).rejects.toThrow(/danh sách/);
+    expect(await as(s2, `select pick_my_group($1, $2) n`, [C, G1])).toEqual([{ n: 2 }]);
+    await expect(as(s3, `select pick_my_group($1, $2)`, [C, G1])).rejects.toThrow(/đủ 2 bạn/);
+    expect(await as(s3, `select pick_my_group($1, $2) n`, [C, G2])).toEqual([{ n: 1 }]);
+    // nhóm trưởng không tự rời / đổi
+    await expect(as(s1, `select pick_my_group($1, $2)`, [C, G2])).rejects.toThrow(/nhóm trưởng Nhóm 1/);
+    await expect(as(s1, `select pick_my_group($1, null)`, [C])).rejects.toThrow(/nhóm trưởng/);
+    // nhóm không phải "Nhóm N" hoặc của lớp khác thì không vào được
+    const d3 = (await as<{ id: string }>(T1, `select id from class_groups where class_id = $1 and name = 'Đề tài 3'`, [C]))[0].id;
+    await expect(as(s3, `select pick_my_group($1, $2)`, [C, d3])).rejects.toThrow(/không còn/);
+    // rời nhóm
+    expect(await as(s3, `select pick_my_group($1, null) n`, [C])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select tt_group_id from enrollments where id = $1`, [await eid("TC39003")])).toEqual([{ tt_group_id: null }]);
+  });
+
+  it("xếp luôn nhóm cuối kỳ cùng tên khi bật pick_both", async () => {
+    const s3 = await uid("TC39003");
+    await as(T1, `update classes set portal = portal || '{"pick_both":true,"pick_max":5}' where id = $1`, [C]);
+    await as(s3, `select pick_my_group($1, $2)`, [C, G2]);
+    const r = await as<{ tt: string; ck: string }>(T1, `select gt.name tt, gc.name ck from enrollments e
+      join class_groups gt on gt.id = e.tt_group_id join class_groups gc on gc.id = e.ck_group_id where e.id = $1`, [await eid("TC39003")]);
+    expect(r).toEqual([{ tt: "Nhóm 2", ck: "Nhóm 2" }]);
+    await as(s3, `select pick_my_group($1, null)`, [C]);
+    expect(await as(T1, `select tt_group_id, ck_group_id from enrollments where id = $1`, [await eid("TC39003")])).toEqual([{ tt_group_id: null, ck_group_id: null }]);
+  });
+
+  it("khoá chọn nhóm hoặc mở đánh giá % thì không tự đổi nữa", async () => {
+    const s3 = await uid("TC39003");
+    await as(T1, `update classes set portal = portal || '{"peer_tt":true}' where id = $1`, [C]);
+    await expect(as(s3, `select pick_my_group($1, $2)`, [C, G2])).rejects.toThrow(/đánh giá % đóng góp/);
+    await as(T1, `update classes set portal = portal || '{"peer_tt":false,"self_register":false}' where id = $1`, [C]);
+    await expect(as(s3, `select pick_my_group($1, $2)`, [C, G2])).rejects.toThrow(/khoá/);
+    expect(await as(s3, `select * from group_pick_board($1)`, [C])).toHaveLength(0);
+  });
+
+  it("phiên bản 39; chạy lại vẫn được", async () => {
+    await db.exec(sql("0039_tu_chon_nhom.sql"));
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 39 }]);
+  });
+});

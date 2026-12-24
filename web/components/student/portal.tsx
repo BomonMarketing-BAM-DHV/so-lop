@@ -1,10 +1,11 @@
 "use client";
-// Cổng sinh viên (mobile-first): chọn lớp → Bảng tin · Lịch học · Bài tập · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
+// Cổng sinh viên (mobile-first): nút Quét mã điểm danh (lớp bật QR) · chọn lớp → Bảng tin · Lịch học · Bài tập · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
 import { BookOpen, CalendarCheck, CalendarDays, ClipboardList, FileSignature, ListChecks, Megaphone, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
 import { Card, cx, ErrorText, Spinner } from "../ui";
+import { QrScanButton } from "./qr-scan";
 import { StudentAssignments } from "./student-assignments";
 import { StudentNews, StudentSchedule } from "./student-news";
 import { StudentAttendance, StudentConfirm, StudentGrades, StudentGroups, StudentRequests } from "./student-sections";
@@ -121,6 +122,7 @@ function ClassPanel({ cls, mssv }: { cls: MyClass; mssv: string }) {
         <Card className="p-5 text-sm text-slate-300">Giảng viên chưa mở Cổng sinh viên cho lớp này. Bạn quay lại sau nhé.</Card>
       ) : (
         <>
+          {cls.portal?.qr === true && <QrScanButton />}
           <nav className="mirror grid grid-cols-4 gap-1 rounded-2xl p-1 sm:flex" aria-label="Mục của lớp">
             {sections.map(({ k, label, icon: Icon }) => (
               <button

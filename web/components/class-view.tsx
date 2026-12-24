@@ -175,6 +175,7 @@ export function ClassView({ classId }: { classId: string }) {
           reloadGrades={reloadGrades}
           reloadGroups={reloadGroups}
           reloadEnrollments={reloadEnrollments}
+          onPortal={savePortal}
         />
       )}
 
