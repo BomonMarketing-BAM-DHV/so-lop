@@ -2373,3 +2373,79 @@ describe("0039: sinh viên tự chọn nhóm", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 39 }]);
   });
 });
+
+describe("0041: sinh viên học ghép", () => {
+  let HOME = "";
+  let HOST = "";
+  let OTHER = "";
+  const eid = async (cls: string, mssv: string) =>
+    (await as<{ id: string }>(T1, `select e.id from enrollments e join students s on s.id = e.student_id where e.class_id = $1 and s.student_code = $2`, [cls, mssv]))[0]?.id;
+  const grade = async (cls: string, mssv: string) =>
+    (await as<Record<string, unknown>>(T1, `select g.present_n, g.sessions_held, g.absent_n, g.tx, g.gk, g.ck, g.attendance_status
+      from v_grades g join students s on s.id = g.student_id where g.class_id = $1 and s.student_code = $2`, [cls, mssv]))[0];
+  beforeAll(async () => {
+    await db.exec(sql("0041_hoc_ghep.sql"));
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK41') id`))[0].id;
+    HOME = (await as<{ id: string }>(T1, `select create_class($1, 'HG410', 'AI và ứng dụng', 'HG41_GV1', null, null, 4::smallint) id`, [sem]))[0].id;
+    HOST = (await as<{ id: string }>(T1, `select create_class($1, 'HG410', 'AI và ứng dụng', 'HG41_NT1', null, null, 4::smallint) id`, [sem]))[0].id;
+    OTHER = (await as<{ id: string }>(T1, `select create_class($1, 'HG410', 'AI và ứng dụng', 'HG41_X', null, null, 4::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [HOME, JSON.stringify([{ mssv: "HG41001", ho_ten: "Bạn Học Ghép" }, { mssv: "HG41002", ho_ten: "Bạn Ở Nhà" }])]);
+    await as(T1, `select * from import_roster($1, $2)`, [HOST, JSON.stringify([{ mssv: "HG41003", ho_ten: "Bạn Lớp Kia" }])]);
+    await as(T1, `select * from import_roster($1, $2)`, [OTHER, JSON.stringify([{ mssv: "HG41001", ho_ten: "Bạn Học Ghép" }])]);
+    // lớp gốc: 3 buổi đã học, bạn học ghép vắng cả 3 (không có mặt ở đây)
+    await as(T1, `insert into attendance (session_id, enrollment_id, present)
+      select s.id, e.id, st.student_code <> 'HG41001' from sessions s join enrollments e on e.class_id = s.class_id
+      join students st on st.id = e.student_id where s.class_id = $1 and s.no <= 3`, [HOME]);
+  });
+
+  it("chưa ghép: lớp gốc tính vắng hết, báo rớt môn", async () => {
+    expect(await grade(HOME, "HG41001")).toMatchObject({ present_n: 0, absent_n: 3, attendance_status: "Rớt môn" });
+  });
+
+  it("chỉ chủ hai lớp ghi nhận được; bạn chưa có ở lớp kia thì tự thêm vào", async () => {
+    const e = await eid(HOME, "HG41001");
+    await expect(as(T2, `select set_hoc_ghep($1, $2)`, [e, HOST])).rejects.toThrow(/quyền/);
+    await expect(as(T1, `select set_hoc_ghep($1, $2)`, [e, HOME])).rejects.toThrow(/khác lớp gốc/);
+    const h = (await as<{ h: string }>(T1, `select set_hoc_ghep($1, $2) h`, [e, HOST]))[0].h;
+    expect(h).toBe(await eid(HOST, "HG41001"));
+    expect(await as(T1, `select note from enrollments where id = $1`, [h])).toEqual([{ note: "Học ghép từ lớp HG41_GV1" }]);
+    // điểm danh ở lớp học ghép: có mặt 2 / 2 buổi
+    await as(T1, `insert into attendance (session_id, enrollment_id, present)
+      select s.id, e.id, true from sessions s join enrollments e on e.class_id = s.class_id where s.class_id = $1 and s.no <= 2`, [HOST]);
+  });
+
+  it("lớp gốc lấy đúng số liệu của lớp học ghép; bạn khác không đổi", async () => {
+    const host = await grade(HOST, "HG41001");
+    expect(host).toMatchObject({ present_n: 2, sessions_held: 2, absent_n: 0, attendance_status: "Đạt chuyên cần" });
+    expect(await grade(HOME, "HG41001")).toEqual(host);
+    expect(await grade(HOME, "HG41002")).toMatchObject({ present_n: 3, absent_n: 0, attendance_status: "Đạt chuyên cần" });
+  });
+
+  it("hoc_ghep_list cho cả hai lớp, giảng viên khác không thấy", async () => {
+    expect(await as(T1, `select role, other_section_code from hoc_ghep_list($1)`, [HOME])).toEqual([{ role: "home", other_section_code: "HG41_NT1" }]);
+    expect(await as(T1, `select role, other_section_code from hoc_ghep_list($1)`, [HOST])).toEqual([{ role: "host", other_section_code: "HG41_GV1" }]);
+    expect(await as(T2, `select * from hoc_ghep_list($1)`, [HOME])).toHaveLength(0);
+  });
+
+  it("chặn ghép nối tiếp, khác sinh viên", async () => {
+    const hostE = await eid(HOST, "HG41001");
+    await expect(as(T1, `select set_hoc_ghep($1, $2)`, [hostE, OTHER])).rejects.toThrow(/nối tiếp/);
+    const otherE = await eid(OTHER, "HG41001");
+    await expect(as(T1, `update enrollments set host_enrollment_id = $2 where id = $1`, [otherE, await eid(HOME, "HG41001")])).rejects.toThrow(/nối tiếp/);
+    await expect(as(T1, `update enrollments set host_enrollment_id = $2 where id = $1`, [await eid(HOME, "HG41002"), hostE])).rejects.toThrow(/cùng sinh viên/);
+  });
+
+  it("bỏ học ghép thì lớp gốc tính như cũ; xoá ghi danh lớp kia cũng tự bỏ", async () => {
+    const e = await eid(HOME, "HG41001");
+    expect(await as(T1, `select set_hoc_ghep($1, null) h`, [e])).toEqual([{ h: null }]);
+    expect(await grade(HOME, "HG41001")).toMatchObject({ absent_n: 3, attendance_status: "Rớt môn" });
+    await as(T1, `select set_hoc_ghep($1, $2)`, [e, HOST]);
+    await as(T1, `delete from enrollments where id = $1`, [await eid(HOST, "HG41001")]);
+    expect(await as(T1, `select host_enrollment_id from enrollments where id = $1`, [e])).toEqual([{ host_enrollment_id: null }]);
+  });
+
+  it("phiên bản 41; chạy lại vẫn được", async () => {
+    await db.exec(sql("0041_hoc_ghep.sql"));
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 41 }]);
+  });
+});
