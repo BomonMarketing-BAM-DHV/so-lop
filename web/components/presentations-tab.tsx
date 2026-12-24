@@ -224,7 +224,7 @@ export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls
                         </td>
                         <td className="px-3 py-1.5 max-sm:flex max-sm:justify-end max-sm:p-0">
                           <div className="flex items-center justify-end gap-1">
-                            <button type="button" onClick={() => toggle(g.id)} aria-expanded={isOpen} className="tap inline-flex min-h-9 items-center gap-1 rounded-lg border border-white/20 px-2 py-1 text-[#0f766e] hover:border-[#0f766e]/60 hover:bg-[#0f766e]/[0.06]">
+                            <button type="button" onClick={() => toggle(g.id)} aria-expanded={isOpen} className="tap inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-white/20 px-2 py-1 text-[#0f766e] hover:border-[#0f766e]/60 hover:bg-[#0f766e]/[0.06]">
                               <ChevronDown size={14} className={cx("transition-transform", isOpen && "rotate-180")} aria-hidden />
                               {isOpen ? "Thu gọn" : "Chi tiết"}
                             </button>
