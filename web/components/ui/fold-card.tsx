@@ -10,8 +10,8 @@ export function FoldCard({ icon: Icon, title, summary, hint, defaultOpen, classN
 }) {
   const [open, setOpen] = useState(!!defaultOpen);
   return (
-    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className={cx("group mirror h-fit min-w-0 rounded-2xl", className)}>
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 py-3 hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className={cx("group mirror h-fit min-w-0 rounded-2xl transition-colors hover:border-[#0f766e]/40", className)}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 py-3 hover:bg-[#0f766e]/[0.04] [&::-webkit-details-marker]:hidden">
         <Icon size={18} className="shrink-0 text-cyan-300" aria-hidden />
         <span className="min-w-0 font-semibold text-slate-50">{title}</span>
         <span className="min-w-0 flex-1 truncate pl-2 text-right text-xs text-slate-400 group-open:invisible">{summary}</span>

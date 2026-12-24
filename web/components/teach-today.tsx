@@ -21,7 +21,9 @@ export function TeachToday() {
   const today = todayVN();
   const [items, setItems] = useState<AgendaItem[] | null>(null);
   const [err, setErr] = useState("");
-  const [sel, setSel] = useState(0);
+  const [sel, setSel] = useState<number | null>(null);
+  // /len-lop?lop=<id>: mở thẳng buổi của lớp đó (nút "Gọi tên ngẫu nhiên" ở trang Hôm nay của lớp)
+  const [want] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("lop")));
 
   useEffect(() => {
     fetchAgenda(today, addDays(today, 14)).then(
@@ -36,7 +38,11 @@ export function TeachToday() {
   if (err) return <ErrorText>{err}</ErrorText>;
   if (!items) return <Spinner />;
   const todays = items.filter((x) => x.at_date === today);
-  const list = todays.length ? todays : items.slice(0, 1);
+  let list = todays.length ? todays : items.slice(0, 1);
+  if (want && !list.some((x) => x.class_id === want)) {
+    const f = items.find((x) => x.class_id === want);
+    if (f) list = [...list, f];
+  }
   if (!list.length) {
     return (
       <Card className="p-5 text-sm text-slate-300">
@@ -44,15 +50,17 @@ export function TeachToday() {
       </Card>
     );
   }
-  const cur = list[Math.min(sel, list.length - 1)];
+  const wanted = want ? list.findIndex((x) => x.class_id === want) : -1;
+  const at = sel ?? Math.max(0, wanted);
+  const cur = list[Math.min(at, list.length - 1)];
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-300">{todays.length ? `Hôm nay có ${todays.length} buổi dạy.` : `Hôm nay không có buổi dạy. Buổi gần nhất: ${shortDate(cur.at_date)}.`}</p>
       {list.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Buổi dạy hôm nay">
           {list.map((x, i) => (
-            <button key={`${x.class_id}:${x.session_no}`} role="tab" aria-selected={i === sel} onClick={() => setSel(i)}
-              className={cx("min-h-12 shrink-0 rounded-xl px-3 py-1.5 text-left text-sm ring-1 ring-inset", i === sel ? "bg-violet-500/25 text-violet-50 ring-violet-300/40" : "mirror text-slate-200 ring-transparent")}>
+            <button key={`${x.class_id}:${x.session_no}`} role="tab" aria-selected={i === at} onClick={() => setSel(i)}
+              className={cx("min-h-12 shrink-0 rounded-xl px-3 py-1.5 text-left text-sm ring-1 ring-inset", i === at ? "bg-violet-500/25 text-violet-50 ring-violet-300/40" : "mirror text-slate-200 ring-transparent")}>
               <div className="font-medium">{x.section_code}{x.sub?.role === "in" ? " · dạy thay" : ""}</div>
               <div className="text-xs text-slate-400">{x.start_time?.slice(0, 5) ?? (x.period_from ? `Tiết ${x.period_from}` : "")} · {x.room ?? ""}</div>
             </button>

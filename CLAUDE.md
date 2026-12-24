@@ -219,6 +219,8 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Bước 15 — Hỏi đáp tự động cho sinh viên cố vấn** ✅ chờ thầy duyệt (14/12/2026, `0021_hoi_dap.sql`): trang công khai `/hoi/<mã>` (không cần tài khoản): câu hỏi thường gặp, gửi câu hỏi → Gemini trả lời chỉ dựa trên câu hỏi thường gặp + tài liệu nguồn giảng viên đăng (che MSSV / email / số điện thoại; hỏi việc riêng như điểm, xin phép thì không trả lời); không trả lời được → hàng chờ + chuông. Sinh viên xem lại câu của mình bằng mã lưu trên máy, bấm "Đã rõ" / "Chưa rõ, hỏi giảng viên". Trang giảng viên `/hoi-dap` (menu mới "Hỏi đáp"): Chờ trả lời (Nhận trả lời, lưu thành câu hỏi thường gặp), Đã trả lời (xem lại máy trả lời), Câu hỏi thường gặp (thêm, nhập Excel), Tài liệu nguồn (dán / Word), Chia sẻ & cài đặt (link, QR, bật/tắt AI, đóng trang, tắt chuông). Chưa có khoá Gemini: mọi câu vào hàng chờ, kèm gợi ý câu hỏi thường gặp gần giống. **Ngoại lệ AI:** câu hỏi do sinh viên tự gõ được gửi Gemini (đã che MSSV / email / số điện thoại), không kèm tên, lớp hay thông tin liên hệ.
 
+**Trang lớp gom theo nhóm việc + trang Hôm nay** (24/12/2026, không có SQL): mục lớp chia 5 nhóm ở `web/lib/class-nav.ts` (Hôm nay · Lên lớp · Bài & điểm · Sinh viên & nhóm · Lớp & cài đặt); mở lớp vào `?tab=hom-nay` (`components/class-today.tsx`); mục mới `nhom`. Thêm mục mới cho lớp thì thêm vào `CLASS_TABS` **và** đúng 1 nhóm trong `CLASS_GROUPS` (kiểm thử báo lỗi nếu thiếu). Ô bấm mới dùng `tap` + viền `border-white/15`, hover viền xanh ngọc.
+
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
 ## 9. Câu hỏi chờ thầy chốt

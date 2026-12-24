@@ -33,7 +33,7 @@ export function SectionNav({ label, items, active, onSelect, tablist, className 
               onClick={() => onSelect(t.key)}
               className={cx(
                 "inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60",
-                on ? "bg-violet-500/25 text-violet-50 ring-1 ring-inset ring-violet-300/40" : "text-slate-200 hover:bg-white/[0.06] hover:text-white",
+                on ? "bg-violet-500/25 text-violet-50 ring-1 ring-inset ring-violet-300/40" : "text-slate-200 ring-1 ring-inset ring-white/10 hover:bg-white/[0.06] hover:text-white hover:ring-[#0f766e]/45",
               )}
             >
               {/* Biểu tượng chỉ hiện ở màn hình rất rộng, để laptop (~1400px) vẫn thấy đủ các mục trên 1 hàng */}
