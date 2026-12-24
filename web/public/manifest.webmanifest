@@ -3,7 +3,7 @@
   "short_name": "Sổ lớp",
   "description": "Sổ lớp mini-LMS của bộ môn",
   "lang": "vi",
-  "start_url": "/",
+  "start_url": "/tong-quan",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f7f7f5",

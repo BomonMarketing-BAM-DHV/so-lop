@@ -7,6 +7,7 @@ import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
 import { useAuth } from "./auth";
+import { markEntered } from "./entry-redirect";
 import { LoginForm } from "./login-form";
 import { NotificationBell } from "./notification-bell";
 import { Button, Card, cx, Skeleton } from "./ui";
@@ -88,6 +89,8 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
 
 /** Khung hiển thị (đầu trang + thanh dưới đáy) — tách riêng để dựng lại được không cần đăng nhập. */
 export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullName?: string | null; children: ReactNode }) {
+  // Đã vào app trong phiên này: bấm "Lớp học" về "/" thì không chuyển sang Tổng quan nữa (entry-redirect.tsx)
+  useEffect(() => markEntered(), []);
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-white/15 bg-galaxy-900 pt-[env(safe-area-inset-top)] md:bg-galaxy-900/95 md:backdrop-blur-xl">
