@@ -2,6 +2,15 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Bước 56: Gom mục trang lớp theo nhóm việc + trang Hôm nay của lớp (không có SQL)
+- Thầy Kiên: tính năng nằm rải rác, khó tìm; mỗi lớp cần 1 trang tổng xem buổi hôm nay; vùng bấm cần có khung.
+- `web/lib/class-nav.ts`: 5 nhóm việc. Hôm nay (`hom-nay`) · Lên lớp (Điểm danh, Buổi học, Thuyết trình, Bảng tin) · Bài & điểm (Bảng điểm, Bài tập & Form, Xác nhận điểm) · Sinh viên & nhóm (Sinh viên, Nhóm, Đơn từ) · Lớp & cài đặt (Tiến trình, Mục riêng, Cài đặt). Khoá `?tab=` cũ giữ nguyên; mở lớp mặc định là `hom-nay`. `pickSession`: buổi hôm nay → buổi kế tiếp → buổi cuối.
+- `components/class-nav.tsx` thay `SectionNav` ở trang lớp: hàng nhóm (điện thoại 5 ô 1 hàng) + hàng mục con xuống dòng, nút Tuỳ chỉnh. `class-tabs-editor.tsx` chia theo nhóm, chỉ đổi thứ tự trong nhóm; `class-layout.ts` khoá cả `hom-nay` và `diem` (`isLockedTab`).
+- `components/class-today.tsx`: buổi số mấy, ngày giờ phòng (lịch riêng buổi hoặc lịch cố định theo thứ), nội dung buổi (sửa tại chỗ), điểm danh x/sĩ số, buổi trước / sau; nhóm thuyết trình buổi đó (`class_groups.present_session`) + đề tài + thành viên, nhóm trưởng; bài đang mở + hạn + đã nộp; Cần để ý (`my_today()` lọc lớp + chuyên cần từ `v_grades`); tin ghim; nút nhanh (QR, điểm danh tay, gọi tên → `/len-lop?lop=<id>`, Thuyết trình, Bài tập, Bảng tin, Soạn thông báo AI).
+- `components/class-groups-tab.tsx`: mục Nhóm (xem mọi nhóm + mở hộp Quản lý nhóm như ở Bảng điểm). `teach-today.tsx` nhận `?lop=`.
+- Vùng bấm: `@utility tap` + luật nền con trỏ bàn tay / nhấn lún 1px (`globals.css`, `@layer base`); nút ghost có viền mảnh; tab SectionNav (Bộ môn) có viền; FoldCard viền sáng khi rê.
+- Kiểm thử `tests/class-nav.test.ts`; e2e cập nhật theo thanh mục mới. Chưa bấm thử bằng tài khoản thật.
+
 ## 2026-12-24 · Claude B — Bước 55: Quét QR trong Cổng sinh viên, sinh viên tự chọn nhóm (migration 0039)
 - Quét QR: nút "Quét mã điểm danh" trong Cổng (lớp bật QR) mở camera sau ngay trong app, đọc mã bằng BarcodeDetector (Chrome Android) hoặc `jsqr` (Safari iPhone, chỉ tải khi bấm), gọi `qr_checkin` như cũ. Không mở được camera thì chụp ảnh mã. Thêm thư viện `jsqr` 1.4.0 (không có thư viện phụ thuộc).
 - 0039: `set_group_leader`, `group_pick_board`, `pick_my_group`; cấu hình `portal.self_register / pick_kind / pick_max / pick_both`. Giảng viên: Bảng điểm → Quản lý nhóm → "Sinh viên tự chọn nhóm" (số nhóm, tối đa, nhóm trưởng, Mở / Khoá, chép tin gửi lớp). Cài đặt lớp có thêm công tắc "Cho sinh viên tự chọn nhóm".

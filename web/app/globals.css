@@ -319,6 +319,22 @@ body {
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
 }
 
+/* ----- Vùng bấm được (24/12/2026, thầy Kiên: "cho các khung để biết vùng chọn bấm") -----
+   tap: ô bấm có khung (viền đặt ở class của từng chỗ), đổi màu mượt khi rê chuột, lún nhẹ khi nhấn, vòng sáng khi dùng bàn phím. */
+@utility tap {
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, transform 120ms;
+  &:active:not(:disabled) { transform: scale(0.97); }
+  &:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(15 118 110 / 0.35); }
+  &:disabled { cursor: not-allowed; }
+}
+@layer base {
+  /* Mọi nút, link dạng nút, ô chọn, dòng gập: con trỏ bàn tay khi rê chuột (Tailwind v4 để mặc định mũi tên). */
+  :where(button:not(:disabled), [role="button"], [role="tab"], summary, select:not(:disabled), label:has(> input[type="checkbox"], > input[type="radio"])) { cursor: pointer; }
+  /* Nhấn nút: lún nhẹ cho biết đã bấm (trừ nút trong bảng dày đặc, để ô không nhảy). Lớp base: class riêng của nút vẫn thắng. */
+  :where(button:not(:disabled):not(table *):active) { transform: translateY(1px); }
+}
+
 /* Vệt sáng lướt khi hover (đặt class "sheen" lên phần tử có position: relative) */
 .sheen { position: relative; overflow: hidden; isolation: isolate; }
 .sheen::after {

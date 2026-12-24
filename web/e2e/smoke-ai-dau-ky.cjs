@@ -62,7 +62,8 @@ const ok = (c, m) => { if (!c) throw new Error("FAIL: " + m); console.log("✓",
   // 3. Đề cương
   await p.goto(`${APP}/lop/${cls.id}`);
   await p.waitForTimeout(1500);
-  await p.getByRole("button", { name: "Buổi học" }).click();
+  await p.getByRole("button", { name: "Lên lớp" }).click(); // nhóm việc (24/12/2026)
+  await p.getByRole("button", { name: "Buổi học", exact: true }).click();
   await p.waitForTimeout(800);
   await p.getByRole("button", { name: "Nhập đề cương (AI)" }).click();
   await p.getByLabel("Nội dung cho AI đọc").fill("Tuần 1: Chương 1 Tổng quan... Tuần 2: Chương 2... Bài tập 1 nộp buổi 3. Tiểu luận nhóm nộp 10/6/2027.");
