@@ -98,7 +98,9 @@ export async function fetchAgendaAll(from: string, to: string): Promise<AgendaIt
     title: "Hạn nộp điểm cuối kỳ", due_at: null, submitted: null, total: null, exam_date: g.exam_date,
   }));
   const mineItems = mine.map((m): AgendaItem => ({
-    kind: "mine", at_date: vnDay(m.starts_at!), start_time: null, end_time: null, period_from: null, period_to: null, room: null,
+    kind: "mine", at_date: vnDay(m.starts_at!), start_time: null,
+    // Giờ kết thúc (cùng ngày) để Thời khoá biểu vẽ đủ chiều dài lịch họp.
+    end_time: m.ends_at && vnDay(m.ends_at) === vnDay(m.starts_at!) ? vnTime(m.ends_at) : null, period_from: null, period_to: null, room: null,
     class_id: "", section_code: "", course_name: "", session_no: null, assignment_id: m.id, title: m.title, due_at: m.starts_at,
     submitted: null, total: null, status: m.done_at ? "done" : "todo", mine_kind: m.kind, all_day: m.all_day, location: m.location,
   }));
