@@ -63,16 +63,17 @@ export function WeekGrid<E extends GridEntry>({ days, today, byDay, render, onAd
 
         {/* Cột giờ */}
         <div className="relative" style={{ height }}>
+          {/* Tên khung dựng dọc ở mép trái, không chiếm chỗ của nhãn giờ. */}
           {bands.map((b) => (
             <div key={b.key} className={cx("absolute inset-x-0 border-t border-white/20", BAND_BG[b.key])} style={{ top: top(b.a), height: top(b.z) - top(b.a) }}>
-              <div className="px-1.5 pt-1 text-right leading-tight">
-                <div className="text-xs font-semibold text-slate-200">{b.label}</div>
-                <div className="text-[10px] tabular-nums text-slate-400">{hh(Math.floor(b.a / 60))}</div>
+              <div className="absolute inset-y-0 left-0 flex w-5 items-center justify-center border-r border-white/10">
+                <span className="rotate-180 text-[11px] font-semibold uppercase tracking-wider text-slate-300 [writing-mode:vertical-rl]">{b.label}</span>
               </div>
             </div>
           ))}
-          {Array.from({ length: hi - lo - 1 }, (_, k) => lo + k + 1).filter((h) => !bands.some((b) => b.a === h * 60)).map((h) => (
-            <div key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] tabular-nums text-slate-400" style={{ top: top(h * 60) }}>{hh(h)}</div>
+          {/* Mỗi giờ một nhãn, nằm ngay dưới vạch của giờ đó: khoảng cách đều nhau. */}
+          {Array.from({ length: hi - lo }, (_, k) => lo + k).map((h) => (
+            <div key={h} className="absolute right-1.5 text-[10px] leading-none tabular-nums text-slate-400" style={{ top: top(h * 60) + 3 }}>{hh(h)}</div>
           ))}
         </div>
 
@@ -93,7 +94,7 @@ export function WeekGrid<E extends GridEntry>({ days, today, byDay, render, onAd
                 const span = Math.max(end - start, MIN_SPAN);
                 const y = Math.min(top(start), height - (MIN_SPAN / 60) * H);
                 return (
-                  <div key={e.key} className="absolute overflow-hidden p-px [&>*]:h-full"
+                  <div key={e.key} className="absolute overflow-hidden p-px [&>*]:flex [&>*]:h-full [&>*]:flex-col [&>*]:justify-start"
                     style={{ top: y, height: Math.min((span / 60) * H, height - y), left: `${(lane / lanes) * 100}%`, width: `${100 / lanes}%` }}>
                     {render(e as E, end - start < 50 || lanes > 2)}
                   </div>
