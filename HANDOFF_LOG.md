@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Sửa tab Thuyết trình (không có SQL)
+- Lỗi: tab coi mỗi đề tài là một dòng class_groups và nhận nhóm theo tên "Nhóm N". Bỏ chọn nhóm thì đổi tên chính dòng nhóm thành "Đề tài k*", nên sinh viên (kể cả bạn tự chọn nhóm) rơi khỏi "Nhóm N", ô Nhóm hiện "Chọn nhóm", bảng lẫn dòng nhóm trống. Không có nút xoá đề tài.
+- `web/lib/presentations.ts` (`planPick`, `planRemove`, `topicRows`, `teamRows`): dòng nhóm (tên "Nhóm N" hoặc có sinh viên) không bao giờ bị đổi tên / xoá; chọn nhóm = chuyển nội dung đề tài sang dòng nhóm (đổi chỗ nếu nhóm đã có đề tài); bỏ chọn = đưa đề tài ra dòng "Đề tài k" mới. Ô Nhóm chọn theo dòng nhóm (kèm số SV, "đã có đề tài", "+ Nhóm mới"). Thêm nút Xoá đề tài. Cột Buổi / Nhóm rộng hơn, ô đề tài cao theo chữ.
+- Dữ liệu lớp 2621701902 (Tiếp thị nội dung) đã hỏng từ bản cũ: dòng "Đề tài 1*" đang giữ 4 sinh viên + nhóm trưởng của Nhóm 1, dòng "Nhóm 1" trống người nhưng có đề tài. Chưa sửa, chờ thầy đồng ý.
+- Kiểm thử `tests/presentations.test.ts`.
+
 ## 2026-12-24 · Claude B — Bước 56: Gom mục trang lớp theo nhóm việc + trang Hôm nay của lớp (không có SQL)
 - Thầy Kiên: tính năng nằm rải rác, khó tìm; mỗi lớp cần 1 trang tổng xem buổi hôm nay; vùng bấm cần có khung.
 - `web/lib/class-nav.ts`: 5 nhóm việc. Hôm nay (`hom-nay`) · Lên lớp (Điểm danh, Buổi học, Thuyết trình, Bảng tin) · Bài & điểm (Bảng điểm, Bài tập & Form, Xác nhận điểm) · Sinh viên & nhóm (Sinh viên, Nhóm, Đơn từ) · Lớp & cài đặt (Tiến trình, Mục riêng, Cài đặt). Khoá `?tab=` cũ giữ nguyên; mở lớp mặc định là `hom-nay`. `pickSession`: buổi hôm nay → buổi kế tiếp → buổi cuối.
@@ -10,7 +16,6 @@ Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một
 - `components/class-groups-tab.tsx`: mục Nhóm (xem mọi nhóm + mở hộp Quản lý nhóm như ở Bảng điểm). `teach-today.tsx` nhận `?lop=`.
 - Vùng bấm: `@utility tap` + luật nền con trỏ bàn tay / nhấn lún 1px (`globals.css`, `@layer base`); nút ghost có viền mảnh; tab SectionNav (Bộ môn) có viền; FoldCard viền sáng khi rê.
 - Kiểm thử `tests/class-nav.test.ts`; e2e cập nhật theo thanh mục mới. Chưa bấm thử bằng tài khoản thật.
-
 ## 2026-12-24 · Claude B — Bước 55: Quét QR trong Cổng sinh viên, sinh viên tự chọn nhóm (migration 0039)
 - Quét QR: nút "Quét mã điểm danh" trong Cổng (lớp bật QR) mở camera sau ngay trong app, đọc mã bằng BarcodeDetector (Chrome Android) hoặc `jsqr` (Safari iPhone, chỉ tải khi bấm), gọi `qr_checkin` như cũ. Không mở được camera thì chụp ảnh mã. Thêm thư viện `jsqr` 1.4.0 (không có thư viện phụ thuộc).
 - 0039: `set_group_leader`, `group_pick_board`, `pick_my_group`; cấu hình `portal.self_register / pick_kind / pick_max / pick_both`. Giảng viên: Bảng điểm → Quản lý nhóm → "Sinh viên tự chọn nhóm" (số nhóm, tối đa, nhóm trưởng, Mở / Khoá, chép tin gửi lớp). Cài đặt lớp có thêm công tắc "Cho sinh viên tự chọn nhóm".
