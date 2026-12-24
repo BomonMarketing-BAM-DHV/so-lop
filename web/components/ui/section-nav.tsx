@@ -36,7 +36,8 @@ export function SectionNav({ label, items, active, onSelect, tablist, className 
                 on ? "bg-violet-500/25 text-violet-50 ring-1 ring-inset ring-violet-300/40" : "text-slate-200 hover:bg-white/[0.06] hover:text-white",
               )}
             >
-              {Icon && <Icon size={15} className={on ? "text-violet-100" : "text-slate-400"} aria-hidden />}
+              {/* Biểu tượng chỉ hiện ở màn hình rất rộng, để laptop (~1400px) vẫn thấy đủ các mục trên 1 hàng */}
+              {Icon && <Icon size={15} className={cx("hidden 2xl:block", on ? "text-violet-100" : "text-slate-400")} aria-hidden />}
               {t.label}
               {t.badge}
             </button>

@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, ListChecks, Megaphone, Settings, Sheet, SlidersHorizontal, UserCheck, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, ListChecks, Megaphone, Presentation, Settings, Sheet, SlidersHorizontal, UserCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
@@ -42,7 +42,7 @@ const TABS = [
   { key: "cai-dat", label: "Cài đặt" },
 ] as const;
 const TAB_ICONS: Record<string, typeof Users> = {
-  diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "bang-tin": Megaphone, "bai-tap": FileText,
+  diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "thuyet-trinh": Presentation, "bang-tin": Megaphone, "bai-tap": FileText,
   don: Inbox, "xac-nhan": BadgeCheck, "tien-trinh": ListChecks, "muc-rieng": LayoutList, "cai-dat": Settings,
 };
 
