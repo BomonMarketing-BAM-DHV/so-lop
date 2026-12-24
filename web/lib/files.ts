@@ -80,11 +80,26 @@ export async function fileUrl(bucket: Bucket, key: string, store: Store | null |
   return data.signedUrl;
 }
 
-/** Mở file ở tab mới. Mở tab ngay trong lúc bấm (Safari chặn cửa sổ mở sau khi chờ mạng), rồi mới gán link. */
+/** File trình duyệt (cả điện thoại) tự hiện được trong tab: PDF, ảnh, chữ, âm thanh / video thường gặp. */
+export function opensInline(name: string | null | undefined): boolean {
+  return /\.(pdf|png|jpe?g|gif|webp|txt|mp3|m4a|mp4)$/i.test((name ?? "").trim());
+}
+
+/**
+ * Mở / tải file.
+ * - PDF, ảnh… (xem được ngay) và không bắt tải: mở tab mới. Mở tab ngay trong lúc bấm (Safari chặn cửa sổ mở sau khi chờ mạng), rồi mới gán link.
+ * - Word, Excel, PowerPoint, ZIP… hoặc bắt tải: tải thẳng ở trang đang mở. 24/12/2026: sinh viên bấm file đề (.docx) trên điện thoại
+ *   thì tab mới mở ra trắng trơn (máy tải file về nhưng tab trống vẫn đứng đó, nhất là Chrome Android và app cài ra màn hình chính).
+ *   Link luôn kèm "tải về" (Content-Disposition: attachment) nên trang đang mở không bị thay.
+ */
 export async function openStored(bucket: Bucket, key: string, store: Store | null | undefined, name?: string, download = false) {
+  if (download || !opensInline(name || key)) {
+    window.location.assign(await fileUrl(bucket, key, store, name, true));
+    return;
+  }
   const w = window.open("", "_blank");
   try {
-    const url = await fileUrl(bucket, key, store, name, download);
+    const url = await fileUrl(bucket, key, store, name, false);
     if (w) w.location.href = url;
     else window.location.href = url;
   } catch (e) {
