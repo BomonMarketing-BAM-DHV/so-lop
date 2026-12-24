@@ -19,7 +19,7 @@ export type PRow = {
 export type Content = Pick<PRow, "topic" | "present_session" | "score" | "comment"> & { detail: Record<string, unknown> };
 export type Op =
   | { op: "insert"; values: { kind: PRow["kind"]; name: string } & Content }
-  | { op: "update"; id: string; values: Content }
+  | { op: "update"; id: string; values: Partial<Content> }
   | { op: "delete"; id: string };
 
 export const content = (x: PRow): Content => ({ topic: x.topic, present_session: x.present_session, score: x.score, comment: x.comment, detail: x.detail ?? {} });
@@ -33,10 +33,10 @@ export function teamNo(name: string): number | null {
   return m ? Number(m[1]) : null;
 }
 const numIn = (name: string) => Number(name.match(/\d+/)?.[0] ?? 1e9);
-/** Thứ tự đề tài: detail.no nếu có, sau đó số trong tên. */
+/** Thứ tự đề tài: detail.no nếu có; dòng chưa có số (dữ liệu cũ) xếp sau, theo số trong tên. */
 export function orderOf(g: PRow): number {
   const no = g.detail?.no;
-  return typeof no === "number" ? no : numIn(g.name);
+  return typeof no === "number" ? no : 1e6 + numIn(g.name);
 }
 export const isTeam = (g: PRow, members: ReadonlyMap<string, number>) => teamNo(g.name) != null || (members.get(g.id) ?? 0) > 0;
 
@@ -57,27 +57,43 @@ export function freeTopicName(rows: readonly PRow[], hint: number) {
   return `Đề tài ${k}`;
 }
 
-/** Chọn nhóm cho đề tài g (rows: mọi dòng cùng loại TT / CK): target = id dòng nhóm, "new" = nhóm mới, null = bỏ chọn. */
+/** Số thứ tự cố định cho mọi dòng đề tài (1..n theo thứ tự đang hiện), để đổi nhóm / đổi buổi không làm dòng nhảy chỗ.
+ *  Trả về số mới của từng dòng + thao tác ghi số cho dòng nào đang thiếu / trùng số. */
+export function normalizeOrder(rows: readonly PRow[], members: ReadonlyMap<string, number>) {
+  const no = new Map<string, number>();
+  const ops: Op[] = [];
+  topicRows(rows, members).forEach((g, i) => {
+    no.set(g.id, i + 1);
+    if (g.detail?.no !== i + 1) ops.push({ op: "update", id: g.id, values: { detail: { ...(g.detail ?? {}), no: i + 1 } } });
+  });
+  return { no, ops };
+}
+const withNo = (c: Content, no: number | undefined): Content => (no == null ? c : { ...c, detail: { ...c.detail, no } });
+
+/** Chọn nhóm cho đề tài g (rows: mọi dòng cùng loại TT / CK): target = id dòng nhóm, "new" = nhóm mới, null = bỏ chọn.
+ *  Đề tài nào cũng giữ đúng chỗ của nó trong bảng: số thứ tự (detail.no) đi theo nội dung đề tài. */
 export function planPick(rows: readonly PRow[], members: ReadonlyMap<string, number>, g: PRow, target: string | "new" | null): Op[] {
   if (target === g.id) return [];
-  const mine = content(g);
   const gTeam = isTeam(g, members);
+  if (target == null && !gTeam) return [];
+  const t = target && target !== "new" ? rows.find((x) => x.id === target) : undefined;
+  if (target && target !== "new" && !t) return [];
+  const norm = normalizeOrder(rows, members);
+  // Dòng sắp được ghi lại toàn bộ nội dung thì không cần thao tác ghi số riêng
+  const touched = new Set([g.id, t?.id]);
+  const ops: Op[] = norm.ops.filter((o) => o.op !== "update" || !touched.has(o.id));
+  const mine = withNo(content(g), norm.no.get(g.id));
   if (target == null) {
-    if (!gTeam) return [];
-    const hint = orderOf(g) < 1e6 ? orderOf(g) : topicRows(rows, members).length + 1;
-    return [{ op: "insert", values: { kind: g.kind, name: freeTopicName(rows, hint), ...mine } }, { op: "update", id: g.id, values: EMPTY }];
+    ops.push({ op: "insert", values: { kind: g.kind, name: freeTopicName(rows, norm.no.get(g.id) ?? rows.length + 1), ...mine } }, { op: "update", id: g.id, values: EMPTY });
+    return ops;
   }
   if (target === "new") {
-    const no = Math.max(0, ...teamRows(rows, members).map((t) => teamNo(t.name) ?? 0)) + 1;
-    return [
-      { op: "insert", values: { kind: g.kind, name: `Nhóm ${no}`, ...mine } },
-      gTeam ? { op: "update", id: g.id, values: EMPTY } : { op: "delete", id: g.id },
-    ];
+    const n = Math.max(0, ...teamRows(rows, members).map((x) => teamNo(x.name) ?? 0)) + 1;
+    ops.push({ op: "insert", values: { kind: g.kind, name: `Nhóm ${n}`, ...mine } }, gTeam ? { op: "update", id: g.id, values: EMPTY } : { op: "delete", id: g.id });
+    return ops;
   }
-  const t = rows.find((x) => x.id === target);
-  if (!t) return [];
-  const ops: Op[] = [{ op: "update", id: t.id, values: mine }];
-  if (gTeam || hasContent(t)) ops.push({ op: "update", id: g.id, values: content(t) });
+  ops.push({ op: "update", id: t!.id, values: mine });
+  if (gTeam || hasContent(t!)) ops.push({ op: "update", id: g.id, values: withNo(content(t!), norm.no.get(t!.id)) });
   else ops.push({ op: "delete", id: g.id }); // dòng đề tài rỗng, không có sinh viên
   return ops;
 }
@@ -85,4 +101,11 @@ export function planPick(rows: readonly PRow[], members: ReadonlyMap<string, num
 /** Xoá đề tài: dòng đề tài thì xoá hẳn; dòng nhóm thì chỉ xoá nội dung, sinh viên vẫn ở nhóm. */
 export function planRemove(members: ReadonlyMap<string, number>, g: PRow): Op[] {
   return isTeam(g, members) ? [{ op: "update", id: g.id, values: EMPTY }] : [{ op: "delete", id: g.id }];
+}
+
+/** Thêm đề tài mới ở cuối bảng (đánh lại số cho dòng cũ nếu thiếu, để dòng mới không chen lên giữa). */
+export function planAdd(rows: readonly PRow[], members: ReadonlyMap<string, number>, kind: PRow["kind"]): Op[] {
+  const norm = normalizeOrder(rows, members);
+  const no = norm.no.size + 1;
+  return [...norm.ops, { op: "insert", values: { kind, name: freeTopicName(rows, no), ...EMPTY, detail: { no } } }];
 }

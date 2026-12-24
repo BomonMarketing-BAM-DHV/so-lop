@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/components/auth";
 import { IosViewport } from "@/components/ios-viewport";
 import { SwRegister } from "@/components/sw-register";
+import { UpdateBanner } from "@/components/update-banner";
 import { GalaxyBackground } from "@/components/ui";
 import { FX_BOOT } from "@/lib/fx";
 import "./globals.css";
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <GalaxyBackground />
         <AuthProvider>{children}</AuthProvider>
         <SwRegister />
+        <UpdateBanner />
         <IosViewport />
       </body>
     </html>

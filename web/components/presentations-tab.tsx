@@ -9,12 +9,13 @@
 // Bỏ chọn nhóm = chuyển nội dung ra một dòng "Đề tài k" mới. (Sửa 24/12/2026: bản trước đổi tên dòng nhóm khi bỏ chọn,
 // làm sinh viên rơi khỏi "Nhóm N".)
 import { ChevronDown, Plus, Presentation, Trash2 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shortDate } from "@/lib/schedule";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, Enrollment, GroupKind } from "@/lib/types";
 import { parseNum } from "./grade-cells";
-import { hasContent, isTeam as isTeamRow, orderOf, planPick, planRemove, teamRows, topicRows, freeTopicName, type Op, type PRow } from "@/lib/presentations";
+import { hasContent, isTeam as isTeamRow, planAdd, planPick, planRemove, teamRows, topicRows, type Op, type PRow } from "@/lib/presentations";
 import { Button, Card, cx, ErrorText, Input, Notice, Select, Spinner, Textarea } from "./ui";
 
 type PGroup = PRow;
@@ -26,22 +27,26 @@ const KINDS: { k: GroupKind; label: string }[] = [
   { k: "CK", label: "Cuối kỳ" },
 ];
 
-export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRow; enrollments: Enrollment[]; onChanged: () => void }) {
+/** db: chỉ để trang thử nghiệm truyền dữ liệu giả; app thật dùng Supabase. */
+export function PresentationsTab({ cls, enrollments, onChanged, db = sb }: { cls: ClassRow; enrollments: Enrollment[]; onChanged: () => void; db?: () => Pick<SupabaseClient, "from"> }) {
   const [kind, setKind] = useState<GroupKind>("TT");
   const [groups, setGroups] = useState<PGroup[] | null>(null);
   const [sessions, setSessions] = useState<Sess[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const rowsRef = useRef<PGroup[]>([]);
 
   const load = useCallback(async () => {
     const [g, s] = await Promise.all([
-      sb().from("class_groups").select(COLS).eq("class_id", cls.id),
-      sb().from("sessions").select("no, date").eq("class_id", cls.id).order("no"),
+      db().from("class_groups").select(COLS).eq("class_id", cls.id),
+      db().from("sessions").select("no, date").eq("class_id", cls.id).order("no"),
     ]);
     if (g.error) return setErr(viError(g.error));
-    setGroups((g.data ?? []) as PGroup[]);
+    rowsRef.current = (g.data ?? []) as PGroup[];
+    setGroups(rowsRef.current);
     setSessions((s.data ?? []) as Sess[]);
-  }, [cls.id]);
+  }, [cls.id, db]);
 
   useEffect(() => {
     Promise.resolve().then(load);
@@ -61,7 +66,7 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
 
   async function save(g: PGroup, patch: Partial<PGroup>): Promise<boolean> {
     setErr("");
-    const { error } = await sb().from("class_groups").update(patch).eq("id", g.id);
+    const { error } = await db().from("class_groups").update(patch).eq("id", g.id);
     if (error) {
       setErr(viError(error));
       return false;
@@ -72,40 +77,51 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
   }
 
   /** Chạy lần lượt các thao tác (dừng ở lỗi đầu tiên), rồi tải lại. */
-  async function run(ops: Op[]) {
+  async function run(ops: Op[]): Promise<boolean> {
     setErr("");
-    const c = () => sb().from("class_groups");
+    setBusy(true);
+    const c = () => db().from("class_groups");
+    let ok = true;
     for (const o of ops) {
       const r = o.op === "insert" ? await c().insert({ class_id: cls.id, ...o.values }) : o.op === "update" ? await c().update(o.values).eq("id", o.id) : await c().delete().eq("id", o.id);
       if (r.error) {
         setErr(viError(r.error));
+        ok = false;
         break;
       }
     }
     await load();
+    setBusy(false);
     onChanged();
+    return ok;
   }
 
-  const pickTeam = (g: PGroup, target: string | "new" | null) => run(planPick(all, memberCount, g, target));
+  function pickTeam(g: PGroup, target: string | "new" | null) {
+    const t = target && target !== "new" ? all.find((x) => x.id === target) : undefined;
+    // Nhóm đang làm đề tài khác: hỏi trước, vì đề tài kia sẽ thành "chưa có nhóm"
+    if (t?.topic?.trim() && !confirm(`${t.name} đang làm đề tài “${short(t.topic)}”.\n\nGiao ${t.name} sang đề tài “${short(g.topic) || "này"}”? Đề tài “${short(t.topic)}” sẽ chưa có nhóm (vẫn giữ buổi, hướng dẫn).`)) return;
+    return run(planPick(all, memberCount, g, target));
+  }
 
   function remove(g: PGroup) {
-    const label = g.topic ? `“${g.topic.length > 60 ? `${g.topic.slice(0, 60)}…` : g.topic}”` : "này";
+    const label = g.topic ? `“${short(g.topic)}”` : "này";
     const team = isTeam(g);
     if (!confirm(`Xoá đề tài ${label}?${team ? ` ${g.name} vẫn giữ nguyên sinh viên, chỉ bỏ đề tài, buổi, hướng dẫn, nhận xét${g.score != null ? " và điểm nhóm" : ""}.` : ""}`)) return;
     return run(planRemove(memberCount, g));
   }
 
   async function add() {
-    setErr("");
-    const next = Math.max(0, ...list.map((x) => (orderOf(x) < 1e6 ? orderOf(x) : 0))) + 1;
-    const { data, error } = await sb()
-      .from("class_groups")
-      .insert({ class_id: cls.id, kind, name: freeTopicName(all, next), detail: { no: next } })
-      .select(COLS)
-      .single();
-    if (error) return setErr(viError(error));
-    setGroups((xs) => [...(xs ?? []), data as PGroup]);
-    setOpen((o) => new Set(o).add((data as PGroup).id));
+    const before = new Set(all.map((x) => x.id));
+    if (!(await run(planAdd(all, memberCount, kind)))) return;
+    // Mở dòng mới, cuộn tới và đặt con trỏ vào ô đề tài
+    const n = rowsRef.current.find((x) => x.kind === kind && !before.has(x.id));
+    if (!n) return;
+    setOpen((o) => new Set(o).add(n.id));
+    setTimeout(() => {
+      const el = document.querySelector<HTMLTextAreaElement>(`[data-topic="${n.id}"]`);
+      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      el?.focus({ preventScroll: true });
+    }, 50);
   }
 
   const toggle = (id: string) =>
@@ -121,20 +137,20 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1 rounded-xl bg-white/[0.04] p-1" role="tablist" aria-label="Loại nhóm">
+        <div className="flex gap-1 rounded-xl border border-white/15 bg-white/[0.04] p-1" role="tablist" aria-label="Loại nhóm">
           {KINDS.map((x) => (
             <button
               key={x.k}
               role="tab"
               aria-selected={kind === x.k}
               onClick={() => setKind(x.k)}
-              className={cx("rounded-lg px-3 py-1.5 text-sm", kind === x.k ? "bg-violet-500/30 text-violet-50" : "text-slate-200 hover:text-white")}
+              className={cx("tap min-h-9 rounded-lg px-3 py-1.5 text-sm", kind === x.k ? "bg-[#0f766e] font-medium text-[#fff]" : "text-slate-200 hover:bg-[#0f766e]/[0.08] hover:text-white")}
             >
               {x.label}
             </button>
           ))}
         </div>
-        <Button variant="secondary" className="ml-auto" onClick={add}>
+        <Button className="ml-auto" onClick={add} disabled={busy}>
           <Plus size={16} aria-hidden /> Thêm đề tài
         </Button>
       </div>
@@ -149,7 +165,7 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
         <Card dense className="overflow-hidden">
           <div className="sm:overflow-x-auto">
             {/* Điện thoại: mỗi đề tài là một thẻ (đề tài trên, Buổi + Nhóm, Điểm + Chi tiết bên dưới), không phải kéo ngang */}
-            <table className="w-full text-sm max-sm:block sm:min-w-[52rem]">
+            <table className="w-full text-sm max-sm:block sm:min-w-[56rem]">
               <thead className="bg-galaxy-panel text-left text-xs text-slate-300 max-sm:hidden">
                 <tr>
                   <th className="w-10 px-3 py-2">#</th>
@@ -157,7 +173,7 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                   <th className="w-48 px-3 py-2">Buổi</th>
                   <th className="w-52 px-3 py-2">Nhóm</th>
                   <th className="w-24 px-3 py-2 text-right">Điểm nhóm</th>
-                  <th className="w-36 px-3 py-2" />
+                  <th className="w-48 px-3 py-2" />
                 </tr>
               </thead>
               <tbody className="max-sm:block">
@@ -171,12 +187,13 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                       <tr className="border-t border-white/[0.06] align-top max-sm:grid max-sm:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)] max-sm:gap-2 max-sm:px-3 max-sm:py-3">
                         <td className="px-3 py-2 text-slate-400 tabular-nums max-sm:p-0 max-sm:pt-2">{i + 1}</td>
                         <td className="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
-                          <AutoText label={`Đề tài ${i + 1}`} value={g.topic ?? ""} rows={1} placeholder="Tên đề tài…" onSave={(v) => save(g, { topic: v || null })} />
+                          <AutoText dataTopic={g.id} label={`Đề tài ${i + 1}`} value={g.topic ?? ""} rows={1} placeholder="Tên đề tài…" onSave={(v) => save(g, { topic: v || null })} />
                         </td>
                         <td className="px-3 py-1.5 max-sm:col-start-2 max-sm:p-0">
                           <Select
                             aria-label={`Buổi thuyết trình đề tài ${i + 1}`}
-                            className="py-1"
+                            className={SEL}
+                            disabled={busy}
                             value={g.present_session ?? ""}
                             onChange={(e) => save(g, { present_session: e.target.value ? Number(e.target.value) : null })}
                           >
@@ -190,7 +207,7 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                           </Select>
                         </td>
                         <td className="px-3 py-1.5 max-sm:p-0">
-                          <Select aria-label={`Nhóm thực hiện đề tài ${i + 1}`} className="py-1" value={team ? g.id : ""}
+                          <Select aria-label={`Nhóm thực hiện đề tài ${i + 1}`} className={SEL} disabled={busy} value={team ? g.id : ""}
                             onChange={(e) => pickTeam(g, e.target.value === NEW_TEAM ? "new" : e.target.value || null)}>
                             <option value="">Chọn nhóm</option>
                             {teams.map((t) => (
@@ -207,13 +224,13 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                         </td>
                         <td className="px-3 py-1.5 max-sm:flex max-sm:justify-end max-sm:p-0">
                           <div className="flex items-center justify-end gap-1">
-                            <button type="button" onClick={() => toggle(g.id)} aria-expanded={isOpen} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-cyan-300 hover:border-cyan-300/50 hover:bg-white/[0.06]">
+                            <button type="button" onClick={() => toggle(g.id)} aria-expanded={isOpen} className="tap inline-flex min-h-9 items-center gap-1 rounded-lg border border-white/20 px-2 py-1 text-[#0f766e] hover:border-[#0f766e]/60 hover:bg-[#0f766e]/[0.06]">
                               <ChevronDown size={14} className={cx("transition-transform", isOpen && "rotate-180")} aria-hidden />
                               {isOpen ? "Thu gọn" : "Chi tiết"}
                             </button>
-                            <button type="button" onClick={() => remove(g)} aria-label={`Xoá đề tài ${i + 1}`} title="Xoá đề tài"
-                              className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 text-slate-400 hover:border-rose-300/60 hover:bg-rose-400/10 hover:text-rose-300">
-                              <Trash2 size={15} aria-hidden />
+                            <button type="button" onClick={() => remove(g)} disabled={busy} aria-label={`Xoá đề tài ${i + 1}`} title="Xoá đề tài"
+                              className="tap inline-flex min-h-9 items-center gap-1 rounded-lg border border-rose-300/40 px-2 py-1 text-rose-300 hover:border-rose-300/80 hover:bg-rose-400/10">
+                              <Trash2 size={15} aria-hidden /> Xoá
                             </button>
                           </div>
                         </td>
@@ -278,6 +295,9 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
 }
 
 const NEW_TEAM = "__new__";
+/** Ô chọn Buổi / Nhóm: khung đậm, rê chuột viền xanh ngọc để thấy rõ chỗ bấm. */
+const SEL = "tap py-1.5 disabled:opacity-60";
+const short = (t: string | null | undefined) => { const v = (t ?? "").trim(); return v.length > 60 ? `${v.slice(0, 60)}…` : v; };
 
 function ScoreInput({ g, onSave }: { g: PGroup; onSave: (g: PGroup, p: Partial<PGroup>) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -309,7 +329,8 @@ function ScoreInput({ g, onSave }: { g: PGroup; onSave: (g: PGroup, p: Partial<P
   );
 }
 
-function AutoText({ label, title, value, rows, placeholder, onSave }: {
+function AutoText({ dataTopic, label, title, value, rows, placeholder, onSave }: {
+  dataTopic?: string;
   label: string;
   title?: string;
   value: string;
@@ -337,6 +358,7 @@ function AutoText({ label, title, value, rows, placeholder, onSave }: {
         {state === "error" && <span className="text-xs font-normal text-rose-300">Chưa lưu được</span>}
       </span>
       <Textarea
+        data-topic={dataTopic}
         aria-label={label}
         rows={rows}
         className={rows === 1 ? "min-h-0! resize-none field-sizing-content" : undefined}

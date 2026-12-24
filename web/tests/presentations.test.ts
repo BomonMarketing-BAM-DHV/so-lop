@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planPick, planRemove, topicRows, teamRows, type Op, type PRow } from "@/lib/presentations";
+import { planAdd, planPick, planRemove, topicRows, teamRows, type Op, type PRow } from "@/lib/presentations";
 
 let seq = 0;
 const row = (name: string, p: Partial<PRow> = {}): PRow => ({ id: `id-${name}`, kind: "TT", name, topic: null, present_session: null, score: null, comment: null, leader_id: null, detail: null, ...p });
@@ -9,7 +9,7 @@ function apply(rows: PRow[], ops: Op[]): PRow[] {
   let out = rows.map((r) => ({ ...r }));
   for (const o of ops) {
     if (o.op === "insert") out.push({ id: `new-${++seq}`, leader_id: null, ...o.values });
-    if (o.op === "update") out = out.map((r) => (r.id === o.id ? { ...r, ...o.values } : r));
+    if (o.op === "update") out = out.map((r) => (r.id === o.id ? { ...r, ...o.values } as PRow : r));
     if (o.op === "delete") out = out.filter((r) => r.id !== o.id);
     const names = out.map((r) => `${r.kind}:${r.name}`);
     if (new Set(names).size !== names.length) throw new Error("trùng tên nhóm");
@@ -98,5 +98,35 @@ describe("tab Thuyết trình: chọn / bỏ nhóm không làm sinh viên rơi k
     expect(ops.some((o) => o.op === "delete")).toBe(false);
     const after = apply(rows, ops);
     expect(after.find((r) => r.id === "id-Đề tài 1*")?.name).toBe("Đề tài 1*");
+  });
+
+  it("đổi nhóm, đổi chỗ đề tài: không đề tài nào nhảy khỏi vị trí của nó (ảnh thầy gửi 24/12)", () => {
+    // Nhóm 8 đang làm "Persona" (dữ liệu cũ, chưa có số thứ tự); thầy chọn Nhóm 8 cho "Sứ mệnh"
+    const rows = [
+      row("Đề tài 1", { topic: "Sứ mệnh", present_session: 3, detail: { no: 1 } }),
+      row("Nhóm 1", { topic: "Thương hiệu", present_session: 4, detail: { no: 2 } }),
+      row("Nhóm 8", { topic: "Persona", present_session: 2 }),
+      row("Nhóm 2", { topic: "Content mix", present_session: 5 }),
+    ];
+    const m = new Map([["id-Nhóm 1", 4], ["id-Nhóm 8", 5], ["id-Nhóm 2", 5]]);
+    const order0 = topicRows(rows, m).map((r) => r.topic);
+    const after = apply(rows, planPick(rows, m, rows[0], "id-Nhóm 8"));
+    expect(topicRows(after, m).map((r) => r.topic)).toEqual(order0);
+    expect(after.find((r) => r.name === "Nhóm 8")?.topic).toBe("Sứ mệnh");
+    const persona = topicRows(after, m).find((r) => r.topic === "Persona")!;
+    expect(persona.name).toMatch(/^Đề tài/);
+    expect(persona.present_session).toBe(2);
+    // Đổi buổi cũng không làm đổi thứ tự (thứ tự theo số cố định, không theo buổi)
+    const after2 = after.map((r) => (r.topic === "Sứ mệnh" ? { ...r, present_session: 9 } : r));
+    expect(topicRows(after2, m).map((r) => r.topic)).toEqual(order0);
+  });
+
+  it("thêm đề tài: dòng mới ở cuối, tên không trùng", () => {
+    const rows = base();
+    const after = apply(rows, planAdd(rows, members, "TT"));
+    const shown = topicRows(after, members);
+    expect(shown.at(-1)?.topic).toBeNull();
+    expect(shown.at(-1)?.name).toBe("Đề tài 4");
+    expect(shown.length).toBe(topicRows(rows, members).length + 1);
   });
 });
