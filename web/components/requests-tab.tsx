@@ -6,6 +6,7 @@ import { Check, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dmy, todayVN } from "@/lib/schedule";
 import { vnDateTime } from "@/lib/datetime";
+import { markFromRequest } from "@/lib/att-requests-db";
 import { sb, viError } from "@/lib/supabase/client";
 import { n, type ClassRow, type Enrollment } from "@/lib/types";
 import { parseNum } from "./grade-cells";
@@ -31,6 +32,8 @@ export function RequestsTab({ cls, enrollments, onChanged, onPending }: { cls: C
   const [loading, setLoading] = useState(true);
   const first = useRef(true);
   const byId = useMemo(() => new Map(enrollments.map((e) => [e.id, e])), [enrollments]);
+  const [noByDate, setNoByDate] = useState<Map<string, number>>(new Map()); // ngày → số buổi, để hiện "Buổi N"
+  const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
     const { data, error } = await sb().from("requests").select("id, enrollment_id, type, for_date, points, reason, status, created_at, decided_at").eq("class_id", cls.id).order("created_at", { ascending: false });
@@ -48,12 +51,23 @@ export function RequestsTab({ cls, enrollments, onChanged, onPending }: { cls: C
   useEffect(() => {
     Promise.resolve().then(load).finally(() => setLoading(false));
   }, [load]);
+  useEffect(() => {
+    sb().from("sessions").select("no, date").eq("class_id", cls.id).not("date", "is", null).order("no")
+      .then(({ data }) => setNoByDate(new Map(((data ?? []) as { no: number; date: string }[]).map((x) => [x.date, x.no]))));
+  }, [cls.id]);
 
 
   async function decide(r: Req, status: ReqStatus) {
     setErr("");
+    setNote("");
     const { error } = await sb().rpc("decide_request", { p_id: r.id, p_status: status });
     if (error) return setErr(viError(error));
+    // Đơn trễ / sớm / xin phép: đổi luôn ô điểm danh của buổi trùng ngày (duyệt → đặt, bỏ duyệt → gỡ).
+    if (r.type !== "bonus" && (status === "approved" || r.status === "approved")) {
+      const e = await markFromRequest(cls.id, r, status === "approved");
+      if (e) setErr(`Đã ${status === "approved" ? "duyệt" : "đổi"} đơn nhưng chưa cập nhật được điểm danh: ${e}`);
+      else if (status === "approved" && r.for_date && noByDate.has(r.for_date)) setNote(`Đã duyệt và cập nhật điểm danh buổi ${noByDate.get(r.for_date)}.`);
+    }
     await load();
     onChanged();
   }
@@ -61,6 +75,10 @@ export function RequestsTab({ cls, enrollments, onChanged, onPending }: { cls: C
     if (!confirm(`Xoá đơn “${REQ_LABEL[r.type]}” của ${byId.get(r.enrollment_id)?.students.full_name ?? "sinh viên"}?`)) return;
     const { error } = await sb().from("requests").delete().eq("id", r.id);
     if (error) return setErr(viError(error));
+    if (r.status === "approved" && r.type !== "bonus") {
+      const e = await markFromRequest(cls.id, r, false);
+      if (e) setErr(`Đã xoá đơn nhưng chưa gỡ được ô điểm danh: ${e}`);
+    }
     await load();
     onChanged();
   }
@@ -84,6 +102,7 @@ export function RequestsTab({ cls, enrollments, onChanged, onPending }: { cls: C
         </Button>
       </div>
       <ErrorText>{err}</ErrorText>
+      {note && <p className="text-sm text-emerald-300">{note}</p>}
 
       <Card dense className="overflow-hidden">
         <div className="max-h-[65dvh] overflow-auto">
@@ -113,7 +132,10 @@ export function RequestsTab({ cls, enrollments, onChanged, onPending }: { cls: C
                       {REQ_LABEL[r.type]}
                       {r.type === "bonus" && r.points != null && <span className="ml-1 text-emerald-300 tabular-nums">+{r.points}</span>}
                     </td>
-                    <td className="px-3 py-1.5 tabular-nums">{dmy(r.for_date)}</td>
+                    <td className="px-3 py-1.5 tabular-nums">
+                      {dmy(r.for_date)}
+                      {r.for_date && noByDate.has(r.for_date) && <div className="text-xs text-slate-400">Buổi {noByDate.get(r.for_date)}</div>}
+                    </td>
                     <td className="max-w-72 whitespace-pre-wrap px-3 py-1.5 text-slate-300">{r.reason}</td>
                     <td className="px-3 py-1.5 text-xs text-slate-400 tabular-nums">{vnDateTime(r.created_at)}</td>
                     <td className="px-3 py-1.5"><Badge tone={st.tone}>{st.text}</Badge></td>
@@ -147,7 +169,7 @@ export function RequestsTab({ cls, enrollments, onChanged, onPending }: { cls: C
         </div>
       </Card>
       <p className="text-xs text-slate-400">
-        Đơn đã duyệt được tính ngay vào điểm chuyên cần: xin phép vắng (trừ nhẹ hơn vắng không phép, nếu khớp ngày có buổi học), đi trễ / về sớm (trừ theo cấu hình), cộng điểm (× hệ số cộng).
+        Duyệt đơn trễ / về sớm / xin phép thì ô điểm danh của buổi học trùng ngày tự đổi theo. Đơn đã duyệt được tính ngay vào điểm chuyên cần: xin phép vắng (trừ nhẹ hơn vắng không phép, nếu khớp ngày có buổi học), đi trễ / về sớm (trừ theo cấu hình), cộng điểm (× hệ số cộng).
       </p>
 
       {adding && (
@@ -194,6 +216,10 @@ function AddRequest({ classId, enrollments, onClose, onSaved }: { classId: strin
       status: "approved",
       decided_at: new Date().toISOString(),
     });
+    if (!error && type !== "bonus") {
+      const e = await markFromRequest(classId, { enrollment_id: match.id, type, for_date: date || null }, true);
+      if (e) { setBusy(false); return setErr(`Đã lưu đơn nhưng chưa cập nhật được điểm danh: ${e}`); }
+    }
     setBusy(false);
     if (error) return setErr(viError(error));
     onSaved();
