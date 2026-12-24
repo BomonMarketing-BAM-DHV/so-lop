@@ -12,6 +12,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import type { AcademicYear, ScheduleRow, Semester } from "@/lib/types";
 import { UpcomingPanel } from "./calendar";
 import { CreateClassDialog, type ClassPrefill } from "./create-class-dialog";
+import { HubGreeting } from "./hub-greeting";
 import { TodayPanel } from "./today-panel";
 import { SemesterDialog } from "./semester-dialog";
 import { TermProgressDialog } from "./term-progress";
@@ -143,6 +144,7 @@ export function ClassHub() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-2">
+          <HubGreeting />
           <h1 className="text-xl font-semibold">Trung tâm lớp học</h1>
           {semesters.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">

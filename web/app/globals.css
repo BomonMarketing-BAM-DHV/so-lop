@@ -492,3 +492,51 @@ dialog::backdrop { background: rgb(15 23 42 / 0.35); }
   .sheen::after { display: none; }
   .meteor { display: none; }
 }
+
+/* =====================================================================
+   Trang mở đầu Cổng sinh viên (/sv, 24/12/2026, phong cách mẫu MotionSites).
+   Nền: 3 vệt màu bằng radial-gradient (không filter blur, không canvas) → nhẹ trên điện thoại.
+   --mx / --my (−0.5 → 0.5) do JS đặt theo con trỏ trên máy có chuột.
+   ===================================================================== */
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+.animate-blink { animation: blink 1s step-end infinite; }
+
+.sv-backdrop { --mx: 0; --my: 0; }
+.sv-blob {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+  transition: translate 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sv-blob-a {
+  width: 70vmax; height: 70vmax; right: -22vmax; top: -20vmax;
+  background: radial-gradient(closest-side, rgba(15, 118, 110, 0.20), rgba(15, 118, 110, 0) 70%);
+  translate: calc(var(--mx) * -60px) calc(var(--my) * -40px);
+  animation: sv-drift-a 26s ease-in-out infinite alternate;
+}
+.sv-blob-b {
+  width: 55vmax; height: 55vmax; left: -18vmax; bottom: -22vmax;
+  background: radial-gradient(closest-side, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0) 70%);
+  translate: calc(var(--mx) * 50px) calc(var(--my) * 50px);
+  animation: sv-drift-b 32s ease-in-out infinite alternate;
+}
+.sv-blob-c {
+  width: 38vmax; height: 38vmax; right: 18vw; bottom: -6vmax;
+  background: radial-gradient(closest-side, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0) 70%);
+  translate: calc(var(--mx) * 90px) calc(var(--my) * -70px);
+  animation: sv-drift-c 22s ease-in-out infinite alternate;
+}
+.sv-dots {
+  background-image: radial-gradient(rgba(22, 24, 29, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at 70% 40%, #000 20%, transparent 75%);
+}
+@keyframes sv-drift-a { to { transform: translate(-6vmax, 5vmax) scale(1.08); } }
+@keyframes sv-drift-b { to { transform: translate(7vmax, -4vmax) scale(1.1); } }
+@keyframes sv-drift-c { to { transform: translate(-5vmax, -6vmax) scale(0.92); } }
+.sv-backdrop-still .sv-blob { animation: none; transition: none; translate: none; }
+html[data-fx="off"] .sv-blob, html[data-fx="lite"] .sv-blob { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sv-blob { animation: none !important; translate: none !important; }
+  .animate-blink { animation: none; }
+}

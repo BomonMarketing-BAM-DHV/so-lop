@@ -10,7 +10,8 @@ import { ChangePasswordButton, DefaultPasswordNotice } from "./change-password";
 import { StudentLogin } from "./student-login";
 import { Button, Card, Spinner } from "../ui";
 
-export function StudentShell({ children }: { children: ReactNode }) {
+/** landing: chưa đăng nhập thì hiện trang mở đầu (chỉ /sv); trang quét QR vẫn mở thẳng khung đăng nhập gọn. */
+export function StudentShell({ children, landing }: { children: ReactNode; landing?: ReactNode }) {
   const { ready, session, profile, refreshProfile } = useAuth();
   const [linking, setLinking] = useState(false);
   const [tried, setTried] = useState(false);
@@ -36,7 +37,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
 
   if (!supabaseConfigured) return <Center>Chưa kết nối database.</Center>;
   if (!ready) return <Spinner />;
-  if (!session) return <StudentLogin />;
+  if (!session) return landing ?? <StudentLogin />;
   if (!profile || linking) return <Spinner label="Đang tải hồ sơ…" />;
 
   if (profile.role !== "student") {
