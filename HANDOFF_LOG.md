@@ -2,6 +2,14 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-24 · Claude B — Bước 56: Gom mục trang lớp theo nhóm việc + trang Hôm nay của lớp (không có SQL)
+- Thầy Kiên: tính năng nằm rải rác, khó tìm; mỗi lớp cần 1 trang tổng xem buổi hôm nay; vùng bấm cần có khung.
+- `web/lib/class-nav.ts`: 5 nhóm việc. Hôm nay (`hom-nay`) · Lên lớp (Điểm danh, Buổi học, Thuyết trình, Bảng tin) · Bài & điểm (Bảng điểm, Bài tập & Form, Xác nhận điểm) · Sinh viên & nhóm (Sinh viên, Nhóm, Đơn từ) · Lớp & cài đặt (Tiến trình, Mục riêng, Cài đặt). Khoá `?tab=` cũ giữ nguyên; mở lớp mặc định là `hom-nay`. `pickSession`: buổi hôm nay → buổi kế tiếp → buổi cuối.
+- `components/class-nav.tsx` thay `SectionNav` ở trang lớp: hàng nhóm (điện thoại 5 ô 1 hàng) + hàng mục con xuống dòng, nút Tuỳ chỉnh. `class-tabs-editor.tsx` chia theo nhóm, chỉ đổi thứ tự trong nhóm; `class-layout.ts` khoá cả `hom-nay` và `diem` (`isLockedTab`).
+- `components/class-today.tsx`: buổi số mấy, ngày giờ phòng (lịch riêng buổi hoặc lịch cố định theo thứ), nội dung buổi (sửa tại chỗ), điểm danh x/sĩ số, buổi trước / sau; nhóm thuyết trình buổi đó (`class_groups.present_session`) + đề tài + thành viên, nhóm trưởng; bài đang mở + hạn + đã nộp; Cần để ý (`my_today()` lọc lớp + chuyên cần từ `v_grades`); tin ghim; nút nhanh (QR, điểm danh tay, gọi tên → `/len-lop?lop=<id>`, Thuyết trình, Bài tập, Bảng tin, Soạn thông báo AI).
+- `components/class-groups-tab.tsx`: mục Nhóm (xem mọi nhóm + mở hộp Quản lý nhóm như ở Bảng điểm). `teach-today.tsx` nhận `?lop=`.
+- Vùng bấm: `@utility tap` + luật nền con trỏ bàn tay / nhấn lún 1px (`globals.css`, `@layer base`); nút ghost có viền mảnh; tab SectionNav (Bộ môn) có viền; FoldCard viền sáng khi rê.
+- Kiểm thử `tests/class-nav.test.ts`; e2e cập nhật theo thanh mục mới. Chưa bấm thử bằng tài khoản thật.
 ## 2026-12-24 · Claude B — Sửa tab Thuyết trình (không có SQL)
 - Lỗi: tab coi mỗi đề tài là một dòng class_groups và nhận nhóm theo tên "Nhóm N". Bỏ chọn nhóm thì đổi tên chính dòng nhóm thành "Đề tài k*", nên sinh viên (kể cả bạn tự chọn nhóm) rơi khỏi "Nhóm N", ô Nhóm hiện "Chọn nhóm", bảng lẫn dòng nhóm trống. Không có nút xoá đề tài.
 - `web/lib/presentations.ts` (`planPick`, `planRemove`, `topicRows`, `teamRows`): dòng nhóm (tên "Nhóm N" hoặc có sinh viên) không bao giờ bị đổi tên / xoá; chọn nhóm = chuyển nội dung đề tài sang dòng nhóm (đổi chỗ nếu nhóm đã có đề tài); bỏ chọn = đưa đề tài ra dòng "Đề tài k" mới. Ô Nhóm chọn theo dòng nhóm (kèm số SV, "đã có đề tài", "+ Nhóm mới"). Thêm nút Xoá đề tài. Cột Buổi / Nhóm rộng hơn, ô đề tài cao theo chữ.

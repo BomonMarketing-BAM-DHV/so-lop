@@ -66,8 +66,8 @@ const iso = (d) => d.toISOString().slice(0, 10);
   const { data: dl } = await T.rpc("my_grade_deadlines", { p_from: iso(today), p_to: iso(new Date(today.getTime() + 60 * 86400e3)) });
   ok(dl.some((x) => x.class_id === cls), "my_grade_deadlines có lớp vừa nhập ngày thi");
 
-  // 7. Xuất cả lớp
-  await p.goto(`${APP}/lop/${cls}`);
+  // 7. Xuất cả lớp (mở lớp là trang Hôm nay, Bảng điểm ở ?tab=diem)
+  await p.goto(`${APP}/lop/${cls}?tab=diem`);
   await p.waitForTimeout(1500);
   const [down] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Xuất cả lớp" }).click()]);
   const file = path.join(OUT, down.suggestedFilename());

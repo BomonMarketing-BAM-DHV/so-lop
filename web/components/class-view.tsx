@@ -1,7 +1,7 @@
 "use client";
-import { ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, ListChecks, Megaphone, Presentation, Settings, Sheet, SlidersHorizontal, UserCheck, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, ListChecks, Megaphone, Presentation, Settings, Sheet, Sun, UserCheck, Users, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { dmy, scheduleSummary } from "@/lib/schedule";
 import type { ClassRow, Enrollment, GradeRow, Group, ScheduleRow } from "@/lib/types";
@@ -19,30 +19,21 @@ import { SettingsTab } from "./settings-tab";
 import { ClassSectionsTab } from "./class-sections";
 import { ClassTabsEditor } from "./class-tabs-editor";
 import { applyTabs, useTabPrefs } from "@/lib/class-layout";
+import { CLASS_TABS, firstTabOf, groupOf } from "@/lib/class-nav";
+import { ClassNav } from "./class-nav";
+import { ClassToday } from "./class-today";
+import { ClassGroupsTab } from "./class-groups-tab";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
-import { Badge, Button, Card, cx, ErrorText, SectionNav, Spinner } from "./ui";
+import { Badge, Button, Card, cx, ErrorText, Spinner } from "./ui";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
   class_schedules: ScheduleRow[];
 };
-const TABS = [
-  { key: "diem", label: "Bảng điểm" },
-  { key: "sv", label: "Sinh viên" },
-  { key: "diem-danh", label: "Điểm danh" },
-  { key: "buoi", label: "Buổi học" },
-  { key: "thuyet-trinh", label: "Thuyết trình" },
-  { key: "bang-tin", label: "Bảng tin" },
-  { key: "bai-tap", label: "Bài tập & Form" },
-  { key: "don", label: "Đơn từ" },
-  { key: "xac-nhan", label: "Xác nhận điểm" },
-  { key: "tien-trinh", label: "Tiến trình" },
-  { key: "muc-rieng", label: "Mục riêng" },
-  { key: "cai-dat", label: "Cài đặt" },
-] as const;
+const TABS = CLASS_TABS;
 const TAB_ICONS: Record<string, typeof Users> = {
-  diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "thuyet-trinh": Presentation, "bang-tin": Megaphone, "bai-tap": FileText,
+  "hom-nay": Sun, nhom: UsersRound, diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "thuyet-trinh": Presentation, "bang-tin": Megaphone, "bai-tap": FileText,
   don: Inbox, "xac-nhan": BadgeCheck, "tien-trinh": ListChecks, "muc-rieng": LayoutList, "cai-dat": Settings,
 };
 
@@ -51,11 +42,18 @@ const byCode = (a: Enrollment, b: Enrollment) => a.students.student_code.localeC
 export function ClassView({ classId }: { classId: string }) {
   // ?tab=diem-danh / cai-dat … (link từ Dashboard "Hôm nay", lịch hạn nộp điểm)
   const [tab, setTab] = useState<string>(() => {
-    if (typeof window === "undefined") return "diem";
+    if (typeof window === "undefined") return "hom-nay";
     const raw = new URLSearchParams(window.location.search).get("tab");
     const t = raw === "theo-doi" ? "diem-danh" : raw; // thẻ Sổ theo dõi cũ đã gộp vào Điểm danh (22/12/2026)
-    return TABS.some((x) => x.key === t) ? t! : "diem";
+    return TABS.some((x) => x.key === t) ? t! : "hom-nay"; // mở lớp: trang Hôm nay (24/12/2026)
   });
+  // Mục mở gần nhất của từng nhóm việc: bấm lại nhóm thì về đúng mục đó
+  const lastInGroup = useRef<Record<string, string>>({});
+  const go = useCallback((t: string) => {
+    lastInGroup.current[groupOf(t)] = t;
+    setTab(t);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
   const [cls, setCls] = useState<Cls | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -74,7 +72,7 @@ export function ClassView({ classId }: { classId: string }) {
   }, [classId]);
 
   const reloadGroups = useCallback(async () => {
-    const { data, error } = await sb().from("class_groups").select("id, kind, name, topic, score, leader_id").eq("class_id", classId);
+    const { data, error } = await sb().from("class_groups").select("id, kind, name, topic, score, leader_id, present_session").eq("class_id", classId);
     if (error) return setErr(viError(error));
     setGroups(data as Group[]);
   }, [classId]);
@@ -122,6 +120,13 @@ export function ClassView({ classId }: { classId: string }) {
     return true;
   }
 
+  const visibleTabs = applyTabs(TABS, tabPrefs, { keep: tab }).map((t) => ({
+    key: t.key,
+    label: t.label,
+    icon: TAB_ICONS[t.key],
+    badge: t.key === "don" && pending > 0 ? <Badge tone="amber">{pending}</Badge> : undefined,
+  }));
+
   if (loading) return <Spinner />;
   if (!cls) return <ErrorText>{err || "Không tìm thấy lớp, hoặc thầy không có quyền xem lớp này."}</ErrorText>;
 
@@ -132,27 +137,25 @@ export function ClassView({ classId }: { classId: string }) {
         <ClassHeader cls={cls} students={enrollments.length} />
       </div>
 
-      <div className="flex items-center gap-1">
-        <SectionNav
-          label="Các mục của lớp"
-          className="flex-1"
-          active={tab}
-          onSelect={setTab}
-          items={applyTabs(TABS, tabPrefs, { keep: tab }).map((t) => ({
-            key: t.key,
-            label: t.label,
-            icon: TAB_ICONS[t.key],
-            badge: t.key === "don" && pending > 0 ? <Badge tone="amber">{pending}</Badge> : undefined,
-          }))}
-        />
-        <button type="button" onClick={() => setEditTabs(true)} title="Đổi tên, thứ tự, ẩn các thẻ" aria-label="Tuỳ chỉnh các thẻ của lớp"
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 sm:h-10 sm:w-10">
-          <SlidersHorizontal size={17} aria-hidden />
-        </button>
-      </div>
+      <ClassNav
+        active={tab}
+        items={visibleTabs}
+        onSelect={go}
+        onGroup={(g) => { const t = firstTabOf(g, visibleTabs.map((x) => x.key), lastInGroup.current[g]); if (t) go(t); }}
+        onCustomize={() => setEditTabs(true)}
+        groupBadges={pending > 0 ? { sv: <Badge tone="amber">{pending}</Badge> } : undefined}
+      />
       {editTabs && <ClassTabsEditor tabs={TABS} prefs={tabPrefs} onClose={() => setEditTabs(false)} />}
 
       <ErrorText>{err}</ErrorText>
+
+      {tab === "hom-nay" && (
+        <ClassToday cls={cls} schedules={cls.class_schedules ?? []} enrollments={enrollments} grades={grades} go={go} onPortal={savePortal} />
+      )}
+      {tab === "nhom" && (
+        <ClassGroupsTab cls={cls} enrollments={enrollments} setEnrollments={setEnrollments} groups={groups} setGroups={setGroups}
+          reloadGroups={reloadGroups} reloadEnrollments={reloadEnrollments} reloadGrades={reloadGrades} onPortal={savePortal} go={go} />
+      )}
 
       {tab === "diem" && enrollments.length === 0 && (
         <Card className="flex flex-col items-center gap-3 px-4 py-8 text-center">
@@ -161,7 +164,7 @@ export function ClassView({ classId }: { classId: string }) {
             <div className="text-base font-semibold text-slate-50">Lớp chưa có sinh viên</div>
             <p className="mt-1 text-sm text-slate-300">Nhập danh sách từ file Excel của trường, bảng điểm sẽ hiện ra ở đây.</p>
           </div>
-          <Button onClick={() => setTab("sv")}><Users size={16} aria-hidden /> Nhập danh sách sinh viên</Button>
+          <Button onClick={() => go("sv")}><Users size={16} aria-hidden /> Nhập danh sách sinh viên</Button>
         </Card>
       )}
       {tab === "diem" && enrollments.length > 0 && (
@@ -187,7 +190,7 @@ export function ClassView({ classId }: { classId: string }) {
       {tab === "bang-tin" && <PostsTab cls={cls} />}
       {tab === "muc-rieng" && <ClassSectionsTab classId={cls.id} />}
       {tab === "tien-trinh" && (
-        <ProgressTab cls={cls} enrollments={enrollments} grades={grades} go={setTab}
+        <ProgressTab cls={cls} enrollments={enrollments} grades={grades} go={go}
           onPortalOpen={() => savePortal({ open: true })} />
       )}
       {tab === "bai-tap" && <AssignmentsTab cls={cls} enrollments={enrollments} onChanged={reloadGrades} />}

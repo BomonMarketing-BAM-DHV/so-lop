@@ -8,8 +8,10 @@ import { isMissingObject } from "./system-status";
 export type TabPrefs = { order?: string[]; hidden?: string[]; labels?: Record<string, string> };
 export type TabDef = { key: string; label: string };
 
-/** Thẻ luôn hiện (để không lỡ tay ẩn hết). */
+/** Thẻ luôn hiện (để không lỡ tay ẩn hết): Bảng điểm, và trang Hôm nay mở mặc định (24/12/2026). */
 export const TAB_LOCKED = "diem";
+export const TABS_LOCKED: ReadonlySet<string> = new Set([TAB_LOCKED, "hom-nay"]);
+export const isLockedTab = (k: string) => TABS_LOCKED.has(k);
 export const LABEL_MAX = 30;
 const KEY = "so-lop:class-tabs";
 const EVENT = "so-lop:class-tabs";
@@ -21,7 +23,7 @@ export function cleanTabs(p: unknown): TabPrefs {
   const keys = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && KEY_RE.test(x)))].slice(0, 30) : []);
   const out: TabPrefs = {};
   const order = keys(o.order);
-  const hidden = keys(o.hidden).filter((k) => k !== TAB_LOCKED);
+  const hidden = keys(o.hidden).filter((k) => !isLockedTab(k));
   if (order.length) out.order = order;
   if (hidden.length) out.hidden = hidden;
   if (o.labels && typeof o.labels === "object" && !Array.isArray(o.labels)) {
@@ -43,7 +45,7 @@ export function applyTabs(tabs: readonly TabDef[], p: TabPrefs, opts: { includeH
   return tabs
     .map((t, i) => ({ t, i, r: rank.get(t.key) }))
     .sort((a, b) => (a.r ?? 1000 + a.i) - (b.r ?? 1000 + b.i))
-    .map(({ t }) => ({ key: t.key, base: t.label, label: p.labels?.[t.key] ?? t.label, hidden: t.key !== TAB_LOCKED && hidden.has(t.key) }))
+    .map(({ t }) => ({ key: t.key, base: t.label, label: p.labels?.[t.key] ?? t.label, hidden: !isLockedTab(t.key) && hidden.has(t.key) }))
     .filter((t) => opts.includeHidden || !t.hidden || t.key === opts.keep);
 }
 
