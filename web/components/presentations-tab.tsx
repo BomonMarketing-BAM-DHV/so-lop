@@ -163,9 +163,10 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
         </Card>
       ) : (
         <Card dense className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[46rem] text-sm">
-              <thead className="bg-galaxy-panel text-left text-xs text-slate-300">
+          <div className="sm:overflow-x-auto">
+            {/* Điện thoại: mỗi đề tài là một thẻ (đề tài trên, Buổi + Nhóm, Điểm + Chi tiết bên dưới), không phải kéo ngang */}
+            <table className="w-full text-sm max-sm:block sm:min-w-[46rem]">
+              <thead className="bg-galaxy-panel text-left text-xs text-slate-300 max-sm:hidden">
                 <tr>
                   <th className="w-10 px-3 py-2">#</th>
                   <th className="px-3 py-2">Đề tài</th>
@@ -175,7 +176,7 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                   <th className="w-28 px-3 py-2" />
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-sm:block">
                 {list.map((g, i) => {
                   const key = g.kind === "TT" ? "tt_group_id" : "ck_group_id";
                   const members = enrollments.filter((e) => e[key] === g.id);
@@ -183,12 +184,12 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                   const isOpen = open.has(g.id);
                   return (
                     <Fragment key={g.id}>
-                      <tr className="border-t border-white/[0.06] align-top">
-                        <td className="px-3 py-2 text-slate-400 tabular-nums">{i + 1}</td>
-                        <td className="px-3 py-1.5">
+                      <tr className="border-t border-white/[0.06] align-top max-sm:grid max-sm:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)] max-sm:gap-2 max-sm:px-3 max-sm:py-3">
+                        <td className="px-3 py-2 text-slate-400 tabular-nums max-sm:p-0 max-sm:pt-2">{i + 1}</td>
+                        <td className="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
                           <AutoText label={`Đề tài ${i + 1}`} value={g.topic ?? ""} rows={1} placeholder="Tên đề tài…" onSave={(v) => save(g, { topic: v || null })} />
                         </td>
-                        <td className="px-3 py-1.5">
+                        <td className="px-3 py-1.5 max-sm:col-start-2 max-sm:p-0">
                           <Select
                             aria-label={`Buổi thuyết trình đề tài ${i + 1}`}
                             className="py-1"
@@ -204,7 +205,7 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                             ))}
                           </Select>
                         </td>
-                        <td className="px-3 py-1.5">
+                        <td className="px-3 py-1.5 max-sm:p-0">
                           <Select aria-label={`Nhóm thực hiện đề tài ${i + 1}`} className="py-1" value={team ?? ""} onChange={(e) => pickTeam(g, e.target.value ? Number(e.target.value) : null)}>
                             <option value="">Chọn nhóm</option>
                             {Array.from({ length: Math.max(groupCount, 1) + 1 }, (_, k) => k + 1).map((no) => (
@@ -214,10 +215,11 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                             ))}
                           </Select>
                         </td>
-                        <td className="px-3 py-1.5 text-right">
+                        <td className="px-3 py-1.5 text-right max-sm:col-start-2 max-sm:flex max-sm:items-center max-sm:gap-2 max-sm:p-0 max-sm:text-left">
+                          <span className="whitespace-nowrap text-xs text-slate-400 sm:hidden">Điểm nhóm</span>
                           <ScoreInput g={g} onSave={save} />
                         </td>
-                        <td className="px-3 py-1.5">
+                        <td className="px-3 py-1.5 max-sm:flex max-sm:justify-end max-sm:p-0">
                           <button type="button" onClick={() => toggle(g.id)} aria-expanded={isOpen} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-cyan-300 hover:bg-white/[0.06]">
                             <ChevronDown size={14} className={cx("transition-transform", isOpen && "rotate-180")} aria-hidden />
                             {isOpen ? "Thu gọn" : "Chi tiết"}
@@ -225,9 +227,9 @@ export function PresentationsTab({ cls, enrollments, onChanged }: { cls: ClassRo
                         </td>
                       </tr>
                       {isOpen && (
-                        <tr className="bg-white/[0.02]">
-                          <td />
-                          <td colSpan={5} className="space-y-3 px-3 pb-4 pt-1">
+                        <tr className="bg-white/[0.02] max-sm:block">
+                          <td className="max-sm:hidden" />
+                          <td colSpan={5} className="space-y-3 px-3 pb-4 pt-1 max-sm:block">
                             <AutoText
                               label={`Hướng dẫn chi tiết đề tài ${i + 1}`}
                               title="Hướng dẫn chi tiết"

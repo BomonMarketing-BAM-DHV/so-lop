@@ -578,10 +578,12 @@ describe("0011: lịch Outlook (.ics) + thông báo", () => {
     await expect(as(X, `insert into calendar_feeds (url) values ('https://x.example/a.ics')`)).rejects.toThrow(/row-level security/);
     F = (await as<{ id: string }>(T4, `insert into calendar_feeds (name, url) values ('Outlook trường', 'webcal://outlook.office365.com/owa/calendar/abc/calendar.ics') returning id`))[0].id;
     const at = Date.now();
+    const allDay = (d: number) => new Date(Math.floor(at / 86400e3) * 86400e3 + d * 86400e3 + 17 * 3600e3).toISOString();
     const ev = JSON.stringify([
       { uid: "a", title: "Họp khoa", starts_at: new Date(at + 3 * 3600e3).toISOString(), ends_at: new Date(at + 4 * 3600e3).toISOString(), location: "P.201" },
       { uid: "a", title: "Họp khoa (trùng)", starts_at: new Date(at + 3 * 3600e3).toISOString() },
-      { uid: "b", title: "", starts_at: "2026-12-24T17:00:00Z", ends_at: "2026-12-25T17:00:00Z", all_day: true },
+      // Sự kiện cả ngày cách hôm nay 10 ngày (ngày cố định 24/12/2026 lọt vào "24 giờ tới" của bài nhắc việc khi chạy đúng ngày đó)
+      { uid: "b", title: "", starts_at: allDay(10), ends_at: allDay(11), all_day: true },
     ]);
     await expect(as(T1, `select sync_calendar_feed($1, $2::jsonb)`, [F, ev])).rejects.toThrow(/Không tìm thấy/);
     expect(await as(T4, `select sync_calendar_feed($1, $2::jsonb) n`, [F, ev])).toEqual([{ n: 2 }]);
