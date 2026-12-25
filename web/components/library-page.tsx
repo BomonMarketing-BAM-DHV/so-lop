@@ -79,7 +79,7 @@ export function LibraryPage() {
       {!list.length ? (
         <Card className="p-6 text-sm text-slate-300">Chưa có thư mục môn nào. Bấm <b>Thư mục môn mới</b> để tạo.</Card>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="reveal-stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((f) => (
             <Card key={f.id} tilt sheen className="group relative cursor-pointer overflow-hidden" onClick={() => go(f.id)} role="button" tabIndex={0} aria-label={`Mở thư mục ${f.name}`} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go(f.id))}>
               {/* Ảnh bìa cùng tông với các lớp dạy môn này; bấm thì ảnh bìa bay lên thành dải đầu thư mục */}

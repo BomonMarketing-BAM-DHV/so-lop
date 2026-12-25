@@ -105,12 +105,14 @@ export function Overview() {
       <div className="-mt-4 md:-mt-5">
         <WelcomeHero today={today} now={now} />
       </div>
+      {/* Vạch tiến độ cuộn trang (CSS scroll timeline, không JS) */}
+      <i aria-hidden className="scroll-progress" />
 
       <div id="tong-hop" className="scroll-mt-20 space-y-5 pt-2">
-      {nextSession && <NextSessionStrip next={nextSession} today={today} now={now} />}
+      {nextSession && <div className="reveal"><NextSessionStrip next={nextSession} today={today} now={now} /></div>}
 
       {/* Bảng thẻ kiểu bento: thẻ to bên trái (lịch hôm nay), các thẻ số liệu lệch kích thước bên phải */}
-      <section aria-label="Số liệu" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Số liệu" className="reveal-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <BentoCard i={0} className="col-span-2 lg:row-span-2" icon={CalendarClock} tone="teal" label="Lịch dạy hôm nay" value={data ? todaySessions.length : null} unit="buổi" more={{ href: "/len-lop", label: "Lên lớp" }}>
           <TodayTimeline items={data ? todaySessions : null} now={now} next={nextSession} today={today} />
         </BentoCard>
@@ -128,10 +130,10 @@ export function Overview() {
       {data?.failed && <p className="text-sm text-rose-300" role="alert">Chưa tải được đủ dữ liệu. Kiểm tra mạng rồi mở lại trang.</p>}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">
+        <div className="reveal min-w-0">
           <NeedsAttention data={data} />
         </div>
-        <div className="min-w-0">
+        <div className="reveal min-w-0">
           <UpcomingPanel />
         </div>
       </div>
