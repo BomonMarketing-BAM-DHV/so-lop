@@ -6,9 +6,10 @@ import { BookCopy, Eye, EyeOff, FileUp, Link2, Pencil, Plus, Send, Trash2 } from
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toVNInput, fromVNInput, vnDateTime } from "@/lib/datetime";
 import { removeStored, storeFile } from "@/lib/files";
+import { uploadToFolder } from "@/lib/library-upload";
 import { LibraryFileLinks } from "@/components/library-file-links";
 import {
-  courseFilePath, defaultDueAt, KIND_NAME, type Folder, MATERIAL_COLS, planSlideUploads, titleFromName,
+  courseFilePath, defaultDueAt, KIND_NAME, type Folder, MATERIAL_COLS, titleFromName,
   type LibFile, type Material, type MaterialKind, type MaterialTemplate,
 } from "@/lib/course-library";
 import { sb, viError } from "@/lib/supabase/client";
@@ -67,23 +68,13 @@ export function LibraryBrowser({ folder, cls }: { folder: Folder; cls?: Cls | nu
   async function uploadSlides(files: File[]) {
     setErr("");
     setMsg("");
-    const plan = planSlideUploads(files, list);
     let done = 0;
-    for (const p of plan) {
-      setBusy(`Đang tải ${done + 1}/${plan.length}: ${p.file.name}`);
-      try {
-        const path = courseFilePath(course.id, p.file.name);
-        const store = await storeFile(BUCKET, path, p.file, (pct) => setBusy(`Đang tải ${done + 1}/${plan.length}: ${p.file.name} (${pct}%)`));
-        const ref: LibFile = { path, name: p.file.name, size: p.file.size, type: p.file.type || undefined, store };
-        const r = p.material_id
-          ? await sb().from("course_materials").update({ files: [ref] }).eq("id", p.material_id)
-          : await sb().from("course_materials").insert({ folder_id: course.id, kind: "slide", session_no: p.session_no, title: p.title, files: [ref] });
-        if (r.error) throw r.error;
-        done++;
-      } catch (e) {
-        setErr(`“${p.file.name}”: ${viError(e)}`);
-        break;
-      }
+    try {
+      done = await uploadToFolder(course.id, files, list, setBusy);
+    } catch (e) {
+      const x = e as { fileName?: string; done?: number };
+      done = x.done ?? 0;
+      setErr(`“${x.fileName ?? ""}”: ${viError(e)}`);
     }
     setBusy("");
     if (done) setMsg(`Đã thêm ${done} file vào thư viện môn.`);

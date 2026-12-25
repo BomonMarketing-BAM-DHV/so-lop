@@ -56,3 +56,15 @@ describe("pairFiles", () => {
     expect(r.map((e) => [e.file.name, e.preview])).toEqual([["Đề cương.pdf", null], ["Bài tập.docx", null]]);
   });
 });
+
+describe("planSlideUploads với PDF xem nhanh", () => {
+  it("PDF cùng tên gắn thêm vào mục đã có file gốc", () => {
+    const ex = [{ id: "a", kind: "slide" as const, session_no: 1, files: [{ path: "p", name: "Buổi 01 - A.pptx", size: 1 }] }];
+    const [p] = planSlideUploads([{ name: "Buổi 01 - A.pdf" }], ex);
+    expect(p).toMatchObject({ material_id: "a", append: true, session_no: 1 });
+  });
+  it("PDF không khớp tên đi như file thường", () => {
+    const [p] = planSlideUploads([{ name: "Chương 2 - B.pdf" }], []);
+    expect(p).toMatchObject({ material_id: null, append: false, session_no: null, title: "Chương 2 - B" });
+  });
+});

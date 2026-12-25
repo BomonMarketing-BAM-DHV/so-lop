@@ -77,10 +77,16 @@ export function defaultDueAt(dueSession: number | null | undefined, sessions: Se
 export function planSlideUploads<F extends { name: string }>(files: F[], existing: Pick<Material, "id" | "kind" | "session_no" | "files">[]) {
   const used = new Set<string>();
   return files.map((file) => {
+    // 25/12/2026: PDF cùng tên với slide / tài liệu đã có → gắn thêm vào đúng mục đó làm bản xem nhanh (xem pairFiles).
+    if (isPdf(file.name)) {
+      const b = baseOf(file.name);
+      const host = existing.find((m) => m.files.some((f) => !isPdf(f.name) && baseOf(f.name) === b) && !m.files.some((f) => isPdf(f.name) && baseOf(f.name) === b));
+      if (host) return { file, session_no: host.session_no, material_id: host.id, append: true, title: titleFromName(file.name) };
+    }
     const no = sessionFromName(file.name);
     const target = no == null ? undefined : existing.find((m) => m.kind === "slide" && m.session_no === no && m.files.length === 0 && !used.has(m.id));
     if (target) used.add(target.id);
-    return { file, session_no: no, material_id: target?.id ?? null, title: titleFromName(file.name) };
+    return { file, session_no: no, material_id: target?.id ?? null, append: false, title: titleFromName(file.name) };
   });
 }
 
@@ -90,8 +96,8 @@ export function planSlideUploads<F extends { name: string }>(files: F[], existin
  * ngay trên trình duyệt, bản gốc chỉ tải khi bấm "Tải bản gốc". PDF đó không hiện thành dòng riêng.
  */
 export type FileEntry = { file: LibFile; preview: LibFile | null };
-const baseOf = (n: string) => n.trim().replace(/\.[^.]+$/, "").replace(/\s*\((bản )?xem nhanh\)\s*$/i, "").toLowerCase();
-const isPdf = (n: string) => /\.pdf$/i.test(n.trim());
+function baseOf(n: string) { return n.trim().replace(/\.[^.]+$/, "").replace(/\s*\((bản )?xem nhanh\)\s*$/i, "").toLowerCase(); }
+function isPdf(n: string) { return /\.pdf$/i.test(n.trim()); }
 export function pairFiles(files: LibFile[]): FileEntry[] {
   const pdfs = new Map<string, LibFile>();
   for (const f of files) if (isPdf(f.name) && !pdfs.has(baseOf(f.name))) pdfs.set(baseOf(f.name), f);
