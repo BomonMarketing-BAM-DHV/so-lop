@@ -97,8 +97,8 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
       {/* Thanh trên giữ nguyên khi chuyển trang (chỉ phần nội dung trượt / mờ, xem globals.css "Chuyển trang") */}
       <header style={{ viewTransitionName: "app-header" }} className="sticky top-0 z-30 border-b border-white/15 bg-galaxy-900 pt-[env(safe-area-inset-top)] md:bg-galaxy-900/95 md:backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-4 md:py-2">
-          <div className="flex items-center gap-1 sm:gap-4">
-            <Link href="/tong-quan" className="flex items-center gap-2 font-semibold text-slate-50">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-4">
+            <Link href="/tong-quan" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap text-slate-50">
               <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0f766e] text-[#fff] shadow-glow-cyan">
                 <Sparkles size={16} />
               </span>
@@ -110,16 +110,16 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
               </Suspense>
             </div>
           </div>
-          <div className="flex items-center gap-0.5 md:gap-2">
+          <div className="flex shrink-0 items-center gap-0.5 md:gap-2">
             {/* Tên của chính người đang đăng nhập (họ tên lúc đăng ký), không ghi học hàm */}
-            {fullName && <span className="hidden max-w-56 truncate text-sm text-slate-300 lg:inline">{fullName}</span>}
+            {fullName && <span className="hidden max-w-56 truncate text-sm whitespace-nowrap text-slate-300 2xl:inline">{fullName}</span>}
             <NotificationBell />
             <Link href="/cai-dat" aria-label="Cài đặt cá nhân" title="Cài đặt cá nhân" className="grid h-11 w-11 place-items-center rounded-xl text-slate-300 hover:bg-white/[0.07] hover:text-white md:h-9 md:w-9">
               <Settings size={18} aria-hidden />
             </Link>
-            <Button variant="ghost" className="h-11 min-w-11 px-2.5 md:h-auto md:min-w-0 md:px-3.5" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất">
+            <Button variant="ghost" className="h-11 min-w-11 px-2.5 md:h-auto md:min-w-0 md:px-3.5" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất" title="Đăng xuất">
               <LogOut size={17} />
-              <span className="hidden sm:inline">Đăng xuất</span>
+              <span className="hidden whitespace-nowrap 2xl:inline">Đăng xuất</span>
             </Button>
           </div>
         </div>
@@ -201,13 +201,15 @@ function NavLinks({ nav, path }: { nav: NavItem[]; path: string | null }) {
             href={href}
             transitionTypes={navTypes(nav, href, path)}
             aria-current={active ? "page" : undefined}
+            title={label}
             className={cx(
-              "flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm transition-colors",
+              "flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm whitespace-nowrap transition-colors",
               active ? "bg-violet-500/20 text-violet-100 ring-1 ring-inset ring-violet-300/30" : "text-slate-300 hover:bg-white/[0.07] hover:text-white",
             )}
           >
             <Icon size={16} aria-hidden />
-            <span>{label}</span>
+            {/* Màn hình hẹp hơn 1280px: chỉ hiện biểu tượng (mục đang mở vẫn có chữ), để menu luôn nằm trên một dòng */}
+            <span className={active ? undefined : "sr-only xl:not-sr-only"}>{label}</span>
           </Link>
         );
       })}
