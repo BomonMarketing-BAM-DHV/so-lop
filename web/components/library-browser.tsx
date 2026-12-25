@@ -2,17 +2,18 @@
 // Nội dung một thư mục môn (0045, 0046): slide / tài liệu theo buổi (sinh viên của lớp đã chọn thư mục xem ở Cổng → Học liệu
 // khi đang hiện), bài tập mẫu giao sang lớp đã chọn thư mục thành bài tập thật (file đề dùng chung file của thư viện, không chép).
 // Dùng ở trang Học liệu (/hoc-lieu, không có lớp) và tab "Học liệu môn" của lớp (có `cls`).
-import { BookCopy, Eye, EyeOff, FileUp, Link2, Paperclip, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { BookCopy, Eye, EyeOff, FileUp, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toVNInput, fromVNInput, vnDateTime } from "@/lib/datetime";
-import { openStored, removeStored, storeFile } from "@/lib/files";
+import { removeStored, storeFile } from "@/lib/files";
+import { LibraryFileLinks } from "@/components/library-file-links";
 import {
   courseFilePath, defaultDueAt, KIND_NAME, type Folder, MATERIAL_COLS, planSlideUploads, titleFromName,
   type LibFile, type Material, type MaterialKind, type MaterialTemplate,
 } from "@/lib/course-library";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, ScheduleRow } from "@/lib/types";
-import { KIND_LABEL, mb, type AsgKind } from "./assignments-tab";
+import { KIND_LABEL, type AsgKind } from "./assignments-tab";
 import { Badge, Button, Card, Dialog, ErrorText, Field, GlowDropzone, Input, Notice, Select, Spinner, Textarea } from "./ui";
 
 type Cls = ClassRow & { class_schedules?: ScheduleRow[] };
@@ -129,7 +130,6 @@ export function LibraryBrowser({ folder, cls }: { folder: Folder; cls?: Cls | nu
     await load();
   }
 
-  const open = (f: LibFile) => openStored(BUCKET, f.path, f.store, f.name, true).catch((e) => setErr(viError(e)));
   const byNo = (no: number | null) => list.filter((m) => m.session_no === no);
   const rows: (number | null)[] = [null, ...Array.from({ length: maxNo }, (_, i) => i + 1)];
   const nSlides = list.filter((m) => m.kind !== "bai_tap" && m.files.length).length;
@@ -190,15 +190,7 @@ export function LibraryBrowser({ folder, cls }: { folder: Folder; cls?: Cls | nu
                         </div>
                         {m.kind === "bai_tap" && m.description && <p className="mt-1 line-clamp-2 whitespace-pre-line text-sm text-slate-300">{m.description}</p>}
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                          {m.files.map((f) => (
-                            <span key={f.path} className="inline-flex max-w-full items-center gap-1 text-sm">
-                              <button type="button" onClick={() => open(f)} className="inline-flex max-w-full items-center gap-1 truncate text-cyan-300 hover:underline">
-                                <Paperclip size={13} className="shrink-0" aria-hidden /> <span className="truncate">{f.name}</span>
-                              </button>
-                              <span className="shrink-0 text-xs text-slate-400">({mb(f.size)})</span>
-                              <button type="button" className="text-xs text-slate-500 hover:text-rose-300" aria-label={`Gỡ ${f.name}`} onClick={() => removeFile(m, f)}>×</button>
-                            </span>
-                          ))}
+                          <LibraryFileLinks files={m.files} onError={(e) => setErr(viError(e))} onRemove={(f) => removeFile(m, f)} />
                           {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-cyan-300 hover:underline"><Link2 size={13} /> Mở link</a>}
                           {m.kind !== "bai_tap" && !m.files.length && !m.url && <span className="text-sm text-amber-300">Chưa có file</span>}
                         </div>

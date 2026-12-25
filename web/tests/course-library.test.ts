@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachmentBucket, courseFilePath, defaultDueAt, planSlideUploads, sessionFromName, titleFromName } from "@/lib/course-library";
+import { attachmentBucket, courseFilePath, defaultDueAt, planSlideUploads, sessionFromName, titleFromName, pairFiles } from "@/lib/course-library";
 
 describe("thư viện học phần", () => {
   it("nhận buổi từ tên file", () => {
@@ -35,5 +35,24 @@ describe("thư viện học phần", () => {
     ];
     const p = planSlideUploads([{ name: "Buổi 01 - A.pptx" }, { name: "Buổi 02 - B.pptx" }, { name: "Đề cương.docx" }], existing);
     expect(p.map((x) => [x.session_no, x.material_id])).toEqual([[1, "m1"], [2, null], [null, null]]);
+  });
+});
+
+describe("pairFiles", () => {
+  const f = (name: string, size = 1) => ({ path: `hp/x/${name}`, name, size });
+  it("ghép PDF cùng tên làm bản xem nhanh, ẩn dòng PDF", () => {
+    const r = pairFiles([f("Buổi 01 - A.pptx", 3), f("Buổi 01 - A.pdf", 2)]);
+    expect(r).toHaveLength(1);
+    expect(r[0].file.name).toBe("Buổi 01 - A.pptx");
+    expect(r[0].preview?.name).toBe("Buổi 01 - A.pdf");
+  });
+  it("nhận cả tên có (xem nhanh), không phân biệt hoa thường", () => {
+    const r = pairFiles([f("Buổi 1.PPTX"), f("buổi 1 (xem nhanh).pdf")]);
+    expect(r).toHaveLength(1);
+    expect(r[0].preview).not.toBeNull();
+  });
+  it("PDF lẻ và file khác tên giữ nguyên", () => {
+    const r = pairFiles([f("Đề cương.pdf"), f("Bài tập.docx")]);
+    expect(r.map((e) => [e.file.name, e.preview])).toEqual([["Đề cương.pdf", null], ["Bài tập.docx", null]]);
   });
 });

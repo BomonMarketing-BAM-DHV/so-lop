@@ -83,3 +83,22 @@ export function planSlideUploads<F extends { name: string }>(files: F[], existin
     return { file, session_no: no, material_id: target?.id ?? null, title: titleFromName(file.name) };
   });
 }
+
+/**
+ * 25/12/2026 (thầy hỏi "mỗi lần click vào phải tải về hả? nặng quá không?"): PowerPoint / Word bấm vào là máy tải về.
+ * Kèm bản PDF cùng tên (vd "Buổi 01 - ….pptx" + "Buổi 01 - ….pdf") thì PDF thành bản xem nhanh: bấm tên là mở xem
+ * ngay trên trình duyệt, bản gốc chỉ tải khi bấm "Tải bản gốc". PDF đó không hiện thành dòng riêng.
+ */
+export type FileEntry = { file: LibFile; preview: LibFile | null };
+const baseOf = (n: string) => n.trim().replace(/\.[^.]+$/, "").replace(/\s*\((bản )?xem nhanh\)\s*$/i, "").toLowerCase();
+const isPdf = (n: string) => /\.pdf$/i.test(n.trim());
+export function pairFiles(files: LibFile[]): FileEntry[] {
+  const pdfs = new Map<string, LibFile>();
+  for (const f of files) if (isPdf(f.name) && !pdfs.has(baseOf(f.name))) pdfs.set(baseOf(f.name), f);
+  const used = new Set<string>();
+  for (const f of files) if (!isPdf(f.name)) { const p = pdfs.get(baseOf(f.name)); if (p) used.add(p.path); }
+  // PDF không đi kèm file gốc nào thì vẫn là một dòng bình thường (giữ thứ tự ban đầu).
+  return files.flatMap((f) => (isPdf(f.name)
+    ? (used.has(f.path) ? [] : [{ file: f, preview: null }])
+    : [{ file: f, preview: pdfs.get(baseOf(f.name)) ?? null }]));
+}
