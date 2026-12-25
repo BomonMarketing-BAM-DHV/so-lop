@@ -718,34 +718,22 @@ html[data-fx="off"]::view-transition-group(*), html[data-fx="off"]::view-transit
 @media (prefers-reduced-motion: reduce) { .cover-icon { transition: none; } }
 html[data-fx="off"] .cover-icon { transition: none; }
 
-/* Khung chào Tổng quan: cảnh nền chuyển động (components/hero-scene.tsx, 25/12/2026). Vòng lặp chậm, chỉ transform / opacity;
-   đứng yên khi Giảm chuyển động hoặc mức hiệu ứng Nhẹ / Tắt. Đây là chuyển động nền, không chặn thao tác (ngoại lệ luật ≤ 0,3 giây). */
-.scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; background: #0b1026; }
-.scene > i, .scene > svg, .scene > div { position: absolute; }
-.scene-stars { left: 0; top: 0; width: 1px; height: 1px; border-radius: 9999px; animation: twinkle 4s ease-in-out infinite alternate; }
-.scene-stars-b { animation-duration: 6.5s; animation-delay: -2s; }
-@keyframes twinkle { from { opacity: 0.35; } to { opacity: 1; } }
-.scene-meteor { top: 14%; left: 30%; width: 120px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,0.9), transparent); opacity: 0; rotate: -18deg; animation: meteor 9s linear infinite 2s; }
-@keyframes meteor { 0% { opacity: 0; transform: translate(0, 0); } 2% { opacity: 1; } 9% { opacity: 0; transform: translate(-320px, 105px); } 100% { opacity: 0; transform: translate(-320px, 105px); } }
-.scene-earth { right: max(2%, 24rem); bottom: -58%; width: 300px; aspect-ratio: 1; border-radius: 9999px; box-shadow: 0 0 60px 6px rgba(56,189,248,0.45), inset 0 0 30px rgba(56,189,248,0.4); }
-@media (max-width: 1023px) { .scene-earth { right: -60px; bottom: -45%; width: 220px; } }
-.scene-earth-land { animation: earth-spin 60s linear infinite; }
-.scene-clouds-earth { animation: earth-spin 40s linear infinite; }
-@keyframes earth-spin { to { transform: translateX(-200px); } }
-.scene-sun { width: 180px; aspect-ratio: 1; border-radius: 9999px; translate: -50% 50%; animation: sun-breathe 10s ease-in-out infinite alternate; }
-@keyframes sun-breathe { to { transform: scale(1.08); opacity: 0.9; } }
-.scene-band { left: 0; bottom: 0; width: 200%; height: 100%; }
-.scene-cloud-1 { top: 0; height: 60%; animation: band-slide 70s linear infinite; }
-.scene-wave-1 { animation: band-slide 26s linear infinite; }
-.scene-wave-2 { animation: band-slide 18s linear infinite reverse; }
-.scene-wave-3 { animation: band-slide 12s linear infinite; }
-@keyframes band-slide { to { transform: translateX(-50%); } }
-.scene-ribbon { top: -10%; width: 60%; height: 70%; border-radius: 50%; filter: blur(28px); opacity: 0.55; transform: skewX(-20deg); animation: ribbon 14s ease-in-out infinite alternate; }
-.scene-ribbon-b { animation-duration: 19s; animation-delay: -6s; opacity: 0.45; }
-@keyframes ribbon { from { transform: skewX(-20deg) translateX(-8%) scaleY(0.9); opacity: 0.35; } to { transform: skewX(-8deg) translateX(10%) scaleY(1.15); opacity: 0.65; } }
+/* Khung chào Tổng quan: ảnh thật (components/hero-scene.tsx, 25/12/2026). Ảnh phóng + trôi rất chậm, lệch nhẹ theo con trỏ
+   (--px / --py), sương trôi ngang. Chỉ transform / opacity; đứng yên khi Giảm chuyển động hoặc mức hiệu ứng Nhẹ / Tắt.
+   Đây là chuyển động nền, không chặn thao tác (ngoại lệ có chủ đích của luật ≤ 0,3 giây). */
+.scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
+.scene > i { position: absolute; }
+.scene-photo-wrap { position: absolute; inset: -4%; transform: translate3d(calc(var(--px, 0) * -18px), calc(var(--py, 0) * -12px), 0); transition: transform 0.6s var(--ease-out); }
+.scene-photo { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.8s ease; animation: kenburns 40s ease-in-out infinite alternate; }
+.scene-photo.is-ready { opacity: 1; }
+@keyframes kenburns { from { transform: scale(1.02) translate3d(0, 0, 0); } to { transform: scale(1.12) translate3d(-2%, -1.5%, 0); } }
+.scene-mist { left: -50%; bottom: -10%; width: 200%; height: 70%; background: radial-gradient(40% 50% at 25% 60%, rgba(255,255,255,0.32), transparent 70%), radial-gradient(35% 45% at 70% 70%, rgba(255,255,255,0.24), transparent 70%); filter: blur(18px); animation: mist 48s linear infinite alternate; }
+.scene-mist-b { bottom: 20%; height: 50%; opacity: 0.7; animation-duration: 64s; animation-direction: alternate-reverse; }
+@keyframes mist { from { transform: translate3d(-12%, 0, 0); } to { transform: translate3d(12%, 0, 0); } }
 .hero-sky-icon { animation: sky-float 6s ease-in-out infinite alternate; }
 @keyframes sky-float { to { transform: translateY(-3px) rotate(6deg); } }
 .hero-quote { animation: quote-in 0.6s var(--ease-out) both; }
 @keyframes quote-in { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .scene *, .hero-sky-icon, .hero-quote { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .scene *, .hero-sky-icon, .hero-quote { animation: none !important; } .scene-photo-wrap { transform: none; } }
 html[data-fx="off"] .scene *, html[data-fx="lite"] .scene *, html[data-fx="off"] .hero-sky-icon, html[data-fx="lite"] .hero-sky-icon { animation: none !important; }
+html[data-fx="off"] .scene-photo-wrap, html[data-fx="lite"] .scene-photo-wrap { transform: none; }

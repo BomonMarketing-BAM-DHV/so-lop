@@ -30,8 +30,8 @@ import { useAuth } from "./auth";
 import { UpcomingPanel } from "./calendar";
 import { TODAY_KIND, type TodayRow } from "./today-panel";
 import { TodayTodos } from "./today-todos";
-import { HeroScene } from "./hero-scene";
-import { dayIndex, QUOTES, saveScene, SCENES, useScenePick, type SceneKey, type ScenePick } from "@/lib/hero-scene";
+import { HeroScene, PhotoCredit } from "./hero-scene";
+import { dayIndex, QUOTES, saveScene, SCENES, useScenePick, type Scene, type ScenePick } from "@/lib/hero-scene";
 import { Card, cx, Skeleton } from "./ui";
 import { CountUp, DUR, EASE, useMotionLevel } from "./ui/motion";
 
@@ -76,7 +76,7 @@ function Quote({ today }: { today: string }) {
       key={k}
       onClick={() => setK((x) => x + 1)}
       title="Bấm để xem câu khác"
-      className="hero-quote mt-2 block max-w-xl text-left text-sm leading-snug text-[#fff]/85 italic [text-shadow:0_1px_6px_rgba(0,0,0,0.4)] hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:text-[15px]"
+      className="hero-quote mt-2 block max-w-xl text-left text-sm leading-snug text-[#fff]/85 italic [text-shadow:0_1px_6px_rgba(0,0,0,0.4)] hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:text-base"
     >
       “{q.text}” <span className="not-italic text-[#fff]/65">— {q.by}</span>
     </button>
@@ -84,10 +84,10 @@ function Quote({ today }: { today: string }) {
 }
 
 /** Nút đổi cảnh nền: bấm lần lượt qua các cảnh, cuối cùng về "Tự đổi mỗi ngày". */
-function SceneButton({ pick, scene }: { pick: ScenePick; scene: SceneKey }) {
+function SceneButton({ pick, scene }: { pick: ScenePick; scene: Scene }) {
   const order: ScenePick[] = [...SCENES.map((x) => x.key), "auto"];
   const next = order[(order.indexOf(pick) + 1) % order.length];
-  const label = pick === "auto" ? "Tự đổi mỗi ngày" : SCENES.find((x) => x.key === scene)?.name;
+  const label = pick === "auto" ? `Tự đổi mỗi ngày · ${scene.name}` : scene.name;
   return (
     <button
       type="button"
@@ -237,7 +237,7 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
   const sky = skyOf(now);
   const SkyIcon = sky.icon;
   const pick = useScenePick();
-  const scene: SceneKey = pick === "auto" ? SCENES[dayIndex(today) % SCENES.length].key : pick;
+  const scene: Scene = (pick === "auto" ? undefined : SCENES.find((x) => x.key === pick)) ?? SCENES[dayIndex(today) % SCENES.length];
 
   return (
     <motion.section
@@ -245,16 +245,17 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: DUR.slow, ease: EASE }}
-      className="relative isolate flex min-h-[15rem] flex-col justify-end gap-4 overflow-hidden rounded-3xl px-5 pt-14 pb-5 shadow-[var(--shadow-2)] sm:min-h-[17rem] sm:px-7 sm:pb-6 lg:flex-row lg:items-end lg:justify-between lg:gap-6"
+      className="relative isolate flex min-h-[19rem] flex-col justify-end gap-4 overflow-hidden rounded-3xl px-5 pt-16 pb-8 shadow-[var(--shadow-3)] sm:min-h-[22rem] sm:px-8 sm:pb-9 lg:min-h-[24rem] lg:flex-row lg:items-end lg:justify-between lg:gap-8"
     >
       <HeroScene scene={scene} />
+      <PhotoCredit scene={scene} />
       <SceneButton pick={pick} scene={scene} />
       <div className="min-w-0 text-[#fff]">
         <p className="flex items-center gap-1.5 text-xs font-medium text-[#fff]/80">
           <SkyIcon size={15} className="hero-sky-icon" style={{ color: sky.ink }} aria-hidden />
           {dayLine(today)}
         </p>
-        <h1 className="mt-1 text-[28px] leading-tight font-semibold tracking-[-0.025em] [text-shadow:0_2px_12px_rgba(0,0,0,0.35)] sm:text-[38px]">
+        <h1 className="mt-1 text-[32px] leading-[1.05] font-semibold tracking-[-0.035em] [text-shadow:0_2px_18px_rgba(0,0,0,0.45)] sm:text-[48px] lg:text-[56px]">
           {greetingWord(now)}
           {name ? (
             <>
