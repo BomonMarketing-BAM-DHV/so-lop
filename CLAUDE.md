@@ -166,6 +166,12 @@ Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua
 
 > **15/12/2026: thầy đổi sang giao diện Sáng tối giản** (bản mẫu duyệt trên Claude Design: nền #F7F7F5, thẻ trắng viền #E4E4E0, chữ #16181D, màu nhấn xanh ngọc #0F766E, chữ Be Vietnam Pro). Cách làm trong `web/app/globals.css`: giữ tên lớp cũ, **đảo bảng màu** (`--color-white` = màu chữ, các sắc 50↔950, 100↔900, 200↔800, 300↔700, 400↔600) nên `text-slate-300`, `border-white/10`, `bg-white/[0.04]`… tự thành chữ đậm / viền mảnh / nền xám nhạt trên nền sáng; `galaxy-*` là màu nền sáng, `mirror` / `mirror-dense` là thẻ trắng phẳng, không blur, không hành tinh. Code mới viết như cũ; cần trắng thật (nền QR, chữ trên nút đậm) thì dùng `#fff`. Phần §7.1–7.2 dưới đây là thiết kế cũ, chỉ để tham khảo.
 
+> **25/12/2026: bộ thiết kế chung + chuyển động kiểu motion site** (thầy Kiên: "UI/UX cực đỉnh… vẫn đảm bảo tốc độ"). Code mới theo các luật sau:
+> - Màu / bóng / bo góc / thời lượng lấy từ biến trong `:root` của `globals.css`: `--accent`, `--accent-soft`, `--accent-ring`, `--line`, `--shadow-1/2/3`, `--ease-out`, `--dur-1/2/3`. Thẻ bấm được dùng `lift` (nổi 2px khi rê chuột), khung giữ chỗ dùng `Skeleton` / lớp `shimmer`.
+> - framer-motion chỉ qua **LazyMotion**: viết `import { m as motion } from "framer-motion"` (không import `motion` thật, nó kéo cả thư viện vào lần tải đầu). `MotionProvider` ở `app/layout.tsx` tải bộ tính năng (`domMax`, có `layoutId`) sau khi trang hiện. Hằng số + tiện ích ở `components/ui/motion.tsx`: `EASE`, `DUR`, `rise(i, still)`, `CountUp`, `useMotionLevel` (`still` = giảm chuyển động hoặc mức hiệu ứng Nhẹ / Tắt).
+> - Trang dùng hằng ngày: mỗi hiệu ứng ≤ 0,3 giây, chỉ `transform` / `opacity`; chuyển trang (View Transitions) ≤ 280 ms. Trang đăng nhập / Cổng sinh viên được phép mạnh hơn.
+> - Đo tốc độ: JS tải lần đầu (gzip) mỗi trang trước đợt này ≈ 381 KB (Tổng quan), 384 KB (Lớp học), 359 KB (Thời khoá biểu); sau ≈ 352 / 362 / 336 KB.
+
 ### 7.1 Màu & vật liệu
 - **Nền Deep Galaxy:** gradient `#060818 → #0B0F29`; quầng tinh vân mờ ở các góc: Tím `#7C3AED`, Cyan `#06B6D4`, Magenta `#EC4899`, `opacity 0.15–0.25`, `blur` lớn; starfield bằng CSS thuần (nhiều `radial-gradient` / `box-shadow`), trôi rất chậm (≥ 120 s/vòng). Nền là **một lớp `position: fixed`** duy nhất, không vẽ lại khi cuộn.
 - **Frosted Mirror** (thẻ lớp, sidebar, modal, khung lịch): `bg-white/[0.04] backdrop-blur-xl border border-white/15 border-t-white/30 border-l-white/25`, bo góc `rounded-2xl`.

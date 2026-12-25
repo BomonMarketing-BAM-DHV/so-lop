@@ -1,6 +1,6 @@
 "use client";
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
-import { AnimatePresence, m as motion } from "framer-motion";
+import { m as motion } from "framer-motion";
 import { CalendarClock, CalendarPlus, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
@@ -17,6 +17,7 @@ import { WeekGrid } from "./week-grid";
 import { EventDialog, type EventTarget } from "./event-dialog";
 import { fetchItem } from "@/lib/my-items";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
+import { DUR, EASE, useMotionLevel } from "./ui/motion";
 
 const DOW = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
 const MONTHS = (iso: string) => {
@@ -264,6 +265,8 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
   const today = todayVN();
   const [view, setView] = useState<View>(initialView);
   const [anchor, setAnchor] = useState(today);
+  const [dir, setDir] = useState<number | null>(null); // −1 lùi, 1 tới, 0 đổi kiểu xem: lịch trượt theo hướng bấm (null: mới mở trang)
+  const { still } = useMotionLevel();
   const [from, to] = rangeOf(view, anchor);
   const [data, setData] = useState<{ key: string; items: AgendaItem[] } | null>(null);
   const [err, setErr] = useState("");
@@ -326,6 +329,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
   const loading = data?.key !== key;
 
   function shift(dir: number) {
+    setDir(dir);
     if (view === "week") setAnchor(addDays(anchor, 7 * dir));
     else {
       const [y, m] = anchor.split("-").map(Number);
@@ -362,10 +366,16 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
               key={v}
               role="tab"
               aria-selected={view === v}
-              onClick={() => setView(v)}
-              className={cx("min-h-9 rounded-lg px-3 py-1 text-sm", view === v ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}
+              onClick={() => {
+                setDir(0);
+                setView(v);
+              }}
+              className={cx("relative min-h-9 rounded-lg px-3 py-1 text-sm transition-colors", view === v ? "font-medium text-[#fff]" : "text-slate-300 hover:text-white")}
             >
-              {v === "week" ? "Tuần" : "Tháng"}
+              {view === v && (
+                <motion.span layoutId="cal-view-pill" aria-hidden className="absolute inset-0 rounded-lg bg-[var(--accent)] shadow-[var(--shadow-2)]" transition={still ? { duration: 0 } : { duration: DUR.slow, ease: EASE }} />
+              )}
+              <span className="relative">{v === "week" ? "Tuần" : "Tháng"}</span>
             </button>
           ))}
         </div>
@@ -373,12 +383,25 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           <Button variant="secondary" className="px-2" onClick={() => shift(-1)} aria-label={view === "week" ? "Tuần trước" : "Tháng trước"}>
             <ChevronLeft size={16} />
           </Button>
-          <Button variant="secondary" onClick={() => setAnchor(today)}>Hôm nay</Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setDir(anchor > today ? -1 : anchor < today ? 1 : 0);
+              setAnchor(today);
+            }}
+          >
+            Hôm nay
+          </Button>
           <Button variant="secondary" className="px-2" onClick={() => shift(1)} aria-label={view === "week" ? "Tuần sau" : "Tháng sau"}>
             <ChevronRight size={16} />
           </Button>
         </div>
-        {loading && !err && <span className="order-4 text-xs text-slate-400 md:order-3">Đang tải…</span>}
+        {loading && !err && (
+          <span className="order-4 inline-flex items-center gap-1.5 text-xs text-slate-400 md:order-3" role="status">
+            <span className="h-3 w-3 rounded-full border-2 border-white/15 border-t-[var(--accent)] motion-safe:animate-spin" aria-hidden />
+            Đang tải…
+          </span>
+        )}
         <div className="order-5 flex w-full flex-wrap items-center gap-2 md:order-4 md:ml-auto md:w-auto">
           <Button onClick={() => addEventOn(anchor >= from && anchor <= to ? anchor : from)}>
             <CalendarPlus size={16} aria-hidden /> Thêm sự kiện
@@ -418,8 +441,13 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         </ErrorText>
       )}
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={view} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+      {/* Đổi tuần / tháng: lịch trượt nhẹ theo hướng bấm (24px, 0,22 giây); đổi kiểu xem: mờ dần + phóng nhẹ */}
+        <motion.div
+          key={`${view}|${from}`}
+          initial={still || dir == null ? false : dir ? { x: dir * 24, opacity: 0 } : { scale: 0.985, opacity: 0 }}
+          animate={{ x: 0, scale: 1, opacity: 1 }}
+          transition={{ duration: 0.22, ease: EASE }}
+        >
           {view === "week" && (
             <>
               <div className="lg:hidden">
@@ -501,7 +529,6 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           </>
           )}
         </motion.div>
-      </AnimatePresence>
       <div className="flex flex-wrap items-center gap-2 text-xs" aria-label="Chú thích màu">
         <span className="text-slate-400">Chú thích:</span>
         <HoloBadge tone="cyan">Buổi dạy</HoloBadge>
