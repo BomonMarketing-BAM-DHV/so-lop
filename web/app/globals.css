@@ -700,3 +700,35 @@ html[data-fx="off"]::view-transition-group(*), html[data-fx="off"]::view-transit
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* =====================================================================
+   Ảnh bìa lớp / môn (25/12/2026, đợt làm đẹp 2, components/ui/cover.tsx). Vẽ bằng gradient, không tải ảnh.
+   - Rê chuột vào thẻ: biểu tượng lớn trôi nhẹ + phóng 6% (transform, 0,3 giây).
+   - Bấm thẻ → trang chi tiết: ảnh bìa bay từ thẻ thành dải đầu trang (::view-transition-group(.cover-morph), 280 ms).
+   ===================================================================== */
+.cover-gloss { background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0) 38%), linear-gradient(0deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0) 45%); }
+.cover-icon { transition: transform 0.3s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .cover-icon { transform: translate(-6px, -4px) scale(1.06); }
+}
+::view-transition-group(.cover-morph) { animation-duration: 280ms; animation-timing-function: var(--ease-out); z-index: 5; overflow: clip; border-radius: 16px; }
+::view-transition-old(.cover-morph), ::view-transition-new(.cover-morph) { height: 100%; object-fit: cover; }
+::view-transition-old(.cover-morph) { animation: 140ms ease-in both vt-fade reverse; }
+::view-transition-new(.cover-morph) { animation: 200ms ease-out both vt-fade; }
+@media (prefers-reduced-motion: reduce) { .cover-icon { transition: none; } }
+html[data-fx="off"] .cover-icon { transition: none; }
+
+/* Khung chào Tổng quan: quầng màu trôi chậm theo buổi trong ngày (chỉ transform; đứng yên khi giảm chuyển động / Nhẹ / Tắt) */
+.aurora { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; background: #fff; }
+.aurora > i { position: absolute; width: 55%; aspect-ratio: 1; border-radius: 9999px; filter: blur(48px); opacity: 0.55; will-change: transform; }
+.aurora > i:nth-child(1) { left: -12%; top: -45%; background: var(--au1); animation: au-drift-1 18s ease-in-out infinite alternate; }
+.aurora > i:nth-child(2) { right: -10%; top: -30%; background: var(--au2); animation: au-drift-2 22s ease-in-out infinite alternate; }
+.aurora > i:nth-child(3) { left: 30%; bottom: -70%; background: var(--au3); opacity: 0.4; animation: au-drift-3 26s ease-in-out infinite alternate; }
+.aurora::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.25) 60%, rgba(255,255,255,0.05) 100%); }
+@keyframes au-drift-1 { to { transform: translate(22%, 18%) scale(1.15); } }
+@keyframes au-drift-2 { to { transform: translate(-18%, 24%) scale(0.9); } }
+@keyframes au-drift-3 { to { transform: translate(-25%, -20%) scale(1.2); } }
+.hero-sky-icon { animation: sky-float 6s ease-in-out infinite alternate; }
+@keyframes sky-float { to { transform: translateY(-3px) rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .aurora > i, .hero-sky-icon { animation: none; } }
+html[data-fx="off"] .aurora > i, html[data-fx="lite"] .aurora > i, html[data-fx="off"] .hero-sky-icon, html[data-fx="lite"] .hero-sky-icon { animation: none; }
