@@ -39,6 +39,7 @@ export const SQL_STEPS: SqlStep[] = [
   { v: 42, file: "2026-12-24-sv-ghi-de-tai.sql", label: "Nhóm sinh viên tự ghi tên đề tài", probe: () => sb().rpc("set_my_group_topic", { p_class: "00000000-0000-0000-0000-000000000000", p_kind: "TT", p_topic: null }).then((r) => (r.error && /Could not find|PGRST202/.test(r.error.message + (r.error.code ?? "")) ? r : { data: null, error: null })) },
   { v: 43, file: "2026-12-24-lich-nghi-bu.sql", label: "Lịch nghỉ / bù: buổi nghỉ trên Thời khoá biểu, sửa, huỷ", probe: () => sb().from("session_moves").select("id").limit(0) },
   { v: 45, file: "2026-12-25-thu-vien-hoc-phan.sql", label: "Thư viện học phần: slide, tài liệu, bài tập mẫu theo môn", probe: () => sb().from("course_materials").select("id").limit(0) },
+  { v: 46, file: "2026-12-25-thu-muc-mon.sql", label: "Thư mục môn, lớp tích chọn thư mục học liệu", probe: () => sb().from("library_folders").select("id").limit(0) },
 ];
 
 /** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */

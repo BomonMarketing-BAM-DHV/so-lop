@@ -1,5 +1,5 @@
 "use client";
-import { Building2, CalendarDays, Gauge, LayoutGrid, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
+import { Building2, CalendarDays, Gauge, LayoutGrid, Library, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, ViewTransition, type ReactNode } from "react";
@@ -17,6 +17,7 @@ export const TEACHER_NAV = [
   { href: "/", label: "Lớp học", icon: LayoutGrid },
   { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
   { href: "/viec", label: "Việc của tôi", icon: ListTodo },
+  { href: "/hoc-lieu", label: "Học liệu", icon: Library },
   { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
   { href: "/hoi-dap", label: "Hỏi đáp", icon: MessageCircle },
 ];

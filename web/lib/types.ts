@@ -40,6 +40,8 @@ export type ClassRow = {
   grading: Partial<GradingConfig>;
   portal: Record<string, unknown>;
   courses: Course | null;
+  /** Thư mục học liệu lớp đã tích chọn (0046). */
+  library_id?: string | null;
 };
 export type GroupKind = "TT" | "CK";
 export type Group = { id: string; kind: GroupKind; name: string; topic: string | null; score: number | null; leader_id: string | null };

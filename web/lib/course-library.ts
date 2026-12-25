@@ -1,4 +1,4 @@
-// Thư viện học phần (0045): slide, tài liệu theo buổi và bài tập mẫu dùng chung cho mọi lớp của một môn.
+// Thư viện học phần (0045, 0046): thư mục môn chứa slide, tài liệu theo buổi và bài tập mẫu; lớp nào dạy môn đó thì tích chọn thư mục.
 // Phần không phụ thuộc trình duyệt (để kiểm thử): đường dẫn file, nhận buổi từ tên file, hạn nộp mặc định.
 import { safeFileName } from "./upload";
 import type { Store } from "./files";
@@ -12,9 +12,12 @@ export type MaterialTemplate = {
   /** Hạn nộp mặc định: đầu buổi này (thường là buổi kế tiếp). */
   due_session?: number | null;
 };
+export type Folder = { id: string; code: string | null; name: string; school: string | null; session_count: number; note: string | null };
+export const FOLDER_COLS = "id, code, name, school, session_count, note";
+
 export type Material = {
   id: string;
-  course_id: string;
+  folder_id: string;
   kind: MaterialKind;
   session_no: number | null;
   title: string;
@@ -26,12 +29,12 @@ export type Material = {
   position: number;
 };
 
-export const MATERIAL_COLS = "id, course_id, kind, session_no, title, description, files, url, visible, template, position";
+export const MATERIAL_COLS = "id, folder_id, kind, session_no, title, description, files, url, visible, template, position";
 export const KIND_NAME: Record<MaterialKind, string> = { slide: "Slide", tai_lieu: "Tài liệu", bai_tap: "Bài tập mẫu" };
 
-/** hp/<course_id>/<ngẫu nhiên>_<tên file> (luật quyền ở course_file_can_read / write). */
-export function courseFilePath(courseId: string, fileName: string, rand = Math.random().toString(36).slice(2, 10)) {
-  return `hp/${courseId}/${rand}_${safeFileName(fileName)}`;
+/** hp/<id thư mục môn>/<ngẫu nhiên>_<tên file> (0046; luật quyền ở course_file_can_read / write). */
+export function courseFilePath(folderId: string, fileName: string, rand = Math.random().toString(36).slice(2, 10)) {
+  return `hp/${folderId}/${rand}_${safeFileName(fileName)}`;
 }
 
 /** Bucket Supabase dự phòng khi không qua R2: file thư viện ở `course-library`, file đề riêng của lớp ở `assignment-files`. */

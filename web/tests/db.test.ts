@@ -2661,3 +2661,59 @@ describe("0045: thư viện học phần", () => {
     void HIDDEN;
   });
 });
+
+describe("0046: thư mục môn, lớp tích chọn thư mục", () => {
+  let C1 = "";
+  let F = "";
+  let BT = "";
+  const key = (name: string) => `hp/${F}/xyz789_${name}`;
+  const sv = async () => (await db.query<{ id: string }>(`select id from profiles where student_code = 'TV45001'`)).rows[0].id;
+  beforeAll(async () => {
+    await db.exec(sql("0046_thu_muc_mon.sql"));
+    await db.exec(sql("0046_thu_muc_mon.sql")); // chạy lại vẫn an toàn, không tạo thêm thư mục
+    C1 = (await as<{ id: string }>(T1, `select k.id from classes k where k.section_code = 'TV4501'`))[0].id;
+  });
+
+  it("học liệu theo môn (0045) chuyển sang thư mục mới cùng mã môn; không gắn vào lớp nào", async () => {
+    const f = await as<{ id: string; code: string; name: string; session_count: number; n: number }>(T1,
+      `select f.id, f.code, f.name, f.session_count, (select count(*)::int from course_materials m where m.folder_id = f.id) n from library_folders f where f.code = 'TV450'`);
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ name: "Thư viện học phần", session_count: 5, n: 2 });
+    F = f[0].id;
+    expect(await as(T1, `select count(*)::int n from classes where library_id is not null`)).toEqual([{ n: 0 }]);
+    expect(await as(T2, `select * from library_folders`)).toHaveLength(0);
+    expect(await as(await sv(), `select * from my_course_materials($1)`, [C1])).toHaveLength(0); // lớp chưa chọn thư mục
+  });
+
+  it("lớp tích chọn thư mục: sinh viên lớp đó thấy slide; giao bài mẫu chỉ khi đã chọn", async () => {
+    await as(T1, `insert into course_materials (folder_id, kind, session_no, title, files) values ($1, 'slide', 3, 'Buổi 03', $2::jsonb)`,
+      [F, JSON.stringify([{ path: key("b3.pptx"), name: "b3.pptx", size: 10, store: "r2" }])]);
+    BT = (await as<{ id: string }>(T1, `insert into course_materials (folder_id, kind, session_no, title, files, template) values ($1, 'bai_tap', 3, 'Bài buổi 3', $2::jsonb, '{"due_session":4}') returning id`,
+      [F, JSON.stringify([{ path: key("de3.docx"), name: "de3.docx", size: 10, store: "r2" }])]))[0].id;
+    const s = await sv();
+    await expect(as(s, `select r2_check('read', $1)`, [key("b3.pptx")])).rejects.toThrow(/quyền/);
+    await expect(as(T1, `select course_material_assign($1, $2)`, [BT, C1])).rejects.toThrow(/chưa chọn/);
+    await as(T1, `update classes set library_id = $2 where id = $1`, [C1, F]);
+    expect((await as<{ title: string }>(s, `select title from my_course_materials($1)`, [C1])).map((r) => r.title)).toEqual(["Buổi 01", "Buổi 03"]);
+    expect(await as(s, `select r2_check('read', $1) n`, [key("b3.pptx")])).toEqual([{ n: 0 }]);
+    await expect(as(s, `select r2_check('read', $1)`, [key("de3.docx")])).rejects.toThrow(/quyền/);
+    const id = (await as<{ id: string }>(T1, `select course_material_assign($1, $2, null, true) id`, [BT, C1]))[0].id;
+    expect(await as(s, `select r2_check('read', $1) n`, [key("de3.docx")])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select material_id = $2 ok from assignments where id = $1`, [id, BT])).toEqual([{ ok: true }]);
+    expect(await as(T1, `select r2_check('write', $1, 10) n`, [key("moi.pdf")])).toEqual([{ n: 104857600 }]);
+    await expect(as(T2, `select r2_check('write', $1, 10)`, [key("moi.pdf")])).rejects.toThrow(/quyền/);
+  });
+
+  it("chỉ chọn được thư mục của chính mình; bỏ chọn thì sinh viên hết thấy", async () => {
+    const sem = (await as<{ id: string }>(T2, `select ensure_semester('2026-2027 HK46') id`))[0].id;
+    const C9 = (await as<{ id: string }>(T2, `select create_class($1, 'TV460', 'Lớp người khác', 'TV4601', null, null, 5::smallint) id`, [sem]))[0].id;
+    await expect(as(T2, `update classes set library_id = $2 where id = $1`, [C9, F])).rejects.toThrow(/chính giảng viên/);
+    await expect(as(T2, `insert into course_materials (folder_id, title) values ($1, 'x')`, [F])).rejects.toThrow(/row-level security/);
+    await as(T1, `update classes set library_id = null where id = $1`, [C1]);
+    expect(await as(await sv(), `select * from my_course_materials($1)`, [C1])).toHaveLength(0);
+    // xoá thư mục: học liệu xoá theo, bài đã giao của lớp vẫn còn
+    await as(T1, `delete from library_folders where id = $1`, [F]);
+    expect(await as(T1, `select count(*)::int n from assignments where class_id = $1 and title = 'Bài buổi 3'`, [C1])).toEqual([{ n: 1 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 46 }]);
+  });
+});

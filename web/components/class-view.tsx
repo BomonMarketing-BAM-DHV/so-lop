@@ -137,7 +137,7 @@ export function ClassView({ classId }: { classId: string }) {
       setLoading(true);
       const { data, error } = await sb()
         .from("classes")
-        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, exam_date, exam_form, grade_due_override, dept_section_id, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
+        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, exam_date, exam_form, grade_due_override, dept_section_id, library_id, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
         .eq("id", classId)
         .maybeSingle();
       if (error) setErr(viError(error));
@@ -253,7 +253,7 @@ export function ClassView({ classId }: { classId: string }) {
       )}
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={attEnrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
-      {tab === "hoc-lieu" && <CourseLibraryTab cls={cls} />}
+      {tab === "hoc-lieu" && <CourseLibraryTab cls={cls} onLinked={(id) => setCls({ ...cls, library_id: id })} />}
       {tab === "thuyet-trinh" && (
         <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} onPortal={savePortal} />
       )}
