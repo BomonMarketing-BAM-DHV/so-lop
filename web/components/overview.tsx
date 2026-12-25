@@ -10,6 +10,7 @@ import {
   CalendarDays,
   ClipboardList,
   Hourglass,
+  Image as ImageIcon,
   MapPin,
   Moon,
   Presentation,
@@ -29,6 +30,8 @@ import { useAuth } from "./auth";
 import { UpcomingPanel } from "./calendar";
 import { TODAY_KIND, type TodayRow } from "./today-panel";
 import { TodayTodos } from "./today-todos";
+import { HeroScene } from "./hero-scene";
+import { dayIndex, QUOTES, saveScene, SCENES, useScenePick, type SceneKey, type ScenePick } from "@/lib/hero-scene";
 import { Card, cx, Skeleton } from "./ui";
 import { CountUp, DUR, EASE, useMotionLevel } from "./ui/motion";
 
@@ -56,13 +59,46 @@ function sessionSpan(s: AgendaItem): [number, number] | null {
 }
 
 /** Tông nền khung chào theo buổi: sáng (ngọc + nắng), trưa (trời xanh), chiều (hoàng hôn), tối (tím đêm). */
-function skyOf(min: number): { icon: LucideIcon; ink: string; style: React.CSSProperties } {
-  const v = (a: string, b: string, c: string) => ({ "--au1": a, "--au2": b, "--au3": c }) as React.CSSProperties;
-  if (min < 5 * 60) return { icon: Moon, ink: "#4f46e5", style: v("#a5b4fc", "#c4b5fd", "#67e8f9") };
-  if (min < 11 * 60) return { icon: Sunrise, ink: "#d97706", style: v("#5eead4", "#fcd34d", "#a7f3d0") };
-  if (min < 13 * 60) return { icon: Sun, ink: "#ca8a04", style: v("#7dd3fc", "#fde047", "#99f6e4") };
-  if (min < 18 * 60) return { icon: Sunset, ink: "#ea580c", style: v("#fdba74", "#f9a8d4", "#fde68a") };
-  return { icon: Moon, ink: "#4f46e5", style: v("#a5b4fc", "#c4b5fd", "#67e8f9") };
+function skyOf(min: number): { icon: LucideIcon; ink: string } {
+  if (min < 5 * 60 || min >= 18 * 60) return { icon: Moon, ink: "#c4b5fd" };
+  if (min < 11 * 60) return { icon: Sunrise, ink: "#fcd34d" };
+  if (min < 13 * 60) return { icon: Sun, ink: "#fde047" };
+  return { icon: Sunset, ink: "#fdba74" };
+}
+
+/** Câu tục ngữ / lời danh nhân của ngày; bấm để xem câu khác. */
+function Quote({ today }: { today: string }) {
+  const [k, setK] = useState(0);
+  const q = QUOTES[(dayIndex(today) + k) % QUOTES.length];
+  return (
+    <button
+      type="button"
+      key={k}
+      onClick={() => setK((x) => x + 1)}
+      title="Bấm để xem câu khác"
+      className="hero-quote mt-2 block max-w-xl text-left text-sm leading-snug text-[#fff]/85 italic [text-shadow:0_1px_6px_rgba(0,0,0,0.4)] hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:text-[15px]"
+    >
+      “{q.text}” <span className="not-italic text-[#fff]/65">— {q.by}</span>
+    </button>
+  );
+}
+
+/** Nút đổi cảnh nền: bấm lần lượt qua các cảnh, cuối cùng về "Tự đổi mỗi ngày". */
+function SceneButton({ pick, scene }: { pick: ScenePick; scene: SceneKey }) {
+  const order: ScenePick[] = [...SCENES.map((x) => x.key), "auto"];
+  const next = order[(order.indexOf(pick) + 1) % order.length];
+  const label = pick === "auto" ? "Tự đổi mỗi ngày" : SCENES.find((x) => x.key === scene)?.name;
+  return (
+    <button
+      type="button"
+      onClick={() => saveScene(next).catch(() => {})}
+      title="Đổi cảnh nền"
+      aria-label={`Đổi cảnh nền (đang: ${label})`}
+      className="absolute top-3 right-3 z-[1] inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#fff]/25 bg-[#000]/25 px-3 text-xs font-medium text-[#fff]/90 backdrop-blur-sm transition-colors hover:bg-[#000]/40 focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none"
+    >
+      <ImageIcon size={14} aria-hidden /> {label}
+    </button>
+  );
 }
 
 function greetingWord(min: number) {
@@ -171,9 +207,10 @@ function untilText(mins: number) {
 }
 
 const CHIP = {
-  teal: "border-[#0f766e]/20 bg-[#0f766e]/[0.07] text-[#0f766e] hover:bg-[#0f766e]/[0.12]",
-  amber: "border-[#b45309]/20 bg-[#b45309]/[0.07] text-[#b45309] hover:bg-[#b45309]/[0.12]",
-  plain: "border-[#e4e4e0] bg-[#fff] text-[#5b6168] hover:bg-[#f5f5f4]",
+  // Nút nằm trên cảnh nền tối: kính mờ trắng
+  teal: "border-[#fff]/30 bg-[#fff]/15 text-[#fff] backdrop-blur-sm hover:bg-[#fff]/25",
+  amber: "border-[#fcd34d]/50 bg-[#f59e0b]/30 text-[#fff] backdrop-blur-sm hover:bg-[#f59e0b]/40",
+  plain: "border-[#fff]/25 bg-[#000]/20 text-[#fff]/90 backdrop-blur-sm hover:bg-[#000]/30",
 } as const;
 
 function HeroChip({ href, icon: Icon, tone, children }: { href: string; icon: LucideIcon; tone: keyof typeof CHIP; children: React.ReactNode }) {
@@ -181,7 +218,7 @@ function HeroChip({ href, icon: Icon, tone, children }: { href: string; icon: Lu
     <Link
       href={href}
       className={cx(
-        "group inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
+        "group inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fff]/70",
         CHIP[tone],
       )}
     >
@@ -199,6 +236,8 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
   const mins = next && next.at_date === today && nextSpan ? nextSpan[0] - now : null;
   const sky = skyOf(now);
   const SkyIcon = sky.icon;
+  const pick = useScenePick();
+  const scene: SceneKey = pick === "auto" ? SCENES[dayIndex(today) % SCENES.length].key : pick;
 
   return (
     <motion.section
@@ -206,32 +245,29 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: DUR.slow, ease: EASE }}
-      className="relative isolate flex flex-col gap-4 overflow-hidden rounded-3xl border border-[#e4e4e0] px-5 py-5 sm:px-6 sm:py-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+      className="relative isolate flex min-h-[15rem] flex-col justify-end gap-4 overflow-hidden rounded-3xl px-5 pt-14 pb-5 shadow-[var(--shadow-2)] sm:min-h-[17rem] sm:px-7 sm:pb-6 lg:flex-row lg:items-end lg:justify-between lg:gap-6"
     >
-      {/* Nền: ba quầng màu trôi chậm, tông đổi theo buổi trong ngày (giờ Việt Nam) */}
-      <div aria-hidden className="aurora" style={sky.style}>
-        <i />
-        <i />
-        <i />
-      </div>
-      <div className="min-w-0">
-        <p className="flex items-center gap-1.5 text-xs font-medium text-[#4b5563]">
+      <HeroScene scene={scene} />
+      <SceneButton pick={pick} scene={scene} />
+      <div className="min-w-0 text-[#fff]">
+        <p className="flex items-center gap-1.5 text-xs font-medium text-[#fff]/80">
           <SkyIcon size={15} className="hero-sky-icon" style={{ color: sky.ink }} aria-hidden />
           {dayLine(today)}
         </p>
-        <h1 className="mt-1 text-[26px] leading-tight font-semibold tracking-[-0.025em] text-[#16181d] sm:text-[34px]">
+        <h1 className="mt-1 text-[28px] leading-tight font-semibold tracking-[-0.025em] [text-shadow:0_2px_12px_rgba(0,0,0,0.35)] sm:text-[38px]">
           {greetingWord(now)}
           {name ? (
             <>
-              , <span className="text-[#0f766e]">{name}</span>
+              , <span className="text-[#5eead4]">{name}</span>
             </>
           ) : null}
         </h1>
+        <Quote today={today} />
         <div className="mt-3 flex min-h-9 flex-wrap gap-2">
           {loading ? (
             <>
-              <span className="inline-block h-9 w-44 shimmer rounded-full bg-[#16181d]/[0.06]" />
-              <span className="inline-block h-9 w-40 shimmer rounded-full bg-[#16181d]/[0.06]" />
+              <span className="inline-block h-9 w-44 shimmer rounded-full bg-[#fff]/15" />
+              <span className="inline-block h-9 w-40 shimmer rounded-full bg-[#fff]/15" />
             </>
           ) : (
             <>
@@ -248,11 +284,11 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
 
       {/* Buổi dạy tiếp theo: bấm vào mở lớp */}
       {loading ? (
-        <span className="block h-[72px] w-full shimmer rounded-2xl bg-[#16181d]/[0.05] lg:w-[340px]" />
+        <span className="block h-[72px] w-full shimmer rounded-2xl bg-[#fff]/15 lg:w-[340px]" />
       ) : next ? (
         <Link
           href={sessionHref(next)}
-          className="group flex w-full items-center gap-3 rounded-2xl border border-[#e4e4e0] bg-[#fff] px-4 py-3 transition-[border-color,box-shadow] hover:border-[#0f766e]/30 hover:shadow-[0_10px_24px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 lg:w-[340px] lg:shrink-0"
+          className="group flex w-full items-center gap-3 rounded-2xl border border-[#fff]/40 bg-[#fff]/95 px-4 py-3 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] hover:border-[#0f766e]/30 hover:shadow-[0_10px_24px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 lg:w-[340px] lg:shrink-0"
         >
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0f766e]/10 text-[#0f766e]">
             <Presentation size={18} aria-hidden />
@@ -277,7 +313,7 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
           <ArrowRight size={15} className="shrink-0 text-[#9ca3af] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0f766e]" aria-hidden />
         </Link>
       ) : (
-        <p className="text-sm text-[#6b7280]">Chưa có buổi dạy nào trong 2 tuần tới.</p>
+        <p className="text-sm text-[#fff]/80">Chưa có buổi dạy nào trong 2 tuần tới.</p>
       )}
     </motion.section>
   );
