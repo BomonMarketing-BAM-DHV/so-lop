@@ -1,6 +1,6 @@
 "use client";
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { CalendarClock, CalendarPlus, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";

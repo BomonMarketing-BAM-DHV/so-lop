@@ -1,7 +1,7 @@
 "use client";
 // Lời chào đầu Trung tâm lớp học, cùng phong cách trang mở đầu (mẫu MotionSites, 24/12/2026): chữ gõ dần.
 // Chỉ gõ lần đầu mở trong phiên; quay lại trang chủ thì hiện ngay để không làm chậm việc.
-import { motion, useReducedMotion } from "framer-motion";
+import { m as motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { todayVN } from "@/lib/schedule";
 import { useAuth } from "./auth";

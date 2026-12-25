@@ -1,6 +1,6 @@
 "use client";
 // Trung tâm lớp học: Năm học → Học kỳ → (theo Trường) → thẻ lớp.
-import { motion } from "framer-motion";
+import { m as motion } from "framer-motion";
 import { BookOpen, CalendarPlus, Clock, FlaskConical, Inbox, ListChecks, Plus, Presentation, School as SchoolIcon, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +17,7 @@ import { TodayPanel } from "./today-panel";
 import { SemesterDialog } from "./semester-dialog";
 import { TermProgressDialog } from "./term-progress";
 import { Badge, Button, Card, cx, ErrorText, LoadError, Select, Spinner } from "./ui";
+import { DUR, EASE, rise, useMotionLevel } from "./ui/motion";
 
 type HubClass = {
   id: string;
@@ -58,6 +59,7 @@ export function ClassHub() {
   const [prefill, setPrefill] = useState<ClassPrefill | undefined>();
   const [progress, setProgress] = useState(false);
   const semesters = tree?.semesters;
+  const { still } = useMotionLevel();
 
   // /?tao-lop=<lớp trong phân công bộ môn>: mở "Tạo lớp mới" đã điền sẵn
   useEffect(() => {
@@ -170,10 +172,16 @@ export function ClassHub() {
                     role="tab"
                     aria-selected={s.id === semId}
                     onClick={() => pick(s.id)}
-                    className={cx("min-h-10 rounded-lg px-3 py-1 text-sm md:min-h-0", s.id === semId ? "bg-violet-500/30 text-violet-50" : "text-slate-200 hover:text-white")}
+                    className={cx("relative min-h-10 rounded-lg px-3 py-1 text-sm transition-colors md:min-h-0", s.id === semId ? "font-medium text-[#fff]" : "text-slate-200 hover:text-white")}
                   >
-                    {s.term ?? s.code}
-                    {s.is_current && <span className="ml-1 text-xs text-emerald-300">●<span className="sr-only"> (hiện tại)</span></span>}
+                    {/* Nền của học kỳ đang chọn trượt sang ô mới khi đổi học kỳ */}
+                    {s.id === semId && (
+                      <motion.span layoutId="sem-pill" aria-hidden className="absolute inset-0 rounded-lg bg-[var(--accent)] shadow-[var(--shadow-2)]" transition={still ? { duration: 0 } : { duration: DUR.slow, ease: EASE }} />
+                    )}
+                    <span className="relative">
+                      {s.term ?? s.code}
+                      {s.is_current && <span className={cx("ml-1 text-xs", s.id === semId ? "text-[#a7f3d0]" : "text-emerald-300")}>●<span className="sr-only"> (hiện tại)</span></span>}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -212,20 +220,23 @@ export function ClassHub() {
             <Card className="p-6 text-sm text-slate-300">Học kỳ này chưa có lớp. Bấm <b>Tạo lớp mới</b> để thêm.</Card>
           )}
 
-          <motion.div key={semId ?? "none"} initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.2, ease: "easeOut" }} className="space-y-5">
-            {bySchool.map(([school, list]) => (
+          <div key={semId ?? "none"} className="space-y-5">
+            {bySchool.map(([school, list], si) => (
               <section key={school} aria-label={school} className="space-y-2">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
-                  <SchoolIcon size={16} className="text-cyan-300" aria-hidden /> {school}
-                  <span className="font-normal text-slate-400">· {list.length} lớp</span>
+                  <span className="grid h-6 w-6 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+                    <SchoolIcon size={14} aria-hidden />
+                  </span>
+                  {school}
+                  <span className="rounded-full bg-white/[0.05] px-2 py-0.5 text-xs font-medium text-slate-400 tabular-nums">{list.length} lớp</span>
                 </h2>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-                  {list.map((c) => {
+                  {list.map((c, ci) => {
                     const next = c.sessions.filter((s) => s.date && s.date >= today).sort((a, b) => (a.date! < b.date! ? -1 : 1))[0];
                     const pending = c.requests[0]?.count ?? 0;
                     const sched = scheduleSummary(c.class_schedules ?? []);
                     return (
-                      <div key={c.id} className="group rounded-2xl focus-within:ring-2 focus-within:ring-cyan-400/60">
+                      <motion.div key={c.id} {...rise(si * 2 + ci, still)} className="group rounded-2xl focus-within:ring-2 focus-within:ring-cyan-400/60">
                         <Card tilt sheen className="relative h-full p-4">
                           <Link href={`/lop/${c.id}`} className="absolute inset-0 z-[2] rounded-2xl focus-visible:outline-none" aria-label={`Mở lớp ${c.section_code} · ${c.courses?.name ?? ""}`} />
                           <div className="flex items-start justify-between gap-2">
@@ -252,8 +263,9 @@ export function ClassHub() {
                             <span className="inline-flex items-center gap-1"><Users size={14} aria-hidden /> {c.enrollments[0]?.count ?? 0} sinh viên</span>
                             <span className="inline-flex items-center gap-1"><BookOpen size={14} aria-hidden /> {c.session_total} buổi</span>
                           </div>
-                          <div className="mt-1 text-xs text-slate-400">
-                            {next ? `Buổi kế tiếp: B${next.no} · ${shortDate(next.date)}` : sched ? "Đã dạy hết các buổi theo lịch" : "Chưa có lịch học nên chưa có buổi sắp tới"}
+                          <div className={cx("mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs", next ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]" : "bg-white/[0.04] text-slate-400")}>
+                            {next && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden />}
+                            <span className="truncate">{next ? `Buổi kế tiếp: B${next.no} · ${shortDate(next.date)}` : sched ? "Đã dạy hết các buổi theo lịch" : "Chưa có lịch học nên chưa có buổi sắp tới"}</span>
                           </div>
                           {(!sched || !c.enrollments[0]?.count) && (
                             <div className="relative z-[3] mt-2 flex flex-wrap gap-2">
@@ -270,13 +282,13 @@ export function ClassHub() {
                             </div>
                           )}
                         </Card>
-                      </div>
+                      </motion.div>
                     );
                   })}
                 </div>
               </section>
             ))}
-          </motion.div>
+          </div>
         </div>
         <div className="min-w-0 xl:col-start-2 xl:row-start-2">
           <UpcomingPanel refreshKey={reloadKey} />

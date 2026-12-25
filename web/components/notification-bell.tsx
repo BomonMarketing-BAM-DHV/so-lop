@@ -1,7 +1,7 @@
 "use client";
 // Chuông thông báo ở thanh tiêu đề: huy hiệu số chưa đọc phát sáng, danh sách theo nhóm
 // (Công việc · Lịch họp · Giảng dạy · Hỏi đáp). Nhận thông báo mới ngay qua Realtime (dự phòng: hỏi mỗi phút) và khi quay lại tab; tạo nhắc 24 giờ tới mỗi 5 phút.
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { ArrowRightLeft, Bell, BookOpen, CalendarRange, CheckCheck, ClipboardList, Clock, ListTodo, MessageCircle, ShieldCheck, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";

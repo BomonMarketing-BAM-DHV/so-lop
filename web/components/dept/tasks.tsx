@@ -1,7 +1,7 @@
 "use client";
 // Công việc bộ môn: 2 góc nhìn — Bảng kéo thả (Kanban kính) và Danh sách — + hộp thoại chi tiết
 // (danh mục màu, ưu tiên, người phụ trách, hạn chót ngày + giờ, checklist, tài liệu đính kèm, trao đổi).
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { CalendarClock, CheckSquare, Columns3, List, MessageSquare, Paperclip, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromVNInput, toVNInput, vnDateTime } from "@/lib/datetime";

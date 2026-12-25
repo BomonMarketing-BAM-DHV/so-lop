@@ -2,7 +2,7 @@
 // Sinh viên quét mã QR trên màn chiếu bằng app camera của máy → trang /sv/qr gọi qr_checkin một lần.
 // Quét ngay trong Cổng sinh viên thì dùng qr-scan.tsx (cùng hàm checkin và cùng khung kết quả).
 import { CheckCircle2, XCircle } from "lucide-react";
-import { motion } from "framer-motion";
+import { m as motion } from "framer-motion";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";

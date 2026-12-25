@@ -3,7 +3,7 @@ import { cx } from "./cx";
 
 /** Khối xám nhấp nháy giữ chỗ cho nội dung đang tải (giảm nhảy trang). */
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cx("rounded-lg bg-white/[0.07] motion-safe:animate-pulse", className)} />;
+  return <div aria-hidden className={cx("shimmer rounded-lg", className)} />;
 }
 
 /** Đang tải: vòng quay nhỏ + chữ, kèm vài dòng giữ chỗ (lines = 0 để chỉ hiện chữ). */
