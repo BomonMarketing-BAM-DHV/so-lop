@@ -9,6 +9,7 @@ export const CLASS_TABS = [
   { key: "nhom", label: "Nhóm" },
   { key: "diem-danh", label: "Điểm danh" },
   { key: "buoi", label: "Buổi học" },
+  { key: "hoc-lieu", label: "Học liệu môn" },
   { key: "thuyet-trinh", label: "Thuyết trình" },
   { key: "bang-tin", label: "Bảng tin" },
   { key: "bai-tap", label: "Bài tập & Form" },
@@ -23,7 +24,7 @@ export type NavGroup = { key: string; label: string; short: string; hint: string
 
 export const CLASS_GROUPS: readonly NavGroup[] = [
   { key: "hom-nay", label: "Hôm nay", short: "Hôm nay", hint: "Buổi học hôm nay, nhóm thuyết trình, bài tập đang mở", tabs: ["hom-nay"] },
-  { key: "len-lop", label: "Lên lớp", short: "Lên lớp", hint: "Điểm danh, nội dung buổi, thuyết trình, bảng tin", tabs: ["diem-danh", "buoi", "thuyet-trinh", "bang-tin"] },
+  { key: "len-lop", label: "Lên lớp", short: "Lên lớp", hint: "Điểm danh, nội dung buổi, học liệu môn, thuyết trình, bảng tin", tabs: ["diem-danh", "buoi", "hoc-lieu", "thuyet-trinh", "bang-tin"] },
   { key: "diem", label: "Bài & điểm", short: "Bài & điểm", hint: "Bảng điểm, bài tập & form, sinh viên xác nhận điểm", tabs: ["diem", "bai-tap", "xac-nhan"] },
   { key: "sv", label: "Sinh viên & nhóm", short: "Sinh viên", hint: "Danh sách, nhóm, đơn từ", tabs: ["sv", "nhom", "don"] },
   { key: "lop", label: "Lớp & cài đặt", short: "Lớp", hint: "Tiến trình, mục riêng, cài đặt lớp", tabs: ["tien-trinh", "muc-rieng", "cai-dat"] },

@@ -9,6 +9,7 @@ import { orderAfterMove, renumberSteps, type Numbered } from "@/lib/assignment-o
 import { fmt } from "@/lib/grading/words";
 import { openStored, removeStored, storeFile, type Store } from "@/lib/files";
 import { assignmentFilePath } from "@/lib/upload";
+import { attachmentBucket } from "@/lib/course-library";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { n, type ClassRow, type Enrollment } from "@/lib/types";
@@ -80,9 +81,9 @@ export function openFile(f: FileRef, download = false) {
   return openStored("submissions", f.path, f.store, f.name, download);
 }
 
-/** Mở file đề giảng viên đính vào bài tập (bucket riêng `assignment-files` khi không qua R2). */
+/** Mở file đề giảng viên đính vào bài tập (bucket riêng `assignment-files` khi không qua R2; file giao từ thư viện học phần ở `course-library`). */
 export function openAttachment(f: FileRef, download = false) {
-  return openStored("assignment-files", f.path, f.store, f.name, download);
+  return openStored(attachmentBucket(f.path), f.path, f.store, f.name, download);
 }
 
 /** Danh sách file đề, bấm để tải (dùng ở tab Bài tập và Cổng sinh viên). */
@@ -348,7 +349,9 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
         return setErr(viError(ea));
       }
       // file đã gỡ: xoá khỏi kho (lỗi thì bỏ qua, sinh viên cũng không mở được nữa vì không còn trong danh sách)
-      if (removed.length) await removeStored("assignment-files", removed.map((x) => ({ key: x.path, store: x.store }))).catch(() => undefined);
+      // file dùng chung của thư viện học phần (hp/…) chỉ gỡ khỏi bài, không xoá khỏi thư viện
+      const own = removed.filter((x) => !x.path.startsWith("hp/"));
+      if (own.length) await removeStored("assignment-files", own.map((x) => ({ key: x.path, store: x.store }))).catch(() => undefined);
     }
     const now = initial ? all : [...all, { id, no: free }];
     const e2 = await applyOrder(now, orderAfterMove(now, id, wantNo));

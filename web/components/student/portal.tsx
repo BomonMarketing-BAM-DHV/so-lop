@@ -1,12 +1,13 @@
 "use client";
-// Cổng sinh viên (mobile-first): nút Quét mã điểm danh (lớp bật QR) · chọn lớp → Bảng tin · Lịch học · Bài tập · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
-import { BookOpen, CalendarCheck, CalendarDays, ClipboardList, FileSignature, ListChecks, Megaphone, Users } from "lucide-react";
+// Cổng sinh viên (mobile-first): nút Quét mã điểm danh (lớp bật QR) · chọn lớp → Bảng tin · Lịch học · Bài tập · Học liệu · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
+import { BookOpen, CalendarCheck, Library, CalendarDays, ClipboardList, FileSignature, ListChecks, Megaphone, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
 import { Card, cx, ErrorText, Spinner } from "../ui";
 import { QrScanButton } from "./qr-scan";
 import { StudentAssignments } from "./student-assignments";
+import { StudentMaterials } from "./student-materials";
 import { StudentNews, StudentSchedule } from "./student-news";
 import { StudentAttendance, StudentConfirm, StudentGrades, StudentGroups, StudentRequests } from "./student-sections";
 
@@ -99,6 +100,7 @@ const SECTIONS = [
   { k: "tin", label: "Bảng tin", icon: Megaphone },
   { k: "lich", label: "Lịch học", icon: CalendarDays },
   { k: "bt", label: "Bài tập", icon: ClipboardList },
+  { k: "hl", label: "Học liệu", icon: Library },
   { k: "diem", label: "Điểm", icon: BookOpen },
   { k: "dd", label: "Điểm danh", icon: CalendarCheck },
   { k: "don", label: "Đơn từ", icon: FileSignature },
@@ -155,6 +157,7 @@ function ClassPanel({ cls, mssv, hostClass }: { cls: MyClass; mssv: string; host
           {tab === "tin" && <StudentNews cls={cls} />}
           {tab === "lich" && <StudentSchedule cls={cls} />}
           {tab === "bt" && <StudentAssignments cls={cls} mssv={mssv} />}
+          {tab === "hl" && <StudentMaterials cls={cls} />}
           {tab === "diem" && <StudentGrades cls={cls} />}
           {tab === "dd" && <StudentAttendance cls={cls} />}
           {tab === "don" && <StudentRequests cls={cls} />}

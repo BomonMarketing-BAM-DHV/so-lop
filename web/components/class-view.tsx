@@ -1,5 +1,5 @@
 "use client";
-import { ArrowDown, ArrowUp, ArrowUpDown, ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, ListChecks, Megaphone, Phone, Presentation, Settings, Sheet, Sun, UserCheck, Users, UsersRound } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, Library, ListChecks, Megaphone, Phone, Presentation, Settings, Sheet, Sun, UserCheck, Users, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
@@ -12,6 +12,7 @@ import { ConfirmTab } from "./confirm-tab";
 import { GradeGrid } from "./grade-grid";
 import { RequestsTab } from "./requests-tab";
 import { SessionsTab } from "./sessions-tab";
+import { CourseLibraryTab } from "./course-library-tab";
 import { PresentationsTab } from "./presentations-tab";
 import { PostsTab } from "./class-posts";
 import { ProgressTab } from "./class-progress";
@@ -38,7 +39,7 @@ type Cls = ClassRow & {
 };
 const TABS = CLASS_TABS;
 const TAB_ICONS: Record<string, typeof Users> = {
-  "hom-nay": Sun, nhom: UsersRound, diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "thuyet-trinh": Presentation, "bang-tin": Megaphone, "bai-tap": FileText,
+  "hom-nay": Sun, nhom: UsersRound, diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "hoc-lieu": Library, "thuyet-trinh": Presentation, "bang-tin": Megaphone, "bai-tap": FileText,
   don: Inbox, "xac-nhan": BadgeCheck, "tien-trinh": ListChecks, "muc-rieng": LayoutList, "cai-dat": Settings,
 };
 
@@ -252,6 +253,7 @@ export function ClassView({ classId }: { classId: string }) {
       )}
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={attEnrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
+      {tab === "hoc-lieu" && <CourseLibraryTab cls={cls} />}
       {tab === "thuyet-trinh" && (
         <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} onPortal={savePortal} />
       )}
