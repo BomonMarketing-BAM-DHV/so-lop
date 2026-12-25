@@ -6,13 +6,10 @@
 import { animate, motion, useMotionValue, useTransform } from "framer-motion";
 import {
   ArrowRight,
-  BookOpen,
-  Building2,
   CalendarClock,
   CalendarDays,
   ClipboardList,
   Hourglass,
-  ListTodo,
   MapPin,
   Presentation,
   Tags,
@@ -26,7 +23,7 @@ import { addDays, cmpSlotStart, shortDate, slotStartKey, todayVN } from "@/lib/s
 import { sb } from "@/lib/supabase/client";
 import { useAuth } from "./auth";
 import { UpcomingPanel } from "./calendar";
-import { AuroraBackdrop, useMotionLevel, useTypewriter } from "./motion-landing";
+import { useMotionLevel } from "./motion-landing";
 import { TODAY_KIND, type TodayRow } from "./today-panel";
 import { TodayTodos } from "./today-todos";
 import { Card, cx, Skeleton } from "./ui";
@@ -150,15 +147,7 @@ export function Overview() {
   );
 }
 
-/* ---------------------------------------------------------------- Khung chào "điện ảnh" */
-
-const QUICK: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/len-lop", label: "Lên lớp", icon: Presentation },
-  { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
-  { href: "/viec", label: "Việc của tôi", icon: ListTodo },
-  { href: "/", label: "Các lớp học", icon: BookOpen },
-  { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
-];
+/* ---------------------------------------------------------------- Thẻ chào (25/12/2026: gọn, nền sáng cùng tông thẻ bento) */
 
 function untilText(mins: number) {
   if (mins < 60) return `${mins} phút`;
@@ -167,103 +156,105 @@ function untilText(mins: number) {
   return m ? `${h} giờ ${m} phút` : `${h} giờ`;
 }
 
-function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today: string; now: number; loading: boolean; todayCount: number; next?: AgendaItem; backlog: number }) {
-  const { reduce, still } = useMotionLevel();
-  const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
-  const lead = `${greetingWord(now)}${name ? "," : "."}`;
-  const headline = name ? `${lead}\n${name}.` : lead;
-  // Gõ dần lần đầu mở trong phiên; quay lại trang thì hiện ngay
-  const [seen, setSeen] = useState<boolean | null>(null);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      let v = false;
-      try {
-        v = sessionStorage.getItem("solop.overview.greeted") === "1";
-        sessionStorage.setItem("solop.overview.greeted", "1");
-      } catch {
-        /* chế độ riêng tư */
-      }
-      setSeen(v);
-    }, 0);
-    return () => clearTimeout(t);
-  }, []);
-  const instant = reduce || seen === true;
-  const { displayed, done } = useTypewriter(headline, 48, 350, instant || seen === null);
-  const shown = seen === null ? "" : displayed;
-  const fade = (delay: number) => (instant ? {} : { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] as const } });
+const CHIP = {
+  teal: "border-[#0f766e]/20 bg-[#0f766e]/[0.07] text-[#0f766e] hover:bg-[#0f766e]/[0.12]",
+  amber: "border-[#b45309]/20 bg-[#b45309]/[0.07] text-[#b45309] hover:bg-[#b45309]/[0.12]",
+  plain: "border-[#e4e4e0] bg-[#fff] text-[#5b6168] hover:bg-[#f5f5f4]",
+} as const;
 
-  let summary = "";
-  if (!loading) {
-    summary = `${todayCount ? `Hôm nay có ${todayCount} buổi dạy.` : "Hôm nay không có buổi dạy."} ${backlog ? `Các lớp còn ${backlog} việc chờ xử lý.` : "Các lớp không còn việc tồn."}`;
-  }
+function HeroChip({ href, icon: Icon, tone, children }: { href: string; icon: LucideIcon; tone: keyof typeof CHIP; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className={cx(
+        "group inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
+        CHIP[tone],
+      )}
+    >
+      <Icon size={15} aria-hidden />
+      {children}
+      <ArrowRight size={13} className="opacity-60 transition-transform group-hover:translate-x-0.5" aria-hidden />
+    </Link>
+  );
+}
+
+function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today: string; now: number; loading: boolean; todayCount: number; next?: AgendaItem; backlog: number }) {
+  const { reduce } = useMotionLevel();
+  const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
   const nextSpan = next ? sessionSpan(next) : null;
   const mins = next && next.at_date === today && nextSpan ? nextSpan[0] - now : null;
 
   return (
-    <section className="relative isolate overflow-hidden rounded-[28px] text-[#fff] shadow-[0_30px_80px_-20px_rgba(4,47,46,0.55)]" aria-label="Lời chào">
-      <AuroraBackdrop still={still} contained />
-      <div className="relative z-10 grid gap-8 px-6 py-8 sm:px-10 sm:py-12 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-end lg:py-14">
-        <div className="min-w-0">
-          <motion.p {...fade(0)} className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#fff]/15 bg-[#fff]/[0.08] px-3 py-1 text-xs font-medium tracking-[0.12em] text-[#fff]/85 uppercase md:backdrop-blur-md">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5eead4] motion-reduce:animate-none" aria-hidden />
-            Tổng quan · {dayLine(today)}
-          </motion.p>
-          <h1 className="min-h-[2.1em] text-[42px] leading-[1.02] font-medium tracking-[-0.035em] whitespace-pre-wrap select-none sm:text-6xl lg:text-[76px]" aria-label={headline.replace("\n", " ")}>
-            <span aria-hidden>
-              {shown.slice(0, lead.length)}
-              {shown.length > lead.length && <span className="shine-text">{shown.slice(lead.length)}</span>}
-              {seen !== null && !done && <span className="animate-blink ml-[3px] inline-block h-[0.9em] w-[3px] bg-[#5eead4] align-middle" />}
-            </span>
-          </h1>
-          <div className="mt-5 min-h-[1.75rem] max-w-xl text-base leading-relaxed text-[#fff]/75 sm:text-lg">
-            {loading ? <span className="inline-block h-4 w-72 max-w-full animate-pulse rounded bg-[#fff]/15" /> : <motion.p {...fade(0.2)}>{summary}</motion.p>}
-          </div>
-          <motion.nav {...fade(0.3)} aria-label="Đi nhanh" className="mt-7 flex flex-wrap gap-2.5">
-            {QUICK.map(({ href, label, icon: Icon }, i) => (
-              <Link
-                key={href}
-                href={href}
-                className={cx(
-                  "group inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-[background-color,box-shadow,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5eead4]/70 active:scale-[0.97]",
-                  i === 0
-                    ? "bg-[#5eead4] text-[#042f2e] shadow-[0_0_30px_rgba(94,234,212,0.4)] hover:shadow-[0_0_44px_rgba(94,234,212,0.6)]"
-                    : "border border-[#fff]/20 bg-[#fff]/[0.08] text-[#fff] hover:bg-[#fff]/15 md:backdrop-blur-md",
-                )}
-              >
-                <Icon size={16} aria-hidden />
-                {label}
-                {i === 0 && <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" aria-hidden />}
-              </Link>
-            ))}
-          </motion.nav>
-        </div>
-
-        {/* Thẻ kính: buổi tiếp theo + đếm ngược */}
-        <motion.div {...fade(0.45)} className="rounded-2xl border border-[#fff]/15 bg-[#fff]/[0.08] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] md:backdrop-blur-xl">
-          <p className="text-xs font-medium tracking-[0.12em] text-[#fff]/60 uppercase">Buổi dạy tiếp theo</p>
-          {loading ? (
-            <span className="mt-3 block h-6 w-40 animate-pulse rounded bg-[#fff]/15" />
-          ) : next ? (
+    <motion.section
+      aria-label="Lời chào"
+      initial={reduce ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      className="flex flex-col gap-4 rounded-3xl border border-[#e4e4e0] bg-[linear-gradient(115deg,#ecfdf7_0%,#ffffff_55%)] px-5 py-4 sm:px-6 sm:py-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+    >
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-[#6b7280]">{dayLine(today)}</p>
+        <h1 className="mt-0.5 text-2xl leading-tight font-semibold tracking-[-0.02em] text-[#16181d] sm:text-[28px]">
+          {greetingWord(now)}
+          {name ? (
             <>
-              <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
-                {mins != null ? (mins <= 0 ? "Đang bắt đầu" : `Còn ${untilText(mins)}`) : shortDate(next.at_date)}
-              </p>
-              <p className="mt-2 truncate text-[15px] font-medium text-[#fff]/90">{next.course_name || next.section_code}</p>
-              <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-[#fff]/65">
-                {timeOf(next)}
-                {next.room && (
-                  <>
-                    <MapPin size={13} aria-hidden /> {next.room}
-                  </>
-                )}
-              </p>
+              , <span className="text-[#0f766e]">{name}</span>
+            </>
+          ) : null}
+        </h1>
+        <div className="mt-3 flex min-h-9 flex-wrap gap-2">
+          {loading ? (
+            <>
+              <span className="inline-block h-9 w-44 animate-pulse rounded-full bg-[#16181d]/[0.06]" />
+              <span className="inline-block h-9 w-40 animate-pulse rounded-full bg-[#16181d]/[0.06]" />
             </>
           ) : (
-            <p className="mt-2 text-lg text-[#fff]/80">Chưa có buổi dạy nào trong 2 tuần tới.</p>
+            <>
+              <HeroChip href="/len-lop" icon={CalendarClock} tone={todayCount ? "teal" : "plain"}>
+                {todayCount ? `${todayCount} buổi dạy hôm nay` : "Hôm nay không có buổi dạy"}
+              </HeroChip>
+              <HeroChip href="#can-xu-ly" icon={ClipboardList} tone={backlog ? "amber" : "plain"}>
+                {backlog ? `${backlog} việc chờ xử lý` : "Không còn việc tồn"}
+              </HeroChip>
+            </>
           )}
-        </motion.div>
+        </div>
       </div>
-    </section>
+
+      {/* Buổi dạy tiếp theo: bấm vào mở lớp */}
+      {loading ? (
+        <span className="block h-[72px] w-full animate-pulse rounded-2xl bg-[#16181d]/[0.05] lg:w-[340px]" />
+      ) : next ? (
+        <Link
+          href={sessionHref(next)}
+          className="group flex w-full items-center gap-3 rounded-2xl border border-[#e4e4e0] bg-[#fff] px-4 py-3 transition-[border-color,box-shadow] hover:border-[#0f766e]/30 hover:shadow-[0_10px_24px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 lg:w-[340px] lg:shrink-0"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0f766e]/10 text-[#0f766e]">
+            <Presentation size={18} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs text-[#6b7280]">
+              Buổi dạy tiếp theo ·{" "}
+              <span className="font-semibold text-[#0f766e] tabular-nums">
+                {mins != null ? (mins <= 0 ? "đang bắt đầu" : `còn ${untilText(mins)}`) : shortDate(next.at_date)}
+              </span>
+            </span>
+            <span className="mt-0.5 block truncate text-[15px] font-medium text-[#16181d]">{next.course_name || next.section_code}</span>
+            <span className="flex items-center gap-1.5 truncate text-xs text-[#6b7280]">
+              {timeOf(next)}
+              {next.room && (
+                <>
+                  <MapPin size={12} aria-hidden /> {next.room}
+                </>
+              )}
+            </span>
+          </span>
+          <ArrowRight size={15} className="shrink-0 text-[#9ca3af] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0f766e]" aria-hidden />
+        </Link>
+      ) : (
+        <p className="text-sm text-[#6b7280]">Chưa có buổi dạy nào trong 2 tuần tới.</p>
+      )}
+    </motion.section>
   );
 }
 
