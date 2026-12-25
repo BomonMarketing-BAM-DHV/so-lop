@@ -13,7 +13,6 @@ export const SCENES = [
   { key: "nui", name: "Biển mây bình minh", photo: "photo-1772089003128-2092ae0191bf", by: "ki Zhang", tint: "#7c5a8a", mist: true },
   { key: "bien", name: "Sóng biển hoàng hôn", photo: "photo-1793087091870-e69386d0d3f9", by: "Yue WU", tint: "#a0583a", mist: false },
   { key: "cuc-quang", name: "Cực quang", photo: "photo-1485724417692-19b9fb72d5ce", by: "Jonatan Pie", tint: "#0f2a3f", mist: false },
-  { key: "rung", name: "Rừng rêu nắng sớm", photo: "photo-1785648755113-9cb2d9bfb608", by: "PJH", tint: "#2f4a2a", mist: true },
 ] as const;
 export type Scene = (typeof SCENES)[number];
 
