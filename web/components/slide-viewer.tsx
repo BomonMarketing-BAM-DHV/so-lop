@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Download, Maximize, Minimize, X } from "lucide-react";
 
 /**
@@ -110,11 +111,12 @@ export function SlideViewer({ title, getUrl, onDownload, onClose }: {
   const startX = useRef<number | null>(null);
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : box.current?.parentElement?.requestFullscreen())?.catch(() => undefined);
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black text-slate-100" role="dialog" aria-modal="true" aria-label={`Trình chiếu ${title}`}>
+  // Gắn thẳng vào body: khung cha có transform sẽ làm "fixed" bị kẹt trong thẻ. Màu chữ đặt cứng vì giao diện sáng đảo màu slate.
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex flex-col bg-black" style={{ color: "#f1f5f9" }} role="dialog" aria-modal="true" aria-label={`Trình chiếu ${title}`}>
       <div className="flex items-center gap-2 px-3 py-2 text-sm">
         <span className="min-w-0 flex-1 truncate">{title}</span>
-        {total > 0 && <span className="shrink-0 tabular-nums text-slate-300">{idx + 1}/{total}</span>}
+        {total > 0 && <span className="shrink-0 tabular-nums" style={{ color: "#cbd5e1" }}>{idx + 1}/{total}</span>}
         {onDownload && (
           <button type="button" onClick={onDownload} className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 hover:bg-white/10" aria-label="Tải bản gốc">
             <Download size={16} /> <span className="hidden sm:inline">Tải bản gốc</span>
@@ -141,9 +143,9 @@ export function SlideViewer({ title, getUrl, onDownload, onClose }: {
         }}
       >
         {err ? (
-          <p className="p-6 text-center text-rose-300">Không mở được slide: {err}</p>
+          <p className="p-6 text-center" style={{ color: "#fda4af" }}>Không mở được slide: {err}</p>
         ) : !total ? (
-          <p className="p-6 text-center text-slate-400">Đang mở slide…</p>
+          <p className="p-6 text-center" style={{ color: "#94a3b8" }}>Đang mở slide…</p>
         ) : (
           <div className="flex h-full transition-transform duration-300 ease-out" style={{ transform: `translateX(-${idx * 100}%)` }}>
             {Array.from({ length: total }, (_, i) => (
@@ -152,7 +154,7 @@ export function SlideViewer({ title, getUrl, onDownload, onClose }: {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={imgs[i]} alt={`Slide ${i + 1}`} className="max-h-full max-w-full object-contain" draggable={false} />
                 ) : Math.abs(i - idx) <= 1 ? (
-                  <span className="text-slate-500">Đang vẽ slide {i + 1}…</span>
+                  <span style={{ color: "#64748b" }}>Đang vẽ slide {i + 1}…</span>
                 ) : null}
               </div>
             ))}
@@ -167,6 +169,7 @@ export function SlideViewer({ title, getUrl, onDownload, onClose }: {
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
