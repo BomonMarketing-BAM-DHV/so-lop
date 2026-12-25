@@ -175,7 +175,7 @@ Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua
 > **25/12/2026 (đợt 2): ảnh bìa + chuyển cảnh chung** (thầy Kiên: "wow như vision board"):
 > - Ảnh bìa thẻ lớp / thẻ thư mục môn / dải đầu trang lớp và thư mục: `components/ui/cover.tsx` (`CoverArt`, `CoverButton`), vẽ bằng gradient trong `lib/covers.ts` (12 tông, 4 hoa văn, biểu tượng lucide theo tên môn). **Không dùng ảnh tải về.** Mặc định theo mã môn; lựa chọn riêng lưu ở `user_prefs.layout.covers` (không cần SQL mới).
 > - Chuyển cảnh chung: `CoverArt` bọc `<ViewTransition name="cover-<id>" share="cover-morph">`; hai nơi cùng id phải mount trong cùng một lần chuyển trang. Trang lớp vẽ sẵn dải ảnh bìa lúc chờ (`ClassLoading`, gợi ý từ `hintCover` khi bấm thẻ).
-> - Nền khung chào Tổng quan: lớp `.aurora` (3 quầng màu trôi 18–26 giây, chỉ transform, đứng yên khi giảm chuyển động / Nhẹ / Tắt); tông theo buổi trong ngày. Đây là ngoại lệ có chủ đích của luật ≤ 0,3 giây (chuyển động nền, không chặn thao tác).
+> - Khung chào Tổng quan (thầy góp ý 25/12: "vision board, nền tạo động lực… vũ trụ, trái đất, câu quotes"): `components/hero-scene.tsx` vẽ 4 cảnh động bằng SVG + CSS (Vũ trụ & trái đất, Bình minh trên núi, Biển hoàng hôn, Cực quang), mặc định mỗi ngày một cảnh, nút "Đổi cảnh" lưu ở `user_prefs.layout.heroScene`; câu tục ngữ / lời danh nhân Việt Nam đổi theo ngày (`lib/hero-scene.ts`, chỉ câu có nguồn chắc chắn). Vòng lặp chậm, chỉ transform / opacity, đứng yên khi giảm chuyển động / Nhẹ / Tắt; ngoại lệ có chủ đích của luật ≤ 0,3 giây.
 > - Đo sau đợt 2: Tổng quan ≈ 352 KB, Lớp học ≈ 366 KB, Học liệu ≈ 338 KB (trước 331), trang lớp ≈ 461 KB (trước 455).
 
 ### 7.1 Màu & vật liệu
