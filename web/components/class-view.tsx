@@ -32,6 +32,8 @@ import { AttendanceCell, useClassAtt, type AttWarn } from "./attendance-strip";
 import { absencesLeft, attSortValue, readPhonePref, summarize, writePhonePref, type AttSummary } from "@/lib/att-summary";
 import { withDefaults } from "@/lib/grading/config";
 import { Badge, Button, Card, cx, ErrorText, Spinner } from "./ui";
+import { CoverArt, CoverButton } from "./ui/cover";
+import { coverHint } from "@/lib/covers";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
@@ -174,7 +176,7 @@ export function ClassView({ classId }: { classId: string }) {
     badge: t.key === "don" && pending > 0 ? <Badge tone="amber">{pending}</Badge> : undefined,
   }));
 
-  if (loading) return <Spinner />;
+  if (loading) return <ClassLoading id={classId} />;
   if (!cls) return <ErrorText>{err || "Không tìm thấy lớp, hoặc thầy không có quyền xem lớp này."}</ErrorText>;
 
   // Cảnh báo vắng: theo trạng thái chuyên cần của Bảng điểm (ngưỡng "rớt" trong Cài đặt điểm của lớp).
@@ -407,7 +409,17 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
   ];
   const [open, setOpen] = useState(false);
   return (
-    <Card className="px-4 py-3 sm:px-5 sm:py-4">
+    <Card className="group relative overflow-hidden">
+      {/* Dải ảnh bìa cùng tông với thẻ lớp ở Trung tâm lớp học (bấm thẻ thì ảnh bìa bay lên thành dải này) */}
+      <CoverArt id={cls.id} seed={cls.courses?.code ?? ""} name={cls.courses?.name ?? cls.section_code} size="band" className="h-14 sm:h-20">
+        <div className="relative flex h-full items-end p-3 sm:px-5">
+          <span className="rounded-full bg-[#000]/25 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide">{cls.section_code}</span>
+        </div>
+      </CoverArt>
+      <div className="absolute top-2 right-2 z-[3]">
+        <CoverButton id={cls.id} seed={cls.courses?.code ?? ""} name={cls.courses?.name ?? cls.section_code} label={`lớp ${cls.section_code}`} />
+      </div>
+      <div className="px-4 py-3 sm:px-5 sm:py-4">
       <h1 className="sr-only">{cls.courses?.code} – {cls.courses?.name} · Lớp {cls.section_code}</h1>
       {/* Điện thoại: 2 dòng gọn, bấm "Chi tiết" mới mở đủ thông tin */}
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
@@ -447,6 +459,7 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
           </div>
         ))}
       </dl>
+      </div>
     </Card>
   );
 }
@@ -456,6 +469,31 @@ function Stat({ value, label }: { value: number; label: string }) {
     <div className="min-w-[4.5rem] rounded-xl bg-white/[0.04] px-3 py-1.5 text-center ring-1 ring-inset ring-white/10">
       <div className="text-lg font-semibold leading-tight text-slate-50 tabular-nums">{value}</div>
       <div className="text-[11px] text-slate-400">{label}</div>
+    </div>
+  );
+}
+
+/** Khung chờ trang lớp. Vừa bấm thẻ lớp thì vẽ sẵn dải ảnh bìa của lớp đó (để ảnh bìa bay từ thẻ lên), không thì vòng xoay. */
+export function ClassLoading({ id }: { id?: string }) {
+  const [h] = useState(() => (typeof window === "undefined" ? null : coverHint(id)));
+  if (!h) return <Spinner />;
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <div className="space-y-2">
+        <span className="inline-flex items-center gap-1 text-sm text-cyan-300"><ArrowLeft size={14} /> Trung tâm lớp học</span>
+        <Card className="overflow-hidden">
+          <CoverArt id={h.id} seed={h.seed} name={h.name} size="band" className="h-14 sm:h-20">
+            <div className="relative flex h-full items-end p-3 sm:px-5">
+              <span className="rounded-full bg-[#000]/25 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide">{h.label}</span>
+            </div>
+          </CoverArt>
+          <div className="space-y-2 px-4 py-3 sm:px-5 sm:py-4">
+            <div className="text-lg font-bold leading-snug text-slate-50 sm:text-xl">{h.name}</div>
+            <span className="block h-4 w-48 shimmer rounded bg-white/[0.06]" />
+          </div>
+        </Card>
+      </div>
+      <span className="block h-11 w-full shimmer rounded-xl bg-white/[0.05]" />
     </div>
   );
 }

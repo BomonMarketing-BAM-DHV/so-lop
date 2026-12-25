@@ -11,7 +11,11 @@ import {
   ClipboardList,
   Hourglass,
   MapPin,
+  Moon,
   Presentation,
+  Sun,
+  Sunrise,
+  Sunset,
   Tags,
   type LucideIcon,
 } from "lucide-react";
@@ -49,6 +53,16 @@ function sessionSpan(s: AgendaItem): [number, number] | null {
   const endKey = s.end_time ? s.end_time.slice(0, 5) : s.period_to ? slotStartKey({ period_from: s.period_to }) : null;
   const end = endKey ? toMin(endKey)! + (s.end_time ? 0 : 45) : start + 180;
   return [start, Math.max(end, start + 30)];
+}
+
+/** Tông nền khung chào theo buổi: sáng (ngọc + nắng), trưa (trời xanh), chiều (hoàng hôn), tối (tím đêm). */
+function skyOf(min: number): { icon: LucideIcon; ink: string; style: React.CSSProperties } {
+  const v = (a: string, b: string, c: string) => ({ "--au1": a, "--au2": b, "--au3": c }) as React.CSSProperties;
+  if (min < 5 * 60) return { icon: Moon, ink: "#4f46e5", style: v("#a5b4fc", "#c4b5fd", "#67e8f9") };
+  if (min < 11 * 60) return { icon: Sunrise, ink: "#d97706", style: v("#5eead4", "#fcd34d", "#a7f3d0") };
+  if (min < 13 * 60) return { icon: Sun, ink: "#ca8a04", style: v("#7dd3fc", "#fde047", "#99f6e4") };
+  if (min < 18 * 60) return { icon: Sunset, ink: "#ea580c", style: v("#fdba74", "#f9a8d4", "#fde68a") };
+  return { icon: Moon, ink: "#4f46e5", style: v("#a5b4fc", "#c4b5fd", "#67e8f9") };
 }
 
 function greetingWord(min: number) {
@@ -183,6 +197,8 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
   const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
   const nextSpan = next ? sessionSpan(next) : null;
   const mins = next && next.at_date === today && nextSpan ? nextSpan[0] - now : null;
+  const sky = skyOf(now);
+  const SkyIcon = sky.icon;
 
   return (
     <motion.section
@@ -190,11 +206,20 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: DUR.slow, ease: EASE }}
-      className="flex flex-col gap-4 rounded-3xl border border-[#e4e4e0] bg-[linear-gradient(115deg,#ecfdf7_0%,#ffffff_55%)] px-5 py-4 sm:px-6 sm:py-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+      className="relative isolate flex flex-col gap-4 overflow-hidden rounded-3xl border border-[#e4e4e0] px-5 py-5 sm:px-6 sm:py-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
     >
+      {/* Nền: ba quầng màu trôi chậm, tông đổi theo buổi trong ngày (giờ Việt Nam) */}
+      <div aria-hidden className="aurora" style={sky.style}>
+        <i />
+        <i />
+        <i />
+      </div>
       <div className="min-w-0">
-        <p className="text-xs font-medium text-[#6b7280]">{dayLine(today)}</p>
-        <h1 className="mt-0.5 text-2xl leading-tight font-semibold tracking-[-0.02em] text-[#16181d] sm:text-[28px]">
+        <p className="flex items-center gap-1.5 text-xs font-medium text-[#4b5563]">
+          <SkyIcon size={15} className="hero-sky-icon" style={{ color: sky.ink }} aria-hidden />
+          {dayLine(today)}
+        </p>
+        <h1 className="mt-1 text-[26px] leading-tight font-semibold tracking-[-0.025em] text-[#16181d] sm:text-[34px]">
           {greetingWord(now)}
           {name ? (
             <>

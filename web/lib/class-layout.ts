@@ -67,7 +67,7 @@ function cache(p: TabPrefs) {
 }
 
 /** Đọc cả cột layout (null = database chưa có cột này, tức chưa chạy 0026). */
-async function readLayout(): Promise<Record<string, unknown> | null> {
+export async function readLayout(): Promise<Record<string, unknown> | null> {
   const { data, error } = await sb().from("user_prefs").select("layout").maybeSingle();
   if (error) {
     if (isMissingObject(error) || /layout/.test(error.message)) return null;

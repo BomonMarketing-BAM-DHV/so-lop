@@ -172,6 +172,12 @@ Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua
 > - Trang dùng hằng ngày: mỗi hiệu ứng ≤ 0,3 giây, chỉ `transform` / `opacity`; chuyển trang (View Transitions) ≤ 280 ms. Trang đăng nhập / Cổng sinh viên được phép mạnh hơn.
 > - Đo tốc độ: JS tải lần đầu (gzip) mỗi trang trước đợt này ≈ 381 KB (Tổng quan), 384 KB (Lớp học), 359 KB (Thời khoá biểu); sau ≈ 352 / 362 / 336 KB.
 
+> **25/12/2026 (đợt 2): ảnh bìa + chuyển cảnh chung** (thầy Kiên: "wow như vision board"):
+> - Ảnh bìa thẻ lớp / thẻ thư mục môn / dải đầu trang lớp và thư mục: `components/ui/cover.tsx` (`CoverArt`, `CoverButton`), vẽ bằng gradient trong `lib/covers.ts` (12 tông, 4 hoa văn, biểu tượng lucide theo tên môn). **Không dùng ảnh tải về.** Mặc định theo mã môn; lựa chọn riêng lưu ở `user_prefs.layout.covers` (không cần SQL mới).
+> - Chuyển cảnh chung: `CoverArt` bọc `<ViewTransition name="cover-<id>" share="cover-morph">`; hai nơi cùng id phải mount trong cùng một lần chuyển trang. Trang lớp vẽ sẵn dải ảnh bìa lúc chờ (`ClassLoading`, gợi ý từ `hintCover` khi bấm thẻ).
+> - Nền khung chào Tổng quan: lớp `.aurora` (3 quầng màu trôi 18–26 giây, chỉ transform, đứng yên khi giảm chuyển động / Nhẹ / Tắt); tông theo buổi trong ngày. Đây là ngoại lệ có chủ đích của luật ≤ 0,3 giây (chuyển động nền, không chặn thao tác).
+> - Đo sau đợt 2: Tổng quan ≈ 352 KB, Lớp học ≈ 366 KB, Học liệu ≈ 338 KB (trước 331), trang lớp ≈ 461 KB (trước 455).
+
 ### 7.1 Màu & vật liệu
 - **Nền Deep Galaxy:** gradient `#060818 → #0B0F29`; quầng tinh vân mờ ở các góc: Tím `#7C3AED`, Cyan `#06B6D4`, Magenta `#EC4899`, `opacity 0.15–0.25`, `blur` lớn; starfield bằng CSS thuần (nhiều `radial-gradient` / `box-shadow`), trôi rất chậm (≥ 120 s/vòng). Nền là **một lớp `position: fixed`** duy nhất, không vẽ lại khi cuộn.
 - **Frosted Mirror** (thẻ lớp, sidebar, modal, khung lịch): `bg-white/[0.04] backdrop-blur-xl border border-white/15 border-t-white/30 border-l-white/25`, bo góc `rounded-2xl`.

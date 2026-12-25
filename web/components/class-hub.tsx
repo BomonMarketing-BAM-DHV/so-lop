@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { fetchPrefills } from "@/lib/class-setup";
+import { hintCover } from "@/lib/covers";
 import { scheduleSummary, shortDate, todayVN } from "@/lib/schedule";
 import { fetchYearsAndSemesters } from "@/lib/semesters";
 import { sb, viError } from "@/lib/supabase/client";
@@ -16,7 +17,8 @@ import { HubGreeting } from "./hub-greeting";
 import { TodayPanel } from "./today-panel";
 import { SemesterDialog } from "./semester-dialog";
 import { TermProgressDialog } from "./term-progress";
-import { Badge, Button, Card, cx, ErrorText, LoadError, Select, Spinner } from "./ui";
+import { Button, Card, cx, ErrorText, LoadError, Select, Spinner } from "./ui";
+import { CoverArt, CoverButton } from "./ui/cover";
 import { DUR, EASE, rise, useMotionLevel } from "./ui/motion";
 
 type HubClass = {
@@ -237,23 +239,28 @@ export function ClassHub() {
                     const sched = scheduleSummary(c.class_schedules ?? []);
                     return (
                       <motion.div key={c.id} {...rise(si * 2 + ci, still)} className="group rounded-2xl focus-within:ring-2 focus-within:ring-cyan-400/60">
-                        <Card tilt sheen className="relative h-full p-4">
-                          <Link href={`/lop/${c.id}`} className="absolute inset-0 z-[2] rounded-2xl focus-visible:outline-none" aria-label={`Mở lớp ${c.section_code} · ${c.courses?.name ?? ""}`} />
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <h3 className="text-lg font-bold leading-snug break-words text-slate-50">{c.courses?.name || "Chưa có tên môn"}</h3>
-                              <div className="mt-1 text-sm break-words text-slate-300">
-                                <span className="font-mono font-semibold text-cyan-200">{c.section_code}</span>
-                                {c.courses?.code && <span className="text-slate-400"> · mã môn {c.courses.code}</span>}
+                        <Card tilt sheen className="relative flex h-full flex-col overflow-hidden">
+                          <Link href={`/lop/${c.id}`} onClick={() => hintCover(c.id, c.courses?.code ?? "", c.courses?.name ?? c.section_code, c.section_code)} className="absolute inset-0 z-[2] rounded-2xl focus-visible:outline-none" aria-label={`Mở lớp ${c.section_code} · ${c.courses?.name ?? ""}`} />
+                          {/* Ảnh bìa theo môn (đổi được bằng nút bảng màu); bấm thẻ thì ảnh bìa bay lên thành dải đầu trang lớp */}
+                          <CoverArt id={c.id} seed={c.courses?.code ?? ""} name={c.courses?.name ?? c.section_code} className="h-24 shrink-0">
+                            <div className="relative flex h-full flex-col justify-between p-3">
+                              <div className="flex items-start gap-2 pr-10">
+                                <span className="rounded-full bg-[#000]/25 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide">{c.section_code}</span>
+                                {pending > 0 && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff] px-2 py-0.5 text-xs font-semibold text-[#b45309]">
+                                    <Inbox size={12} aria-hidden /> {pending} đơn chờ
+                                  </span>
+                                )}
                               </div>
-                              {c.label && <div className="mt-0.5 line-clamp-2 text-xs break-words text-slate-400" title={c.label}>Nhóm: {c.label}</div>}
+                              {c.courses?.code && <span className="text-xs font-medium text-[#fff]/85 [text-shadow:0_1px_2px_rgba(0,0,0,0.25)]">Mã môn {c.courses.code}</span>}
                             </div>
-                            {pending > 0 && (
-                              <Badge tone="amber">
-                                <Inbox size={12} aria-hidden /> {pending} đơn chờ
-                              </Badge>
-                            )}
+                          </CoverArt>
+                          <div className="absolute top-2 right-2 z-[3]">
+                            <CoverButton id={c.id} seed={c.courses?.code ?? ""} name={c.courses?.name ?? c.section_code} label={`lớp ${c.section_code}`} />
                           </div>
+                          <div className="flex-1 p-4 pt-3">
+                          <h3 className="text-lg font-bold leading-snug break-words text-slate-50">{c.courses?.name || "Chưa có tên môn"}</h3>
+                          {c.label && <div className="mt-0.5 line-clamp-2 text-xs break-words text-slate-400" title={c.label}>Nhóm: {c.label}</div>}
                           {sched && (
                             <div className="mt-2 flex min-w-0 items-start gap-1.5 text-xs break-words text-slate-200">
                               <Clock size={13} className="mt-0.5 shrink-0 text-violet-300" aria-hidden /> {sched}
@@ -281,6 +288,7 @@ export function ClassHub() {
                               )}
                             </div>
                           )}
+                          </div>
                         </Card>
                       </motion.div>
                     );

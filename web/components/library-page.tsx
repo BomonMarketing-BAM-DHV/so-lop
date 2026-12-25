@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FOLDER_COLS, type Folder } from "@/lib/course-library";
 import { sb, viError } from "@/lib/supabase/client";
 import { LibraryBrowser } from "./library-browser";
+import { CoverArt, CoverButton } from "./ui/cover";
 import { Button, Card, Dialog, ErrorText, Field, Input, Spinner, Textarea } from "./ui";
 
 type Row = Folder & { n_items: number; n_classes: number };
@@ -46,8 +47,18 @@ export function LibraryPage() {
     return (
       <div className="space-y-4">
         <button type="button" onClick={() => go(null)} className="inline-flex items-center gap-1 text-sm text-cyan-300 hover:underline"><ArrowLeft size={14} /> Tất cả thư mục môn</button>
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto text-lg font-semibold">{cur.code && <span className="font-mono text-cyan-200">{cur.code} </span>}{cur.name}</h2>
+        <div className="group relative overflow-hidden rounded-2xl">
+          <CoverArt id={cur.id} seed={cur.code ?? ""} name={cur.name} size="band" className="h-24 sm:h-28">
+            <div className="relative flex h-full flex-col justify-end p-4 pr-14 sm:px-5">
+              {cur.code && <span className="font-mono text-xs font-semibold tracking-wide text-[#fff]/85">{cur.code}</span>}
+              <h2 className="text-lg leading-snug font-semibold [text-shadow:0_1px_3px_rgba(0,0,0,0.3)] sm:text-xl">{cur.name}</h2>
+            </div>
+          </CoverArt>
+          <div className="absolute top-2 right-2 z-[3]">
+            <CoverButton id={cur.id} seed={cur.code ?? ""} name={cur.name} label={`thư mục ${cur.name}`} />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="ghost" onClick={() => setEdit(cur)}><Pencil size={15} /> Sửa thư mục</Button>
           <Button variant="ghost" onClick={() => remove(cur)}><Trash2 size={15} /> Xoá</Button>
         </div>
@@ -70,14 +81,19 @@ export function LibraryPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((f) => (
-            <Card key={f.id} sheen className="cursor-pointer p-4" onClick={() => go(f.id)} role="button" tabIndex={0} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go(f.id))}>
-              <div className="flex items-start gap-2">
-                <FolderOpen size={20} className="mt-0.5 shrink-0 text-cyan-300" aria-hidden />
-                <div className="min-w-0">
-                  {f.code && <div className="font-mono text-xs text-cyan-200">{f.code}</div>}
-                  <div className="font-semibold text-slate-50">{f.name}</div>
-                  <div className="mt-1 text-xs text-slate-400">{f.session_count} buổi · {f.n_items} học liệu · {f.n_classes ? `${f.n_classes} lớp đang dùng` : "chưa lớp nào dùng"}</div>
+            <Card key={f.id} tilt sheen className="group relative cursor-pointer overflow-hidden" onClick={() => go(f.id)} role="button" tabIndex={0} aria-label={`Mở thư mục ${f.name}`} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go(f.id))}>
+              {/* Ảnh bìa cùng tông với các lớp dạy môn này; bấm thì ảnh bìa bay lên thành dải đầu thư mục */}
+              <CoverArt id={f.id} seed={f.code ?? ""} name={f.name} className="h-24">
+                <div className="relative flex h-full items-start p-3">
+                  {f.code && <span className="rounded-full bg-[#000]/25 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide">{f.code}</span>}
                 </div>
+              </CoverArt>
+              <div className="absolute top-2 right-2 z-[3]">
+                <CoverButton id={f.id} seed={f.code ?? ""} name={f.name} label={`thư mục ${f.name}`} />
+              </div>
+              <div className="p-4 pt-3">
+                <div className="font-semibold text-slate-50">{f.name}</div>
+                <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400"><FolderOpen size={13} className="shrink-0" aria-hidden />{f.session_count} buổi · {f.n_items} học liệu · {f.n_classes ? `${f.n_classes} lớp đang dùng` : "chưa lớp nào dùng"}</div>
               </div>
             </Card>
           ))}
