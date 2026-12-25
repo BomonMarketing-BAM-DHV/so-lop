@@ -10,13 +10,8 @@ import {
   CalendarDays,
   ClipboardList,
   Hourglass,
-  Image as ImageIcon,
   MapPin,
-  Moon,
   Presentation,
-  Sun,
-  Sunrise,
-  Sunset,
   Tags,
   type LucideIcon,
 } from "lucide-react";
@@ -26,16 +21,13 @@ import { fetchAgendaAll, sessionHref, type AgendaItem } from "@/lib/agenda";
 import { fetchPending } from "@/lib/evidence";
 import { addDays, cmpSlotStart, shortDate, slotStartKey, todayVN } from "@/lib/schedule";
 import { sb } from "@/lib/supabase/client";
-import { useAuth } from "./auth";
 import { UpcomingPanel } from "./calendar";
 import { TODAY_KIND, type TodayRow } from "./today-panel";
 import { TodayTodos } from "./today-todos";
-import { HeroScene, PhotoCredit } from "./hero-scene";
-import { dayIndex, QUOTES, saveScene, SCENES, useScenePick, type Scene, type ScenePick } from "@/lib/hero-scene";
+import { WelcomeHero } from "./welcome-hero";
 import { Card, cx, Skeleton } from "./ui";
 import { CountUp, DUR, EASE, useMotionLevel } from "./ui/motion";
 
-const THU = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 
 /** Giờ hiện tại theo giờ Việt Nam, phút tính từ 0:00. */
 function nowMinutesVN(now = new Date()) {
@@ -59,61 +51,6 @@ function sessionSpan(s: AgendaItem): [number, number] | null {
 }
 
 /** Tông nền khung chào theo buổi: sáng (ngọc + nắng), trưa (trời xanh), chiều (hoàng hôn), tối (tím đêm). */
-function skyOf(min: number): { icon: LucideIcon; ink: string } {
-  if (min < 5 * 60 || min >= 18 * 60) return { icon: Moon, ink: "#c4b5fd" };
-  if (min < 11 * 60) return { icon: Sunrise, ink: "#fcd34d" };
-  if (min < 13 * 60) return { icon: Sun, ink: "#fde047" };
-  return { icon: Sunset, ink: "#fdba74" };
-}
-
-/** Câu tục ngữ / lời danh nhân của ngày; bấm để xem câu khác. */
-function Quote({ today }: { today: string }) {
-  const [k, setK] = useState(0);
-  const q = QUOTES[(dayIndex(today) + k) % QUOTES.length];
-  return (
-    <button
-      type="button"
-      key={k}
-      onClick={() => setK((x) => x + 1)}
-      title="Bấm để xem câu khác"
-      className="hero-quote mt-2 block max-w-xl text-left text-sm leading-snug text-[#fff]/85 italic [text-shadow:0_1px_6px_rgba(0,0,0,0.4)] hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:text-base"
-    >
-      “{q.text}” <span className="not-italic text-[#fff]/65">— {q.by}</span>
-    </button>
-  );
-}
-
-/** Nút đổi cảnh nền: bấm lần lượt qua các cảnh, cuối cùng về "Tự đổi mỗi ngày". */
-function SceneButton({ pick, scene }: { pick: ScenePick; scene: Scene }) {
-  const order: ScenePick[] = [...SCENES.map((x) => x.key), "auto"];
-  const next = order[(order.indexOf(pick) + 1) % order.length];
-  const label = pick === "auto" ? `Tự đổi mỗi ngày · ${scene.name}` : scene.name;
-  return (
-    <button
-      type="button"
-      onClick={() => saveScene(next).catch(() => {})}
-      title="Đổi cảnh nền"
-      aria-label={`Đổi cảnh nền (đang: ${label})`}
-      className="absolute top-3 right-3 z-[1] inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#fff]/25 bg-[#000]/25 px-3 text-xs font-medium text-[#fff]/90 backdrop-blur-sm transition-colors hover:bg-[#000]/40 focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none"
-    >
-      <ImageIcon size={14} aria-hidden /> {label}
-    </button>
-  );
-}
-
-function greetingWord(min: number) {
-  if (min < 11 * 60) return "Chào buổi sáng";
-  if (min < 13 * 60) return "Chào buổi trưa";
-  if (min < 18 * 60) return "Chào buổi chiều";
-  return "Chào buổi tối";
-}
-
-function dayLine(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number);
-  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return `${THU[wd]}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
-}
-
 const timeOf = (s: AgendaItem) =>
   s.start_time ? `${s.start_time.slice(0, 5)}${s.end_time ? `–${s.end_time.slice(0, 5)}` : ""}` : s.period_from ? `Tiết ${s.period_from}${s.period_to && s.period_to !== s.period_from ? `–${s.period_to}` : ""}` : "";
 
@@ -165,7 +102,12 @@ export function Overview() {
 
   return (
     <div className="space-y-5">
-      <WelcomeHero today={today} now={now} loading={!data} todayCount={todaySessions.length} next={nextSession} backlog={backlog} />
+      <div className="-mt-4 md:-mt-5">
+        <WelcomeHero today={today} now={now} />
+      </div>
+
+      <div id="tong-hop" className="scroll-mt-20 space-y-5 pt-2">
+      {nextSession && <NextSessionStrip next={nextSession} today={today} now={now} />}
 
       {/* Bảng thẻ kiểu bento: thẻ to bên trái (lịch hôm nay), các thẻ số liệu lệch kích thước bên phải */}
       <section aria-label="Số liệu" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -193,6 +135,7 @@ export function Overview() {
           <UpcomingPanel />
         </div>
       </div>
+      </div>
     </div>
   );
 }
@@ -206,90 +149,14 @@ function untilText(mins: number) {
   return m ? `${h} giờ ${m} phút` : `${h} giờ`;
 }
 
-const CHIP = {
-  // Nút nằm trên cảnh nền tối: kính mờ trắng
-  teal: "border-[#fff]/30 bg-[#fff]/15 text-[#fff] backdrop-blur-sm hover:bg-[#fff]/25",
-  amber: "border-[#fcd34d]/50 bg-[#f59e0b]/30 text-[#fff] backdrop-blur-sm hover:bg-[#f59e0b]/40",
-  plain: "border-[#fff]/25 bg-[#000]/20 text-[#fff]/90 backdrop-blur-sm hover:bg-[#000]/30",
-} as const;
-
-function HeroChip({ href, icon: Icon, tone, children }: { href: string; icon: LucideIcon; tone: keyof typeof CHIP; children: React.ReactNode }) {
+/** Buổi dạy tiếp theo (đầu phần tổng hợp, ngay dưới khung chào). */
+function NextSessionStrip({ next, today, now }: { next: AgendaItem; today: string; now: number }) {
+  const span = sessionSpan(next);
+  const mins = next.at_date === today && span ? span[0] - now : null;
   return (
-    <Link
-      href={href}
-      className={cx(
-        "group inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fff]/70",
-        CHIP[tone],
-      )}
-    >
-      <Icon size={15} aria-hidden />
-      {children}
-      <ArrowRight size={13} className="opacity-60 transition-transform group-hover:translate-x-0.5" aria-hidden />
-    </Link>
-  );
-}
-
-function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today: string; now: number; loading: boolean; todayCount: number; next?: AgendaItem; backlog: number }) {
-  const { reduce } = useMotionLevel();
-  const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
-  const nextSpan = next ? sessionSpan(next) : null;
-  const mins = next && next.at_date === today && nextSpan ? nextSpan[0] - now : null;
-  const sky = skyOf(now);
-  const SkyIcon = sky.icon;
-  const pick = useScenePick();
-  const scene: Scene = (pick === "auto" ? undefined : SCENES.find((x) => x.key === pick)) ?? SCENES[dayIndex(today) % SCENES.length];
-
-  return (
-    <motion.section
-      aria-label="Lời chào"
-      initial={reduce ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: DUR.slow, ease: EASE }}
-      className="relative isolate flex min-h-[19rem] flex-col justify-end gap-4 overflow-hidden rounded-3xl px-5 pt-16 pb-8 shadow-[var(--shadow-3)] sm:min-h-[22rem] sm:px-8 sm:pb-9 lg:min-h-[24rem] lg:flex-row lg:items-end lg:justify-between lg:gap-8"
-    >
-      <HeroScene scene={scene} />
-      <PhotoCredit scene={scene} />
-      <SceneButton pick={pick} scene={scene} />
-      <div className="min-w-0 text-[#fff]">
-        <p className="flex items-center gap-1.5 text-xs font-medium text-[#fff]/80">
-          <SkyIcon size={15} className="hero-sky-icon" style={{ color: sky.ink }} aria-hidden />
-          {dayLine(today)}
-        </p>
-        <h1 className="mt-1 text-[32px] leading-[1.05] font-semibold tracking-[-0.035em] [text-shadow:0_2px_18px_rgba(0,0,0,0.45)] sm:text-[48px] lg:text-[56px]">
-          {greetingWord(now)}
-          {name ? (
-            <>
-              , <span className="text-[#5eead4]">{name}</span>
-            </>
-          ) : null}
-        </h1>
-        <Quote today={today} />
-        <div className="mt-3 flex min-h-9 flex-wrap gap-2">
-          {loading ? (
-            <>
-              <span className="inline-block h-9 w-44 shimmer rounded-full bg-[#fff]/15" />
-              <span className="inline-block h-9 w-40 shimmer rounded-full bg-[#fff]/15" />
-            </>
-          ) : (
-            <>
-              <HeroChip href="/len-lop" icon={CalendarClock} tone={todayCount ? "teal" : "plain"}>
-                {todayCount ? `${todayCount} buổi dạy hôm nay` : "Hôm nay không có buổi dạy"}
-              </HeroChip>
-              <HeroChip href="#can-xu-ly" icon={ClipboardList} tone={backlog ? "amber" : "plain"}>
-                {backlog ? `${backlog} việc chờ xử lý` : "Không còn việc tồn"}
-              </HeroChip>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Buổi dạy tiếp theo: bấm vào mở lớp */}
-      {loading ? (
-        <span className="block h-[72px] w-full shimmer rounded-2xl bg-[#fff]/15 lg:w-[340px]" />
-      ) : next ? (
         <Link
           href={sessionHref(next)}
-          className="group flex w-full items-center gap-3 rounded-2xl border border-[#fff]/40 bg-[#fff]/95 px-4 py-3 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] hover:border-[#0f766e]/30 hover:shadow-[0_10px_24px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 lg:w-[340px] lg:shrink-0"
+          className="group flex w-full items-center gap-3 rounded-2xl border border-[#fff]/40 bg-[#fff]/95 px-4 py-3 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] hover:border-[#0f766e]/30 hover:shadow-[0_10px_24px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 sm:max-w-md"
         >
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0f766e]/10 text-[#0f766e]">
             <Presentation size={18} aria-hidden />
@@ -313,14 +180,8 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
           </span>
           <ArrowRight size={15} className="shrink-0 text-[#9ca3af] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0f766e]" aria-hidden />
         </Link>
-      ) : (
-        <p className="text-sm text-[#fff]/80">Chưa có buổi dạy nào trong 2 tuần tới.</p>
-      )}
-    </motion.section>
   );
 }
-
-/* ---------------------------------------------------------------- Thẻ bento */
 
 const TONE = {
   teal: { chip: "bg-[#0f766e]/10 text-[#0f766e]", bar: "#0f766e", glow: "rgba(15,118,110,0.14)" },
