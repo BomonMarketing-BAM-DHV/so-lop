@@ -3,7 +3,7 @@
 // (chữ gõ dần, nền vệt màu, nút tắt), 4 thẻ số liệu đếm lên, lịch dạy hôm nay dạng dòng thời gian, việc cần xử lý,
 // lịch 7 ngày tới. Dữ liệu thật: lecturer_agenda + my_task_deadlines + hạn nộp điểm + Việc của tôi (fetchAgendaAll) và my_today.
 // Chuyển động nhẹ, chỉ opacity / transform; máy bật "Giảm chuyển động" hoặc mức hiệu ứng Nhẹ / Tắt thì đứng yên.
-import { animate, motion, useMotionValue, useTransform } from "framer-motion";
+import { m as motion } from "framer-motion";
 import {
   ArrowRight,
   CalendarClock,
@@ -23,10 +23,10 @@ import { addDays, cmpSlotStart, shortDate, slotStartKey, todayVN } from "@/lib/s
 import { sb } from "@/lib/supabase/client";
 import { useAuth } from "./auth";
 import { UpcomingPanel } from "./calendar";
-import { useMotionLevel } from "./motion-landing";
 import { TODAY_KIND, type TodayRow } from "./today-panel";
 import { TodayTodos } from "./today-todos";
 import { Card, cx, Skeleton } from "./ui";
+import { CountUp, DUR, EASE, useMotionLevel } from "./ui/motion";
 
 const THU = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 
@@ -187,9 +187,9 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
   return (
     <motion.section
       aria-label="Lời chào"
-      initial={reduce ? false : { opacity: 0, y: 10 }}
+      initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: DUR.slow, ease: EASE }}
       className="flex flex-col gap-4 rounded-3xl border border-[#e4e4e0] bg-[linear-gradient(115deg,#ecfdf7_0%,#ffffff_55%)] px-5 py-4 sm:px-6 sm:py-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
     >
       <div className="min-w-0">
@@ -205,8 +205,8 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
         <div className="mt-3 flex min-h-9 flex-wrap gap-2">
           {loading ? (
             <>
-              <span className="inline-block h-9 w-44 animate-pulse rounded-full bg-[#16181d]/[0.06]" />
-              <span className="inline-block h-9 w-40 animate-pulse rounded-full bg-[#16181d]/[0.06]" />
+              <span className="inline-block h-9 w-44 shimmer rounded-full bg-[#16181d]/[0.06]" />
+              <span className="inline-block h-9 w-40 shimmer rounded-full bg-[#16181d]/[0.06]" />
             </>
           ) : (
             <>
@@ -223,7 +223,7 @@ function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today
 
       {/* Buổi dạy tiếp theo: bấm vào mở lớp */}
       {loading ? (
-        <span className="block h-[72px] w-full animate-pulse rounded-2xl bg-[#16181d]/[0.05] lg:w-[340px]" />
+        <span className="block h-[72px] w-full shimmer rounded-2xl bg-[#16181d]/[0.05] lg:w-[340px]" />
       ) : next ? (
         <Link
           href={sessionHref(next)}
@@ -318,7 +318,7 @@ function BentoCard({
       </span>
       <span className="mt-3 flex items-baseline gap-1.5">
         <span className="text-[44px] leading-none font-semibold tracking-[-0.04em] text-[#16181d] tabular-nums">
-          {value == null ? <span className="inline-block h-10 w-14 animate-pulse rounded-lg bg-[#16181d]/[0.06] align-middle" /> : <CountUp value={value} instant={reduce} />}
+          {value == null ? <span className="inline-block h-10 w-14 shimmer rounded-lg bg-[#16181d]/[0.06] align-middle" /> : <CountUp value={value} instant={reduce} />}
         </span>
         {unit && <span className="text-sm text-[#6b7280]">{unit}</span>}
       </span>
@@ -326,16 +326,16 @@ function BentoCard({
     </>
   );
   const cls = cx(
-    "spot group relative flex h-full flex-col overflow-hidden rounded-3xl border border-[#e4e4e0] bg-[#fff] p-5 transition-[border-color,box-shadow,transform] duration-300 hover:border-[#0f766e]/30 hover:shadow-[0_18px_40px_-12px_rgba(15,23,42,0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
+    "spot group relative flex h-full flex-col overflow-hidden rounded-3xl border border-[#e4e4e0] bg-[#fff] p-5 transition-[border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#0f766e]/30 hover:shadow-[var(--shadow-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
     href && "hover:-translate-y-0.5 motion-reduce:hover:translate-y-0",
   );
   const style = { "--spot": t.glow } as React.CSSProperties;
   return (
     <motion.div
       className={className}
-      initial={reduce ? false : { opacity: 0, y: 22, scale: 0.97 }}
+      initial={reduce ? false : { opacity: 0, y: 10, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.6, delay: 0.2 + i * 0.09, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: DUR.slow, delay: 0.06 + i * 0.04, ease: EASE }}
     >
       {href ? (
         <Link href={href} className={cls} style={style} onPointerMove={spotMove}>
@@ -348,20 +348,6 @@ function BentoCard({
       )}
     </motion.div>
   );
-}
-
-function CountUp({ value, instant }: { value: number; instant: boolean }) {
-  const mv = useMotionValue(instant ? value : 0);
-  const shown = useTransform(mv, (v) => Math.round(v));
-  useEffect(() => {
-    if (instant || value === 0) {
-      mv.set(value);
-      return;
-    }
-    const c = animate(mv, value, { duration: Math.min(1.2, 0.5 + value * 0.06), ease: [0.22, 1, 0.36, 1] });
-    return () => c.stop();
-  }, [mv, value, instant]);
-  return <motion.span>{shown}</motion.span>;
 }
 
 const DOW_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -384,7 +370,7 @@ function WeekBars({ days, counts, today }: { days: string[]; counts: number[] | 
                 style={{ height: `${counts ? Math.max(n ? (n / max) * 100 : 6, 6) : 6}%`, originY: 1 }}
                 initial={reduce ? false : { scaleY: 0 }}
                 animate={{ scaleY: 1 }}
-                transition={{ duration: 0.7, delay: 0.45 + i * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: DUR.slow, delay: 0.12 + i * 0.025, ease: EASE }}
               />
             </div>
             <span className={cx("text-[11px]", d === today ? "font-semibold text-[#0284c7]" : "text-[#6b7280]")}>{d === today ? "Nay" : DOW_SHORT[wd]}</span>
@@ -405,7 +391,7 @@ const PART = {
 /** Thanh chia phần việc tồn theo loại. */
 function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | null }) {
   const { reduce } = useMotionLevel();
-  if (!parts) return <span className="block h-2.5 w-full animate-pulse rounded-full bg-[#16181d]/[0.06]" />;
+  if (!parts) return <span className="block h-2.5 w-full shimmer rounded-full bg-[#16181d]/[0.06]" />;
   const total = parts.reduce((a, b) => a + b.n, 0);
   if (!total) return <p className="text-xs text-[#6b7280]">Không còn việc tồn.</p>;
   const shownParts = parts.filter((p) => p.n);
@@ -419,7 +405,7 @@ function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | nu
             style={{ width: `${(p.n / total) * 100}%`, background: PART[p.k].color, originX: 0 }}
             initial={reduce ? false : { scaleX: 0 }}
             animate={{ scaleX: 1 }}
-            transition={{ duration: 0.6, delay: 0.5 + i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: DUR.slow, delay: 0.16 + i * 0.04, ease: EASE }}
           />
         ))}
       </div>
@@ -439,7 +425,7 @@ function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | nu
 /** Đường hạn chót từng ngày, 14 ngày tới. */
 function Sparkline({ values }: { values: number[] | null }) {
   const { reduce } = useMotionLevel();
-  if (!values) return <span className="block h-10 w-full animate-pulse rounded-lg bg-[#16181d]/[0.06]" />;
+  if (!values) return <span className="block h-10 w-full shimmer rounded-lg bg-[#16181d]/[0.06]" />;
   const W = 160;
   const H = 44;
   const max = Math.max(1, ...values);
@@ -455,7 +441,7 @@ function Sparkline({ values }: { values: number[] | null }) {
             <stop offset="100%" stopColor="#e11d48" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <motion.path d={area} fill="url(#spark-fill)" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.9 }} />
+        <motion.path d={area} fill="url(#spark-fill)" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: DUR.slow, delay: 0.2 }} />
         <motion.path
           d={line}
           fill="none"
@@ -466,7 +452,7 @@ function Sparkline({ values }: { values: number[] | null }) {
           vectorEffect="non-scaling-stroke"
           initial={reduce ? false : { pathLength: 0 }}
           animate={{ pathLength: 1 }}
-          transition={{ duration: 1.1, delay: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: DUR.slow, delay: 0.14, ease: EASE }}
         />
       </svg>
       <div className="mt-1 flex justify-between text-[10px] text-[#9ca3af]">
@@ -484,8 +470,8 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
   if (items === null)
     return (
       <div className="space-y-2.5">
-        <span className="block h-14 w-full animate-pulse rounded-xl bg-[#16181d]/[0.06]" />
-        <span className="block h-14 w-full animate-pulse rounded-xl bg-[#16181d]/[0.06]" />
+        <span className="block h-14 w-full shimmer rounded-xl bg-[#16181d]/[0.06]" />
+        <span className="block h-14 w-full shimmer rounded-xl bg-[#16181d]/[0.06]" />
       </div>
     );
   if (items.length === 0)
@@ -509,9 +495,9 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
           <motion.li
             key={`${s.class_id}-${s.session_no}-${i}`}
             className="relative"
-            initial={reduce ? false : { opacity: 0, x: -12 }}
+            initial={reduce ? false : { opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.45, delay: 0.45 + i * 0.08 }}
+            transition={{ duration: DUR.slow, delay: 0.14 + Math.min(i, 5) * 0.04, ease: EASE }}
           >
             <span
               aria-hidden

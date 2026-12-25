@@ -4,6 +4,7 @@ import { IosViewport } from "@/components/ios-viewport";
 import { SwRegister } from "@/components/sw-register";
 import { UpdateBanner } from "@/components/update-banner";
 import { GalaxyBackground } from "@/components/ui";
+import { MotionProvider } from "@/components/ui/motion";
 import { FX_BOOT } from "@/lib/fx";
 import "./globals.css";
 
@@ -35,7 +36,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full text-slate-50">
         <GalaxyBackground />
-        <AuthProvider>{children}</AuthProvider>
+        <MotionProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </MotionProvider>
         <SwRegister />
         <UpdateBanner />
         <IosViewport />

@@ -292,6 +292,26 @@
   100% { box-shadow: 0 0 0 2px rgba(15, 118, 110, 0); }
 }
 
+/* =====================================================================
+   Bộ thiết kế chung (25/12/2026, thầy Kiên: "UI/UX cực đỉnh, kiểu motion site, vẫn nhanh").
+   Một bộ màu, bóng, bo góc, thời lượng chuyển động cho mọi trang. Code mới dùng các biến này
+   (var(--accent), var(--shadow-2), var(--ease-out)…) thay vì tự viết mã màu / thời gian.
+   Chuyển động: chỉ transform + opacity; trang dùng hằng ngày mỗi hiệu ứng ≤ 0,3 giây.
+   ===================================================================== */
+:root {
+  --ink: #16181d; --ink-2: #5b6168; --ink-3: #6b7280; --ink-4: #9ca3af;
+  --surface: #ffffff; --surface-2: #fafaf8; --canvas: #f7f7f5;
+  --line: #e4e4e0; --line-2: #d4d4ce;
+  --accent: #0f766e; --accent-hover: #115e59; --accent-soft: rgb(15 118 110 / 0.08); --accent-ring: rgb(15 118 110 / 0.35);
+  --radius: 1rem; --radius-lg: 1.5rem;
+  --shadow-1: 0 1px 2px rgb(15 23 42 / 0.04), 0 0 0 1px rgb(15 23 42 / 0.01);
+  --shadow-2: 0 1px 2px rgb(15 23 42 / 0.04), 0 10px 28px -14px rgb(15 23 42 / 0.16);
+  --shadow-3: 0 2px 4px rgb(15 23 42 / 0.04), 0 22px 44px -18px rgb(15 23 42 / 0.24);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-1: 120ms; --dur-2: 180ms; --dur-3: 260ms;
+}
+
 html { color-scheme: light; }
 /* Điện thoại: không bao giờ cho cả trang trượt ngang (iPhone kéo lệch cả màn hình khi có một dòng chữ quá dài).
    Bảng rộng vẫn cuộn ngang trong khung riêng của nó. */
@@ -308,24 +328,32 @@ body {
 
 /* ----- Vật liệu kính phản chiếu (Frosted Mirror) ----- */
 @utility mirror {
-  background-color: #ffffff;
-  border: 1px solid #e4e4e0;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
 }
-/* Kính tối đặc cho vùng dữ liệu dày (bảng điểm, lịch): chữ sắc nét, không mờ từng ô */
+/* Khung cho vùng dữ liệu dày (bảng điểm, lịch): chữ sắc nét, không bóng từng ô */
 @utility mirror-dense {
-  background-color: #ffffff;
-  border: 1px solid #e4e4e0;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+}
+/* Thẻ bấm được: rê chuột thì nổi lên 2px + bóng sâu hơn, nhấn thì lún lại. Chỉ máy có chuột mới nổi. */
+@utility lift {
+  transition: transform var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), border-color var(--dur-2);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { transform: translateY(-2px); box-shadow: var(--shadow-3); border-color: rgb(15 118 110 / 0.28); }
+  }
+  &:active { transform: translateY(0) scale(0.995); transition-duration: var(--dur-1); }
 }
 
 /* ----- Vùng bấm được (24/12/2026, thầy Kiên: "cho các khung để biết vùng chọn bấm") -----
    tap: ô bấm có khung (viền đặt ở class của từng chỗ), đổi màu mượt khi rê chuột, lún nhẹ khi nhấn, vòng sáng khi dùng bàn phím. */
 @utility tap {
   cursor: pointer;
-  transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, transform 120ms;
+  transition: background-color var(--dur-2), border-color var(--dur-2), color var(--dur-2), box-shadow var(--dur-2), transform var(--dur-1) var(--ease-out);
   &:active:not(:disabled) { transform: scale(0.97); }
-  &:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(15 118 110 / 0.35); }
+  &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
   &:disabled { cursor: not-allowed; }
 }
 @layer base {
@@ -348,6 +376,23 @@ body {
   z-index: 1;
 }
 .sheen:hover::after { animation: var(--animate-sheen); }
+
+/* Thẻ nghiêng 3D theo con trỏ (MirrorCard tilt): --rx / --ry do JS đặt, nổi lên khi rê chuột. Chỉ transform. */
+.tilt { transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), border-color var(--dur-2); }
+@media (hover: hover) and (pointer: fine) {
+  .tilt:hover { transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px); box-shadow: var(--shadow-3); border-color: rgb(15 118 110 / 0.28); }
+}
+html[data-fx="off"] .tilt, html[data-fx="lite"] .tilt { transform: none; }
+
+/* Khung xám giữ chỗ khi đang tải: vệt sáng quét ngang (transform, không vẽ lại nền) */
+.shimmer { position: relative; overflow: hidden; background-color: rgb(22 24 29 / 0.06); }
+.shimmer::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7), transparent);
+  transform: translateX(-100%); animation: shimmer 1.3s var(--ease-out) infinite;
+}
+@keyframes shimmer { to { transform: translateX(100%); } }
+html[data-fx="off"] .shimmer::after { animation: none; display: none; }
 
 /* Ô vừa lưu xong: viền xanh ngọc loé nhẹ */
 .cell-saved { animation: var(--animate-saved); }
@@ -424,16 +469,16 @@ html[data-fx="lite"] .meteor, html[data-fx="off"] :is(.planet, .meteor) { displa
 
 /* ----- Chuyển trang: nội dung hiện lên có chiều sâu (nghiêng nhẹ 3D → phẳng), các khối lần lượt xuất hiện ----- */
 @keyframes page-in {
-  from { opacity: 0; transform: perspective(1200px) translate3d(0, 14px, -24px) rotateX(4deg); }
+  from { opacity: 0; transform: perspective(1200px) translate3d(0, 10px, -16px) rotateX(2.5deg); }
   to { opacity: 1; transform: none; }
 }
-.page-enter { animation: page-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; transform-origin: 50% 0; }
-.page-enter > * > :nth-child(-n + 8):not([class*="animate-"]) { animation: fade-up 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.page-enter > * > :nth-child(2) { animation-delay: 50ms; }
-.page-enter > * > :nth-child(3) { animation-delay: 100ms; }
-.page-enter > * > :nth-child(4) { animation-delay: 150ms; }
-.page-enter > * > :nth-child(5) { animation-delay: 200ms; }
-.page-enter > * > :nth-child(n + 6) { animation-delay: 250ms; }
+.page-enter { animation: page-in 0.28s var(--ease-out) both; transform-origin: 50% 0; }
+.page-enter > * > :nth-child(-n + 8):not([class*="animate-"]) { animation: fade-up 0.26s var(--ease-out) both; }
+.page-enter > * > :nth-child(2) { animation-delay: 30ms; }
+.page-enter > * > :nth-child(3) { animation-delay: 60ms; }
+.page-enter > * > :nth-child(4) { animation-delay: 90ms; }
+.page-enter > * > :nth-child(5) { animation-delay: 120ms; }
+.page-enter > * > :nth-child(n + 6) { animation-delay: 150ms; }
 html[data-fx="lite"] .page-enter { animation-name: fade-in; }
 html[data-fx="lite"] .page-enter > * > *, html[data-fx="off"] .page-enter, html[data-fx="off"] .page-enter > * > * { animation: none; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -446,7 +491,7 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 
 
 /* Hộp thoại gốc của trình duyệt */
-dialog::backdrop { background: rgb(15 23 42 / 0.35); }
+dialog::backdrop { background: rgb(15 23 42 / 0.35); animation: fade-in 180ms ease-out; }
 
 /* Điện thoại: nền sao đứng yên và thẻ kính không làm mờ nền (mờ + nền chuyển động bắt máy vẽ lại
    mọi thẻ ở từng khung hình, làm trang chậm 2–4 giây trên iPhone). Màu nền thẻ đặc hơn một chút để giữ chất kính. */
@@ -489,8 +534,9 @@ dialog::backdrop { background: rgb(15 23 42 / 0.35); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
-  .sheen::after { display: none; }
+  .sheen::after, .shimmer::after { display: none; }
   .meteor { display: none; }
+  .tilt, .tilt:hover, .lift:hover { transform: none; }
 }
 
 /* =====================================================================
@@ -638,15 +684,15 @@ html[data-fx="off"] .shine-text { animation: none; }
    ===================================================================== */
 html.vt .page-enter { animation: none; }
 ::view-transition-group(app-header), ::view-transition-group(app-bottom-nav) { animation: none; z-index: 10; }
-::view-transition-old(.nav-forward) { --vt-slide: -64px; animation: 170ms ease-in both vt-fade reverse, 420ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide reverse; }
-::view-transition-new(.nav-forward) { --vt-slide: 64px; animation: 260ms ease-out 110ms both vt-fade, 460ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide; }
-::view-transition-old(.nav-back) { --vt-slide: 64px; animation: 170ms ease-in both vt-fade reverse, 420ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide reverse; }
-::view-transition-new(.nav-back) { --vt-slide: -64px; animation: 260ms ease-out 110ms both vt-fade, 460ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide; }
-::view-transition-old(.page-fade) { animation: 150ms ease-in both vt-fade reverse; }
-::view-transition-new(.page-fade) { animation: 280ms ease-out 90ms both vt-fade, 460ms cubic-bezier(0.22, 1, 0.36, 1) both vt-rise; }
+::view-transition-old(.nav-forward) { --vt-slide: -40px; animation: 120ms ease-in both vt-fade reverse, 260ms var(--ease-out) both vt-slide reverse; }
+::view-transition-new(.nav-forward) { --vt-slide: 40px; animation: 200ms ease-out 60ms both vt-fade, 280ms var(--ease-out) both vt-slide; }
+::view-transition-old(.nav-back) { --vt-slide: 40px; animation: 120ms ease-in both vt-fade reverse, 260ms var(--ease-out) both vt-slide reverse; }
+::view-transition-new(.nav-back) { --vt-slide: -40px; animation: 200ms ease-out 60ms both vt-fade, 280ms var(--ease-out) both vt-slide; }
+::view-transition-old(.page-fade) { animation: 120ms ease-in both vt-fade reverse; }
+::view-transition-new(.page-fade) { animation: 200ms ease-out 60ms both vt-fade, 280ms var(--ease-out) both vt-rise; }
 @keyframes vt-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes vt-slide { from { translate: var(--vt-slide) 0; } to { translate: 0 0; } }
-@keyframes vt-rise { from { translate: 0 16px; scale: 0.985; } to { translate: 0 0; scale: 1; } }
+@keyframes vt-rise { from { translate: 0 10px; scale: 0.99; } to { translate: 0 0; scale: 1; } }
 /* Mức hiệu ứng Nhẹ: chỉ mờ dần; Tắt / Giảm chuyển động: không chuyển cảnh */
 html[data-fx="lite"]::view-transition-old(*), html[data-fx="lite"]::view-transition-new(*) { animation: 180ms ease both vt-fade; }
 html[data-fx="lite"]::view-transition-old(*) { animation-direction: reverse; }

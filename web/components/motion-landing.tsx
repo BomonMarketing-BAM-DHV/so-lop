@@ -3,13 +3,13 @@
 // theo mẫu "hero" của MotionSites: chữ gõ dần, chọn việc bằng nút viên thuốc có hiệu ứng, nền chuyển động nhẹ, thanh trên trong suốt.
 // Nền không dùng video: chỉ vài vệt màu bằng radial-gradient (không blur, không canvas), máy tính có chuột thì nhích
 // theo con trỏ, điện thoại trôi chậm bằng CSS. Tắt chuyển động khi máy bật "Giảm chuyển động" hoặc mức hiệu ứng Tắt / Nhẹ.
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { ArrowRight, Check, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { APP_NAME } from "@/lib/brand";
-import { getFx } from "@/lib/fx";
 import { cx } from "./ui";
+import { useMotionLevel } from "./ui/motion";
 
 export type LandingProps<M extends string> = {
   /** Tên trang ở góc trái, vd "Cổng sinh viên" */
@@ -56,15 +56,7 @@ export function useTypewriter(text: string, speed = 45, startDelay = 500, instan
 }
 
 /** reduce: máy bật "Giảm chuyển động". still: thêm cả mức hiệu ứng Nhẹ / Tắt của máy (Cài đặt → Hiệu ứng) → nền đứng yên. */
-export function useMotionLevel() {
-  const reduce = useReducedMotion() ?? false;
-  const [calm, setCalm] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setCalm(getFx() !== "full"), 0);
-    return () => clearTimeout(t);
-  }, []);
-  return { reduce, still: reduce || calm };
-}
+export { useMotionLevel };
 
 export function MotionLanding<M extends string>(p: LandingProps<M>) {
   const { headline, tasks } = p;

@@ -1,7 +1,7 @@
 "use client";
 // Trang hỏi đáp công khai cho sinh viên cố vấn (0021). Không đăng nhập: câu hỏi của bạn được nhận ra bằng mã riêng
 // lưu trên máy này (localStorage), hoặc đường link có ?t=<mã> để mở trên máy khác. Không thấy câu hỏi của người khác.
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { AlertTriangle, CheckCircle2, ChevronDown, Copy, MessageCircle, Search, Send, Sparkles, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { filterFaqs, QA_STATUS_LABEL, rankFaqs, ticketKey, type QaFaq, type QaStatus } from "@/lib/qa";
