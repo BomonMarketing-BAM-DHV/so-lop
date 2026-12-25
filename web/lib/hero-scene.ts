@@ -8,16 +8,19 @@ import { sb } from "./supabase/client";
 /** Ảnh thật (Unsplash License: dùng miễn phí, kể cả thương mại, không cần xin phép). Ảnh tải thẳng từ CDN của Unsplash
  * (images.unsplash.com tự chọn AVIF / WebP và cỡ ảnh theo màn hình), không lưu trong repo. by = tác giả, ghi ở góc ảnh. */
 export const SCENES = [
-  { key: "dao-reu", name: "Đảo rêu giữa mây", photo: "photo-1583923569087-f3019fb975e5", by: "Till Rottmann", tint: "#5b7f6a", mist: true },
-  { key: "vu-tru", name: "Trái đất từ vũ trụ", photo: "photo-1643330683233-ff2ac89b002c", by: "Javier Miranda", tint: "#0b1026", mist: false },
-  { key: "nui", name: "Biển mây bình minh", photo: "photo-1772089003128-2092ae0191bf", by: "ki Zhang", tint: "#7c5a8a", mist: true },
-  { key: "bien", name: "Sóng biển hoàng hôn", photo: "photo-1793087091870-e69386d0d3f9", by: "Yue WU", tint: "#a0583a", mist: false },
-  { key: "cuc-quang", name: "Cực quang", photo: "photo-1485724417692-19b9fb72d5ce", by: "Jonatan Pie", tint: "#0f2a3f", mist: false },
+  { key: "dao-reu", name: "Đảo rêu giữa mây", photo: "photo-1583923569087-f3019fb975e5", by: "Till Rottmann", tint: "#5b7f6a", mist: true, fx: 0.5, fy: 0.55 },
+  { key: "vu-tru", name: "Trái đất từ vũ trụ", photo: "photo-1643330683233-ff2ac89b002c", by: "Javier Miranda", tint: "#0b1026", mist: false, fx: 0.55, fy: 0.35 },
+  { key: "nui", name: "Biển mây bình minh", photo: "photo-1772089003128-2092ae0191bf", by: "ki Zhang", tint: "#7c5a8a", mist: true, fx: 0.5, fy: 0.5 },
+  { key: "bien", name: "Sóng biển hoàng hôn", photo: "photo-1793087091870-e69386d0d3f9", by: "Yue WU", tint: "#a0583a", mist: false, fx: 0.5, fy: 0.55 },
+  { key: "cuc-quang", name: "Cực quang", photo: "photo-1485724417692-19b9fb72d5ce", by: "Jonatan Pie", tint: "#0f2a3f", mist: false, fx: 0.45, fy: 0.4 },
 ] as const;
 export type Scene = (typeof SCENES)[number];
 
 /** Đường dẫn ảnh theo bề rộng (CDN tự nén AVIF / WebP). */
 export const photoUrl = (photo: string, w: number) => `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=${w}&q=72`;
+/** Ảnh dọc cho điện thoại: cắt sẵn theo tỉ lệ 9:19 quanh điểm chính (fx, fy) của cảnh → nhẹ hơn, không trống nửa trên. */
+export const photoUrlPortrait = (s: { photo: string; fx: number; fy: number }, w: number) =>
+  `https://images.unsplash.com/${s.photo}?auto=format&fit=crop&crop=focalpoint&fp-x=${s.fx}&fp-y=${s.fy}&w=${w}&h=${Math.round((w * 19) / 9)}&q=70`;
 export type SceneKey = (typeof SCENES)[number]["key"];
 export type ScenePick = SceneKey | "auto";
 
