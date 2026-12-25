@@ -11,9 +11,9 @@ import { sb } from "@/lib/supabase/client";
 import { TodayTodos } from "./today-todos";
 import { Card, Skeleton } from "./ui";
 
-type TodayRow = { kind: "unmarked" | "request" | "ungraded" | "dispute"; class_id: string; section_code: string; course_name: string; n: number; ref_date: string | null };
+export type TodayRow = { kind: "unmarked" | "request" | "ungraded" | "dispute"; class_id: string; section_code: string; course_name: string; n: number; ref_date: string | null };
 
-const KIND = {
+export const TODAY_KIND = {
   unmarked: { icon: ClipboardCheck, tab: "diem-danh", text: (n: number) => `${n} buổi đã dạy chưa điểm danh`, tone: "text-amber-200" },
   request: { icon: Inbox, tab: "don", text: (n: number) => `${n} đơn chờ duyệt`, tone: "text-cyan-200" },
   ungraded: { icon: PenLine, tab: "bai-tap", text: (n: number) => `${n} bài nộp chưa chấm`, tone: "text-violet-200" },
@@ -96,7 +96,7 @@ export function TodayPanel({ refreshKey }: { refreshKey?: number }) {
             </li>
           ))}
           {rows.map((r) => {
-            const k = KIND[r.kind];
+            const k = TODAY_KIND[r.kind];
             if (!k) return null;
             return (
               <li key={`${r.kind}-${r.class_id}`}>

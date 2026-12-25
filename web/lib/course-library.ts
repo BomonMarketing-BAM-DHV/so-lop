@@ -1,0 +1,82 @@
+// Thư viện học phần (0045): slide, tài liệu theo buổi và bài tập mẫu dùng chung cho mọi lớp của một môn.
+// Phần không phụ thuộc trình duyệt (để kiểm thử): đường dẫn file, nhận buổi từ tên file, hạn nộp mặc định.
+import { safeFileName } from "./upload";
+import type { Store } from "./files";
+
+export type MaterialKind = "slide" | "tai_lieu" | "bai_tap";
+export type LibFile = { path: string; name: string; size: number; type?: string; store?: Store };
+export type MaterialTemplate = {
+  kind?: "individual" | "group_mid" | "group_final";
+  mode?: "file" | "form" | "offline";
+  is_graded?: boolean;
+  /** Hạn nộp mặc định: đầu buổi này (thường là buổi kế tiếp). */
+  due_session?: number | null;
+};
+export type Material = {
+  id: string;
+  course_id: string;
+  kind: MaterialKind;
+  session_no: number | null;
+  title: string;
+  description: string | null;
+  files: LibFile[];
+  url: string | null;
+  visible: boolean;
+  template: MaterialTemplate;
+  position: number;
+};
+
+export const MATERIAL_COLS = "id, course_id, kind, session_no, title, description, files, url, visible, template, position";
+export const KIND_NAME: Record<MaterialKind, string> = { slide: "Slide", tai_lieu: "Tài liệu", bai_tap: "Bài tập mẫu" };
+
+/** hp/<course_id>/<ngẫu nhiên>_<tên file> (luật quyền ở course_file_can_read / write). */
+export function courseFilePath(courseId: string, fileName: string, rand = Math.random().toString(36).slice(2, 10)) {
+  return `hp/${courseId}/${rand}_${safeFileName(fileName)}`;
+}
+
+/** Bucket Supabase dự phòng khi không qua R2: file thư viện ở `course-library`, file đề riêng của lớp ở `assignment-files`. */
+export function attachmentBucket(path: string): "course-library" | "assignment-files" {
+  return path.startsWith("hp/") ? "course-library" : "assignment-files";
+}
+
+/** "Buổi 03 - …", "buoi_3", "B3 - …", "Session 3" → 3. Không nhận ra → null. */
+export function sessionFromName(name: string): number | null {
+  const s = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  const m = s.match(/(?:^|[^a-z])(?:buoi|session|tuan|b)[\s._-]*0*(\d{1,2})(?!\d)/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 1 && n <= 60 ? n : null;
+}
+
+/** Tên hiển thị từ tên file: bỏ đuôi, đổi gạch dưới thành khoảng trắng. */
+export function titleFromName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return (dot > 0 ? name.slice(0, dot) : name).replace(/_+/g, " ").replace(/\s+/g, " ").trim() || name;
+}
+
+type Sess = { no: number; date: string | null; start_time?: string | null };
+type Sched = { weekday: number; start_time: string | null };
+
+/**
+ * Hạn nộp mặc định của bài mẫu ở một lớp: giờ bắt đầu buổi `due_session` (giờ riêng của buổi, không có thì giờ lịch
+ * cố định cùng thứ, không có nữa thì 07:00), giờ Việt Nam. Buổi chưa có ngày → null (để trống hạn).
+ */
+export function defaultDueAt(dueSession: number | null | undefined, sessions: Sess[], schedules: Sched[]): string | null {
+  if (!dueSession) return null;
+  const s = sessions.find((x) => x.no === dueSession);
+  if (!s?.date) return null;
+  const wd = new Date(`${s.date}T12:00:00+07:00`).getUTCDay();
+  const t = (s.start_time || schedules.find((c) => c.weekday === wd)?.start_time || schedules[0]?.start_time || "07:00").slice(0, 5);
+  return new Date(`${s.date}T${t}:00+07:00`).toISOString();
+}
+
+/** Ghép file slide thả vào với buổi: buổi đã có slide chưa có file thì gắn vào đó, còn lại tạo dòng mới. */
+export function planSlideUploads<F extends { name: string }>(files: F[], existing: Pick<Material, "id" | "kind" | "session_no" | "files">[]) {
+  const used = new Set<string>();
+  return files.map((file) => {
+    const no = sessionFromName(file.name);
+    const target = no == null ? undefined : existing.find((m) => m.kind === "slide" && m.session_no === no && m.files.length === 0 && !used.has(m.id));
+    if (target) used.add(target.id);
+    return { file, session_no: no, material_id: target?.id ?? null, title: titleFromName(file.name) };
+  });
+}

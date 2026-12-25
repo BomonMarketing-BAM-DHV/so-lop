@@ -9,6 +9,7 @@ import { orderAfterMove, renumberSteps, type Numbered } from "@/lib/assignment-o
 import { fmt } from "@/lib/grading/words";
 import { openStored, removeStored, storeFile, type Store } from "@/lib/files";
 import { assignmentFilePath } from "@/lib/upload";
+import { attachmentBucket } from "@/lib/course-library";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { n, type ClassRow, type Enrollment } from "@/lib/types";
@@ -40,7 +41,7 @@ export type Assignment = {
   /** File đề / tài liệu giảng viên đính kèm (0038); sinh viên tải được khi bài đã công bố. */
   attachments: FileRef[] | null;
 };
-export type FileRef = { path: string; name: string; size: number; type?: string; store?: Store };
+export type FileRef = { path: string; name: string; size: number; type?: string; store?: Store; added_at?: string };
 type Sub = {
   assignment_id: string;
   enrollment_id: string;
@@ -80,9 +81,9 @@ export function openFile(f: FileRef, download = false) {
   return openStored("submissions", f.path, f.store, f.name, download);
 }
 
-/** Mở file đề giảng viên đính vào bài tập (bucket riêng `assignment-files` khi không qua R2). */
+/** Mở file đề giảng viên đính vào bài tập (bucket riêng `assignment-files` khi không qua R2; file giao từ thư viện học phần ở `course-library`). */
 export function openAttachment(f: FileRef, download = false) {
-  return openStored("assignment-files", f.path, f.store, f.name, download);
+  return openStored(attachmentBucket(f.path), f.path, f.store, f.name, download);
 }
 
 /** Danh sách file đề, bấm để tải (dùng ở tab Bài tập và Cổng sinh viên). */
@@ -348,7 +349,9 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
         return setErr(viError(ea));
       }
       // file đã gỡ: xoá khỏi kho (lỗi thì bỏ qua, sinh viên cũng không mở được nữa vì không còn trong danh sách)
-      if (removed.length) await removeStored("assignment-files", removed.map((x) => ({ key: x.path, store: x.store }))).catch(() => undefined);
+      // file dùng chung của thư viện học phần (hp/…) chỉ gỡ khỏi bài, không xoá khỏi thư viện
+      const own = removed.filter((x) => !x.path.startsWith("hp/"));
+      if (own.length) await removeStored("assignment-files", own.map((x) => ({ key: x.path, store: x.store }))).catch(() => undefined);
     }
     const now = initial ? all : [...all, { id, no: free }];
     const e2 = await applyOrder(now, orderAfterMove(now, id, wantNo));
@@ -618,9 +621,16 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
                       {a.mode === "file" ? (
                         <div className="flex flex-col gap-0.5">
                           {(s?.files ?? []).map((f) => (
-                            <button key={f.path} onClick={() => openFile(f).catch((x) => setErr(viError(x)))} className="inline-flex max-w-56 items-center gap-1 truncate text-left text-xs text-cyan-300 hover:underline" title={f.name}>
-                              <Paperclip size={12} className="shrink-0" /> <span className="truncate">{f.name}</span>
-                            </button>
+                            <span key={f.path} className="flex flex-col items-start">
+                              <button onClick={() => openFile(f).catch((x) => setErr(viError(x)))} className="inline-flex max-w-56 items-center gap-1 truncate text-left text-xs text-cyan-300 hover:underline" title={f.name}>
+                                <Paperclip size={12} className="shrink-0" /> <span className="truncate">{f.name}</span>
+                              </button>
+                              {f.added_at && (
+                                <span className={cx("text-[11px] tabular-nums", a.due_at && new Date(f.added_at) > new Date(a.due_at) ? "text-amber-200" : "text-slate-400")}>
+                                  Bổ sung {vnDateTime(f.added_at)}{a.due_at && new Date(f.added_at) > new Date(a.due_at) ? " (sau hạn)" : ""}
+                                </span>
+                              )}
+                            </span>
                           ))}
                         </div>
                       ) : s?.form_answers ? (

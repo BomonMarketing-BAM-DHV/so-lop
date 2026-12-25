@@ -1,9 +1,9 @@
 "use client";
-import { ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, ListChecks, Megaphone, Presentation, Settings, Sheet, Sun, UserCheck, Users, UsersRound } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ArrowLeft, BadgeCheck, CalendarDays, ChevronDown, FileText, Inbox, LayoutList, Library, ListChecks, Megaphone, Phone, Presentation, Settings, Sheet, Sun, UserCheck, Users, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
-import { dmy, scheduleSummary } from "@/lib/schedule";
+import { dmy, scheduleSummary, todayVN } from "@/lib/schedule";
 import type { ClassRow, Enrollment, GradeRow, Group, ScheduleRow } from "@/lib/types";
 import { SEM_KEY } from "./class-hub";
 import { AssignmentsTab } from "./assignments-tab";
@@ -12,6 +12,7 @@ import { ConfirmTab } from "./confirm-tab";
 import { GradeGrid } from "./grade-grid";
 import { RequestsTab } from "./requests-tab";
 import { SessionsTab } from "./sessions-tab";
+import { CourseLibraryTab } from "./course-library-tab";
 import { PresentationsTab } from "./presentations-tab";
 import { PostsTab } from "./class-posts";
 import { ProgressTab } from "./class-progress";
@@ -27,6 +28,9 @@ import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
 import { HocGhepBadge, HocGhepCard } from "./hoc-ghep";
 import { loadHocGhep, type HocGhep } from "@/lib/hoc-ghep";
+import { AttendanceCell, useClassAtt, type AttWarn } from "./attendance-strip";
+import { absencesLeft, attSortValue, readPhonePref, summarize, writePhonePref, type AttSummary } from "@/lib/att-summary";
+import { withDefaults } from "@/lib/grading/config";
 import { Badge, Button, Card, cx, ErrorText, Spinner } from "./ui";
 
 type Cls = ClassRow & {
@@ -35,7 +39,7 @@ type Cls = ClassRow & {
 };
 const TABS = CLASS_TABS;
 const TAB_ICONS: Record<string, typeof Users> = {
-  "hom-nay": Sun, nhom: UsersRound, diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "thuyet-trinh": Presentation, "bang-tin": Megaphone, "bai-tap": FileText,
+  "hom-nay": Sun, nhom: UsersRound, diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "hoc-lieu": Library, "thuyet-trinh": Presentation, "bang-tin": Megaphone, "bai-tap": FileText,
   don: Inbox, "xac-nhan": BadgeCheck, "tien-trinh": ListChecks, "muc-rieng": LayoutList, "cai-dat": Settings,
 };
 
@@ -71,6 +75,41 @@ export function ClassView({ classId }: { classId: string }) {
   const tabPrefs = useTabPrefs();
   const [editTabs, setEditTabs] = useState(false);
   const accounts = useAccounts(classId, tab === "sv" ? enrollments.length : -1);
+
+  // Tab Sinh viên: cột Chuyên cần (dãy chấm theo buổi). Bạn học ghép ở lớp khác lấy điểm danh ở lớp đó.
+  const attSource = useCallback((id: string) => {
+    const h = hocGhep.get(id);
+    return h?.role === "home" ? { classId: h.otherClassId, enrollmentId: h.otherEnrollmentId } : { classId, enrollmentId: id };
+  }, [hocGhep, classId]);
+  const attClassIds = useMemo(() => [classId, ...[...hocGhep.values()].filter((h) => h.role === "home").map((h) => h.otherClassId)], [classId, hocGhep]);
+  const classAtt = useClassAtt(attClassIds, tab === "sv" && enrollments.length > 0);
+  const attSummary = useMemo(() => {
+    const m = new Map<string, AttSummary>();
+    if (!classAtt.map) return m;
+    const today = todayVN();
+    for (const e of enrollments) {
+      const src = attSource(e.id);
+      const a = classAtt.map.get(src.classId);
+      if (a) m.set(e.id, summarize(a, src.enrollmentId, today));
+    }
+    return m;
+  }, [classAtt.map, enrollments, attSource]);
+  const [svSort, setSvSort] = useState<"code" | "att-asc" | "att-desc">("code");
+  const svRows = useMemo(() => {
+    if (svSort === "code") return enrollments;
+    const dir = svSort === "att-asc" ? 1 : -1;
+    return [...enrollments].sort((a, b) => {
+      const x = attSortValue(attSummary.get(a.id)), y = attSortValue(attSummary.get(b.id));
+      if (x === y) return byCode(a, b);
+      if (!Number.isFinite(x)) return 1; // chưa có buổi nào: luôn ở cuối
+      if (!Number.isFinite(y)) return -1;
+      return (x - y) * dir;
+    });
+  }, [enrollments, attSummary, svSort]);
+  // Cột SĐT: mặc định ẩn khi cả lớp không có số; thầy bật / tắt, lưu theo lớp trên trình duyệt này.
+  const [phonePref, setPhonePref] = useState<boolean | null>(() => (typeof window === "undefined" ? null : readPhonePref(classId)));
+  const hasPhone = enrollments.some((e) => e.students.phone);
+  const showPhone = phonePref ?? hasPhone;
 
   const reloadGrades = useCallback(async () => {
     const { data, error } = await sb().from("v_grades").select("*").eq("class_id", classId);
@@ -138,6 +177,22 @@ export function ClassView({ classId }: { classId: string }) {
   if (loading) return <Spinner />;
   if (!cls) return <ErrorText>{err || "Không tìm thấy lớp, hoặc thầy không có quyền xem lớp này."}</ErrorText>;
 
+  // Cảnh báo vắng: theo trạng thái chuyên cần của Bảng điểm (ngưỡng "rớt" trong Cài đặt điểm của lớp).
+  const gcfg = withDefaults(cls.grading);
+  const attWarn = (id: string): AttWarn => {
+    const g = grades.get(id);
+    if (!g) return null;
+    const absent = Number(g.absent_n), ok = Number(g.absent_ok), ko = Number(g.absent_ko);
+    const why = `Vắng ${absent} buổi (${ok} có phép, ${ko} không phép). Vắng từ ${Math.round(gcfg.rot * 100)}% số buổi là rớt môn.`;
+    if (g.attendance_status === "Rớt môn") return { tone: "rose", text: "Vắng quá ngưỡng", detail: why };
+    if (hocGhep.get(id)?.role === "home") return null; // ngưỡng theo lớp học ghép, không tính lại ở đây
+    const left = absencesLeft(absent, gcfg.mau_so === "marked" ? g.sessions_held : cls.session_total, gcfg.rot);
+    return left === 1 ? { tone: "amber", text: "Vắng thêm 1 buổi là rớt", detail: why } : null;
+  };
+  const warnCounts = enrollments.map((e) => attWarn(e.id)?.tone);
+  const overLimit = warnCounts.filter((t) => t === "rose").length;
+  const nearLimit = warnCounts.filter((t) => t === "amber").length;
+
   return (
     <div className="space-y-4">
       <div className="space-y-2">
@@ -198,8 +253,9 @@ export function ClassView({ classId }: { classId: string }) {
       )}
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={attEnrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
+      {tab === "hoc-lieu" && <CourseLibraryTab cls={cls} />}
       {tab === "thuyet-trinh" && (
-        <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} />
+        <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} onPortal={savePortal} />
       )}
       {tab === "bang-tin" && <PostsTab cls={cls} />}
       {tab === "muc-rieng" && <ClassSectionsTab classId={cls.id} />}
@@ -224,10 +280,34 @@ export function ClassView({ classId }: { classId: string }) {
       {tab === "sv" && <ErrorText>{accounts.err}</ErrorText>}
       {tab === "sv" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="min-w-0 space-y-2">
+          {enrollments.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+              {overLimit > 0 && <Badge tone="rose">{overLimit} bạn vắng quá ngưỡng</Badge>}
+              {nearLimit > 0 && <Badge tone="amber">{nearLimit} bạn vắng thêm 1 buổi là rớt</Badge>}
+              {classAtt.err != null && <span className="text-rose-300">Chưa đọc được điểm danh: {viError(classAtt.err)}</span>}
+              <span className="ml-auto flex items-center gap-2">
+                <label className="flex items-center gap-1 sm:hidden">
+                  <span className="text-slate-400">Sắp xếp</span>
+                  <select value={svSort} onChange={(ev) => setSvSort(ev.target.value as typeof svSort)}
+                    className="min-h-9 rounded-lg bg-white/[0.04] px-2 text-xs text-slate-100 ring-1 ring-inset ring-white/10">
+                    <option value="code">MSSV</option>
+                    <option value="att-asc">Chuyên cần thấp trước</option>
+                    <option value="att-desc">Chuyên cần cao trước</option>
+                  </select>
+                </label>
+                <button type="button" onClick={() => { writePhonePref(classId, !showPhone); setPhonePref(!showPhone); }}
+                  aria-pressed={showPhone}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs text-slate-200 ring-1 ring-inset ring-white/15 hover:bg-white/[0.05]">
+                  <Phone size={13} aria-hidden /> {showPhone ? "Ẩn SĐT" : "Hiện SĐT"}
+                </button>
+              </span>
+            </div>
+          )}
           {/* Điện thoại: danh sách thẻ, không phải kéo ngang bảng */}
           <Card dense className="overflow-hidden sm:hidden">
             <ul className="divide-y divide-white/[0.06]">
-              {enrollments.map((e, i) => (
+              {svRows.map((e, i) => (
                 <li key={e.id} className="flex items-start gap-3 px-3 py-2.5">
                   <span className="w-6 shrink-0 pt-0.5 text-right text-xs text-slate-400 tabular-nums">{i + 1}</span>
                   <div className="min-w-0 flex-1">
@@ -235,8 +315,9 @@ export function ClassView({ classId }: { classId: string }) {
                     {hocGhep.has(e.id) && <div className="mt-0.5"><HocGhepBadge h={hocGhep.get(e.id)} /></div>}
                     <div className="flex flex-wrap gap-x-2 text-xs text-slate-400">
                       <span className="font-mono">{e.students.student_code}</span>
-                      {e.students.phone && <a href={`tel:${e.students.phone}`} className="text-cyan-300">{e.students.phone}</a>}
+                      {showPhone && e.students.phone && <a href={`tel:${e.students.phone}`} className="text-cyan-300">{e.students.phone}</a>}
                     </div>
+                    <div className="mt-1"><AttendanceCell s={attSummary.get(e.id)} warn={attWarn(e.id)} compact /></div>
                     <div className="mt-1.5"><AccountCell e={e} activated={accounts.acc.get(e.id)} onReset={accounts.load} onError={accounts.setErr} /></div>
                   </div>
                 </li>
@@ -246,37 +327,52 @@ export function ClassView({ classId }: { classId: string }) {
           </Card>
           <Card dense className="hidden overflow-hidden sm:block">
             <div className="max-h-[70dvh] overflow-auto">
-              <table className="w-full min-w-[34rem] text-sm">
-                <thead className="sticky top-0 bg-galaxy-panel text-left text-xs text-slate-300">
+              <table className="w-full min-w-[46rem] text-sm">
+                <thead className="sticky top-0 z-10 bg-galaxy-panel text-left text-xs text-slate-300">
                   <tr>
                     <th className="px-3 py-2">#</th>
-                    <th className="px-3 py-2">MSSV</th>
+                    <th className="px-3 py-2">
+                      <button type="button" onClick={() => setSvSort("code")} className={cx("inline-flex items-center gap-1", svSort === "code" && "text-slate-50")}>MSSV</button>
+                    </th>
                     <th className="px-3 py-2">Họ tên</th>
+                    <th className="px-3 py-2">
+                      <button type="button" title="Bấm để sắp xếp theo tỉ lệ có mặt"
+                        onClick={() => setSvSort((v) => (v === "att-asc" ? "att-desc" : v === "att-desc" ? "code" : "att-asc"))}
+                        className={cx("inline-flex items-center gap-1", svSort !== "code" && "text-slate-50")}>
+                        Chuyên cần
+                        {svSort === "att-asc" ? <ArrowUp size={12} aria-label="thấp trước" /> : svSort === "att-desc" ? <ArrowDown size={12} aria-label="cao trước" /> : <ArrowUpDown size={12} className="opacity-60" aria-hidden />}
+                      </button>
+                    </th>
                     <th className="px-3 py-2">Cổng sinh viên</th>
-                    <th className="px-3 py-2">SĐT</th>
+                    {showPhone && <th className="px-3 py-2">SĐT</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {enrollments.map((e, i) => (
-                    <tr key={e.id} className="border-t border-white/[0.06]">
+                  {svRows.map((e, i) => {
+                    const w = attWarn(e.id);
+                    return (
+                    <tr key={e.id} className={cx("border-t border-white/[0.06] align-top", w?.tone === "rose" && "bg-rose-500/[0.06]")}>
                       <td className="px-3 py-1.5 text-slate-400 tabular-nums">{i + 1}</td>
                       <td className="px-3 py-1.5 font-mono text-xs">{e.students.student_code}</td>
                       <td className="px-3 py-1.5">{e.students.full_name}{hocGhep.has(e.id) && <> <HocGhepBadge h={hocGhep.get(e.id)} /></>}</td>
+                      <td className="w-[15rem] px-3 py-1.5"><AttendanceCell s={attSummary.get(e.id)} warn={w} /></td>
                       <td className="px-3 py-1">
                         <AccountCell e={e} activated={accounts.acc.get(e.id)} onReset={accounts.load} onError={accounts.setErr} />
                       </td>
-                      <td className="px-3 py-1.5 text-slate-300">{e.students.phone}</td>
+                      {showPhone && <td className="px-3 py-1.5 text-slate-300">{e.students.phone}</td>}
                     </tr>
-                  ))}
+                    );
+                  })}
                   {enrollments.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="p-6 text-center text-slate-400">Chưa có sinh viên.</td>
+                      <td colSpan={showPhone ? 6 : 5} className="p-6 text-center text-slate-400">Chưa có sinh viên.</td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
           </Card>
+          </div>
           <div className="space-y-4">
           <Card className="h-fit p-4">
             <h3 className="mb-3 font-semibold">Nhập thêm từ Excel/CSV</h3>

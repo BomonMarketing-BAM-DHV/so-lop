@@ -4,7 +4,7 @@
 // chưa có → dùng Supabase Storage như trước. File cũ trên Supabase vẫn mở được (store khác "r2").
 import { sb } from "@/lib/supabase/client";
 
-export type Bucket = "submissions" | "department" | "evidence" | "assignment-files";
+export type Bucket = "submissions" | "department" | "evidence" | "assignment-files" | "course-library";
 export type Store = "r2" | "supabase";
 
 let r2Flag: Promise<boolean> | null = null;

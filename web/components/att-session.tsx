@@ -3,8 +3,11 @@
 // thanh tóm tắt đếm từng trạng thái (bấm để lọc, đồng thời là chú thích), nút "Còn lại có mặt" nổi bật.
 // Trên điện thoại nút hiện chữ tắt (CM, VKP…), từ màn hình vừa trở lên hiện đủ nhãn.
 // Đơn trễ / sớm / xin phép của buổi này hiện ngay trên dòng của bạn đó, duyệt được tại chỗ.
+// Mẫu nhiều cột (24/12/2026, theo ý thầy Kiên): các cột cùng loại xếp chồng thành một khối (vd Điểm danh 1 / Điểm danh 2
+// một khối, Hoạt động 1 / Hoạt động 2 khối kế bên, Ghi chú bên phải). Nhãn cùng độ rộng, nút cùng loại cùng độ rộng,
+// nên từ màn hình sm trở lên các nút thẳng hàng tuyệt đối giữa các bạn.
 import { CheckCheck, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { attCols, COLOR_CLS, markKey, NOTE_MAX, optionOf, shortLabel as short, type MarkMap, type TrackerCol, type TrackerConfig } from "@/lib/tracker";
 import type { Enrollment } from "@/lib/types";
 import type { SessionRow } from "./attendance-tab";
@@ -54,6 +57,19 @@ export function SessionSheet({ cfg, session, enrollments, marks, qrSrc, reqs, ab
     return (marks.get(markKey(sid, e.id, main.id)) ?? "none") === filter;
   });
 
+  // Gom cột theo loại (trạng thái, mức, ghi chú) theo thứ tự xuất hiện; mỗi khối xếp chồng các cột cùng loại.
+  const aligned = cfg.cols.length > 1;
+  const blocks = useMemo(() => {
+    const out: { kind: TrackerCol["kind"]; cols: TrackerCol[]; slots: number }[] = [];
+    for (const c of cfg.cols) {
+      let b = out.find((x) => x.kind === c.kind);
+      if (!b) out.push((b = { kind: c.kind, cols: [], slots: 0 }));
+      b.cols.push(c);
+      b.slots = Math.max(b.slots, c.options?.length ?? 0);
+    }
+    return out;
+  }, [cfg.cols]);
+
   const firstPresent = (c: TrackerCol) => c.options!.find((o) => o.present) ?? c.options![0];
   const rest = (c: TrackerCol) => enrollments.filter((e) => !marks.has(markKey(sid, e.id, c.id)));
 
@@ -94,7 +110,7 @@ export function SessionSheet({ cfg, session, enrollments, marks, qrSrc, reqs, ab
           const unmarked = main && !marks.has(markKey(sid, e.id, main.id));
           return (
             <li key={e.id} className={cx("flex flex-col gap-2 px-3 py-2 lg:flex-row lg:items-center", unmarked && "bg-amber-500/[0.04]")}>
-              <div className="flex min-w-0 items-start gap-2 lg:w-72 lg:shrink-0">
+              <div className={cx("flex min-w-0 items-start gap-2 lg:shrink-0", aligned ? "lg:w-56" : "lg:w-72")}>
                 <span className="w-7 shrink-0 pt-0.5 text-right text-xs tabular-nums text-slate-400">{i + 1}</span>
                 <div className="min-w-0">
                   <div className="truncate font-medium">{e.students.full_name}</div>
@@ -116,12 +132,25 @@ export function SessionSheet({ cfg, session, enrollments, marks, qrSrc, reqs, ab
                   ))}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-9 lg:pl-0">
-                {cfg.cols.map((c) => (
-                  <ColPicker key={c.id} col={c} showLabel={cfg.cols.length > 1} value={marks.get(markKey(sid, e.id, c.id))} who={e.students.full_name}
-                    onSet={(v) => onSave([{ s: sid, e: e.id, c: c.id, v }])} />
-                ))}
-              </div>
+              {aligned ? (
+                <div className="flex flex-wrap items-start gap-x-4 gap-y-2 pl-9 lg:pl-0">
+                  {blocks.map((b) => (
+                    <div key={b.kind} className="flex w-full flex-col gap-1.5 sm:w-auto">
+                      {b.cols.map((c) => (
+                        <ColPicker key={c.id} col={c} showLabel slots={b.slots} value={marks.get(markKey(sid, e.id, c.id))} who={e.students.full_name}
+                          onSet={(v) => onSave([{ s: sid, e: e.id, c: c.id, v }])} />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-9 lg:pl-0">
+                  {cfg.cols.map((c) => (
+                    <ColPicker key={c.id} col={c} showLabel={false} value={marks.get(markKey(sid, e.id, c.id))} who={e.students.full_name}
+                      onSet={(v) => onSave([{ s: sid, e: e.id, c: c.id, v }])} />
+                  ))}
+                </div>
+              )}
             </li>
           );
         })}
@@ -143,21 +172,33 @@ function Chip({ on, onClick, label, code, color, n, warn }: { on: boolean; onCli
   );
 }
 
+// Canh thẳng hàng (từ màn hình sm): nhãn rộng LABEL_W, nút trạng thái rộng BTN_W.state, nút mức rộng BTN_W.level,
+// mỗi dòng của khối rộng = nhãn + `slots` nút (slots = số lựa chọn nhiều nhất trong khối). Ô ghi chú rộng BTN_W.note,
+// nhãn "Ghi chú" chỉ để đọc màn hình (đã có chữ gợi ý trong ô).
+const LABEL_W = "4.5rem";
+const BTN_W = { state: "7rem", level: "6.25rem", note: "9rem" } as const;
+const GAP = "0.25rem";
+
 /** Một cột của 1 bạn: nút cho từng lựa chọn (bấm lại lựa chọn đang chọn = bỏ trống), hoặc ô ghi chú. */
-function ColPicker({ col, value, who, showLabel, onSet }: { col: TrackerCol; value: string | undefined; who: string; showLabel: boolean; onSet: (v: string | null) => void }) {
-  const head = showLabel && <span className="w-full whitespace-nowrap text-[11px] text-slate-400 sm:mr-1 sm:w-auto">{col.label}</span>;
+
+function ColPicker({ col, value, who, showLabel, slots = 0, onSet }: { col: TrackerCol; value: string | undefined; who: string; showLabel: boolean; slots?: number; onSet: (v: string | null) => void }) {
+  const al = showLabel;
+  const head = showLabel && <span className="w-full whitespace-nowrap text-[11px] text-slate-400 sm:w-[var(--lw)] sm:shrink-0">{col.label}</span>;
+  const vars = al
+    ? ({ "--lw": LABEL_W, "--bw": BTN_W[col.kind], "--gw": `calc(${LABEL_W} + ${Math.max(1, slots)} * (${BTN_W[col.kind]} + ${GAP}))` } as CSSProperties)
+    : undefined;
   if (col.kind === "note")
     return (
-      <label className="flex w-full flex-wrap items-center gap-1 sm:w-auto">
-        {head}
+      <label style={vars} className={cx("flex w-full flex-wrap items-center gap-1", al ? "sm:flex-nowrap sm:w-auto" : "sm:w-auto")}>
+        {al ? <span className="w-full whitespace-nowrap text-[11px] text-slate-400 sm:sr-only">{col.label}</span> : head}
         <Input key={value ?? ""} defaultValue={value ?? ""} maxLength={NOTE_MAX} aria-label={`${col.label}: ${who}`} placeholder="Ghi chú"
-          className="h-9 w-40 px-2 py-1 text-xs"
+          className={cx("h-9 w-40 px-2 py-1 text-xs", al && "sm:w-[var(--bw)]")}
           onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== (value ?? "")) onSet(v || null); }} />
       </label>
     );
   const cur = optionOf(col, value);
   return (
-    <div className="flex w-full flex-wrap items-center gap-1 sm:w-auto" role="group" aria-label={`${col.label}: ${who}`}>
+    <div style={vars} className={cx("flex w-full flex-wrap items-center gap-1", al ? "sm:w-[var(--gw)] sm:flex-nowrap" : "sm:w-auto")} role="group" aria-label={`${col.label}: ${who}`}>
       {head}
       {col.options!.map((o) => {
         const on = cur?.v === o.v;
@@ -165,6 +206,7 @@ function ColPicker({ col, value, who, showLabel, onSet }: { col: TrackerCol; val
           <button key={o.v} onClick={() => onSet(on ? null : o.v)} aria-pressed={on} title={o.label}
             aria-label={`${col.label}: ${o.label}`}
             className={cx("tap inline-flex h-9 min-w-[2.75rem] items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold",
+              al && "sm:w-[var(--bw)] sm:shrink-0 sm:whitespace-nowrap sm:px-1",
               on ? cx(COLOR_CLS[o.color], "border-transparent shadow-sm") : "border-white/25 bg-white/[0.02] text-slate-300 hover:border-[#0f766e]/55")}>
             {col.kind === "level" ? (
               <>

@@ -9,7 +9,7 @@ describe("nhóm việc của trang lớp", () => {
     const tabs = CLASS_GROUPS.flatMap((g) => g.tabs);
     expect(new Set(tabs).size).toBe(tabs.length);
     expect([...tabs].sort()).toEqual([...ALL].sort());
-    expect(ALL).toHaveLength(14);
+    expect(ALL).toHaveLength(15);
     expect(groupOf("thuyet-trinh")).toBe("len-lop");
     expect(groupOf("nhom")).toBe("sv");
     expect(groupOf("la")).toBe("hom-nay");

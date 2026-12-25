@@ -392,8 +392,8 @@ function GroupCard({ cls, kind, title, open }: { cls: MyClass; kind: "TT" | "CK"
         <>
           <div className="mt-1 text-sm text-slate-300">
             <Badge tone={kind === "TT" ? "violet" : "cyan"}>{m[0].group_name}</Badge>
-            {m[0].topic && cls.portal?.show_topics !== false && <span className="ml-2">Đề tài: {m[0].topic}</span>}
           </div>
+          <GroupTopic cls={cls} kind={kind} groupId={m[0].group_id} topic={m[0].topic} onSaved={(t) => setM((xs) => (xs ?? []).map((x) => ({ ...x, topic: t })))} />
           <ul className="mt-3 space-y-1.5">
             {m.map((x) => (
               <li key={x.enrollment_id} className="flex items-center gap-2 text-sm">
@@ -428,6 +428,57 @@ function GroupCard({ cls, kind, title, open }: { cls: MyClass; kind: "TT" | "CK"
         </>
       )}
     </Card>
+  );
+}
+
+/** Tên đề tài của nhóm (0042): bạn nào trong nhóm cũng ghi / sửa được, trừ khi giảng viên đã giao đề tài
+ *  hoặc khoá việc ghi tên (portal.topic_lock). Giảng viên thấy ngay ở tab Thuyết trình. */
+function GroupTopic({ cls, kind, groupId, topic, onSaved }: { cls: MyClass; kind: "TT" | "CK"; groupId: string; topic: string | null; onSaved: (t: string | null) => void }) {
+  const [byStudent, setByStudent] = useState<boolean | null>(null);
+  const [draft, setDraft] = useState(topic ?? "");
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const locked = cls.portal?.topic_lock === true;
+  const hidden = cls.portal?.show_topics === false;
+  const load = useCallback(async () => {
+    const { data } = await sb().from("class_groups").select("detail").eq("id", groupId).maybeSingle();
+    setByStudent((data?.detail as Record<string, unknown> | null)?.topic_by === "sv");
+  }, [groupId]);
+  useLoad(load);
+
+  const fromTeacher = !!topic?.trim() && byStudent === false;
+  const canEdit = !locked && !fromTeacher && byStudent !== null;
+
+  async function save() {
+    setErr("");
+    setInfo("");
+    setBusy(true);
+    const { data, error } = await sb().rpc("set_my_group_topic", { p_class: cls.class_id, p_kind: kind, p_topic: draft });
+    setBusy(false);
+    if (error) return setErr(viError(error));
+    const t = (data as string | null) ?? null;
+    setDraft(t ?? "");
+    setByStudent(t != null);
+    onSaved(t);
+    setInfo(t ? "Đã lưu tên đề tài của nhóm. Giảng viên đã thấy tên này." : "Đã xoá tên đề tài của nhóm.");
+  }
+
+  if (!canEdit) {
+    if (hidden || !topic) return null;
+    return <div className="mt-2 text-sm text-slate-300">Đề tài: {topic}</div>;
+  }
+  return (
+    <div className="mt-3 space-y-2">
+      <Field label="Tên đề tài của nhóm" hint="Bạn nào trong nhóm cũng ghi / sửa được. Để trống rồi bấm Lưu để xoá.">
+        <Input value={draft} maxLength={200} placeholder="Ví dụ: Phân tích content mix fanpage Highlands Coffee" onChange={(e) => setDraft(e.target.value)} />
+      </Field>
+      <ErrorText>{err}</ErrorText>
+      <Notice>{info}</Notice>
+      <Button variant="secondary" onClick={save} disabled={busy || draft.trim() === (topic ?? "").trim()}>
+        <Send size={16} /> {busy ? "Đang lưu…" : "Lưu tên đề tài"}
+      </Button>
+    </div>
   );
 }
 

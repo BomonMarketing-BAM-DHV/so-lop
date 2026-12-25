@@ -492,3 +492,165 @@ dialog::backdrop { background: rgb(15 23 42 / 0.35); }
   .sheen::after { display: none; }
   .meteor { display: none; }
 }
+
+/* =====================================================================
+   Trang mở đầu Cổng sinh viên (/sv, 24/12/2026, phong cách mẫu MotionSites).
+   Nền: 3 vệt màu bằng radial-gradient (không filter blur, không canvas) → nhẹ trên điện thoại.
+   --mx / --my (−0.5 → 0.5) do JS đặt theo con trỏ trên máy có chuột.
+   ===================================================================== */
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+.animate-blink { animation: blink 1s step-end infinite; }
+
+.sv-backdrop { --mx: 0; --my: 0; }
+.sv-blob {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+  transition: translate 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sv-blob-a {
+  width: 70vmax; height: 70vmax; right: -22vmax; top: -20vmax;
+  background: radial-gradient(closest-side, rgba(15, 118, 110, 0.20), rgba(15, 118, 110, 0) 70%);
+  translate: calc(var(--mx) * -60px) calc(var(--my) * -40px);
+  animation: sv-drift-a 26s ease-in-out infinite alternate;
+}
+.sv-blob-b {
+  width: 55vmax; height: 55vmax; left: -18vmax; bottom: -22vmax;
+  background: radial-gradient(closest-side, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0) 70%);
+  translate: calc(var(--mx) * 50px) calc(var(--my) * 50px);
+  animation: sv-drift-b 32s ease-in-out infinite alternate;
+}
+.sv-blob-c {
+  width: 38vmax; height: 38vmax; right: 18vw; bottom: -6vmax;
+  background: radial-gradient(closest-side, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0) 70%);
+  translate: calc(var(--mx) * 90px) calc(var(--my) * -70px);
+  animation: sv-drift-c 22s ease-in-out infinite alternate;
+}
+.sv-dots {
+  background-image: radial-gradient(rgba(22, 24, 29, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at 70% 40%, #000 20%, transparent 75%);
+}
+@keyframes sv-drift-a { to { transform: translate(-6vmax, 5vmax) scale(1.08); } }
+@keyframes sv-drift-b { to { transform: translate(7vmax, -4vmax) scale(1.1); } }
+@keyframes sv-drift-c { to { transform: translate(-5vmax, -6vmax) scale(0.92); } }
+.sv-backdrop-still .sv-blob { animation: none; transition: none; translate: none; }
+html[data-fx="off"] .sv-blob, html[data-fx="lite"] .sv-blob { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sv-blob { animation: none !important; translate: none !important; }
+  .animate-blink { animation: none; }
+}
+
+/* =====================================================================
+   Nền "điện ảnh" (AuroraBackdrop, 24/12/2026): trang mở đầu + khung chào Tổng quan.
+   Chỉ gradient + transform (GPU), không filter blur, không canvas. --mx / --my do JS đặt theo con trỏ.
+   ===================================================================== */
+.aurora {
+  --mx: 0; --my: 0;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(13, 148, 136, 0.55), transparent 60%),
+    radial-gradient(90% 80% at 100% 100%, rgba(76, 29, 149, 0.55), transparent 60%),
+    linear-gradient(160deg, #042f2e 0%, #061a1f 45%, #0b1026 100%);
+}
+.aurora-blob {
+  position: absolute; border-radius: 9999px; will-change: transform;
+  mix-blend-mode: screen;
+  transition: translate 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.aurora-a {
+  width: 75vmax; height: 75vmax; left: -20vmax; top: -30vmax;
+  background: radial-gradient(closest-side, rgba(45, 212, 191, 0.55), rgba(45, 212, 191, 0) 70%);
+  translate: calc(var(--mx) * 70px) calc(var(--my) * 50px);
+  animation: aurora-a 22s ease-in-out infinite alternate;
+}
+.aurora-b {
+  width: 65vmax; height: 65vmax; right: -25vmax; top: -10vmax;
+  background: radial-gradient(closest-side, rgba(139, 92, 246, 0.5), rgba(139, 92, 246, 0) 70%);
+  translate: calc(var(--mx) * -90px) calc(var(--my) * 60px);
+  animation: aurora-b 28s ease-in-out infinite alternate;
+}
+.aurora-c {
+  width: 50vmax; height: 50vmax; left: 20vw; bottom: -28vmax;
+  background: radial-gradient(closest-side, rgba(245, 158, 11, 0.38), rgba(245, 158, 11, 0) 70%);
+  translate: calc(var(--mx) * 110px) calc(var(--my) * -80px);
+  animation: aurora-c 19s ease-in-out infinite alternate;
+}
+.aurora-d {
+  width: 40vmax; height: 40vmax; right: 5vw; bottom: -12vmax;
+  background: radial-gradient(closest-side, rgba(236, 72, 153, 0.3), rgba(236, 72, 153, 0) 70%);
+  translate: calc(var(--mx) * -50px) calc(var(--my) * -40px);
+  animation: aurora-d 25s ease-in-out infinite alternate;
+}
+@keyframes aurora-a { to { transform: translate(14vmax, 10vmax) scale(1.15) rotate(25deg); } }
+@keyframes aurora-b { to { transform: translate(-12vmax, 14vmax) scale(0.9) rotate(-20deg); } }
+@keyframes aurora-c { to { transform: translate(-10vmax, -10vmax) scale(1.2); } }
+@keyframes aurora-d { to { transform: translate(-16vmax, -6vmax) scale(1.1); } }
+/* Vệt sáng quét chéo, 9 giây một lần */
+.aurora-beam {
+  position: absolute; inset: -50% -20%;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.09) 50%, transparent 58%);
+  transform: translateX(-60%);
+  animation: aurora-beam 9s cubic-bezier(0.4, 0, 0.2, 1) infinite 1.5s;
+}
+@keyframes aurora-beam { 0% { transform: translateX(-60%); } 45%, 100% { transform: translateX(60%); } }
+/* Hạt nhiễu kiểu phim (SVG tĩnh) */
+.aurora-grain {
+  position: absolute; inset: 0; opacity: 0.12; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.aurora-vignette { position: absolute; inset: 0; background: radial-gradient(120% 100% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45)); }
+.aurora-still .aurora-blob, .aurora-still .aurora-beam { animation: none; transition: none; translate: none; }
+.aurora-still .aurora-beam { display: none; }
+html[data-fx="off"] :is(.aurora-blob, .aurora-beam), html[data-fx="lite"] :is(.aurora-blob, .aurora-beam) { animation: none; }
+/* Điện thoại: bớt 1 quầng và vệt sáng cho nhẹ máy */
+@media (max-width: 767px) { .aurora-d, .aurora-beam { display: none; } .aurora-blob { mix-blend-mode: normal; } }
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob, .aurora-beam { animation: none !important; translate: none !important; }
+  .aurora-beam { display: none; }
+}
+/* Chữ chuyển màu ánh kim (tên trong lời chào) */
+.shine-text {
+  background: linear-gradient(90deg, #5eead4, #a78bfa, #fbbf24, #5eead4);
+  background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shine 8s linear infinite;
+}
+@keyframes shine { to { background-position: 300% 0; } }
+@media (prefers-reduced-motion: reduce) { .shine-text { animation: none; } }
+html[data-fx="off"] .shine-text { animation: none; }
+
+/* Đèn theo con trỏ trên thẻ bento (Tổng quan): --sx / --sy do JS đặt, --spot là màu quầng sáng của thẻ */
+.spot { isolation: isolate; }
+.spot::before, .spot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.35s ease; }
+.spot::before { z-index: -1; background: radial-gradient(420px circle at var(--sx, 50%) var(--sy, 50%), var(--spot, rgba(15, 118, 110, 0.13)), transparent 60%); }
+.spot::after {
+  padding: 1px;
+  background: radial-gradient(260px circle at var(--sx, 50%) var(--sy, 50%), rgba(15, 118, 110, 0.6), transparent 65%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+@media (hover: hover) and (pointer: fine) { .spot:hover::before, .spot:hover::after { opacity: 1; } }
+
+/* =====================================================================
+   Chuyển trang bằng View Transitions (24/12/2026, components/app-shell.tsx):
+   nav-forward / nav-back = bấm menu sang phải / trái → nội dung trượt; page-fade = link khác → mờ dần + nổi lên.
+   Thanh trên / thanh dưới (app-header, app-bottom-nav) đứng yên. Chỉ opacity + translate, không blur (nhẹ cho điện thoại).
+   ===================================================================== */
+html.vt .page-enter { animation: none; }
+::view-transition-group(app-header), ::view-transition-group(app-bottom-nav) { animation: none; z-index: 10; }
+::view-transition-old(.nav-forward) { --vt-slide: -64px; animation: 170ms ease-in both vt-fade reverse, 420ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide reverse; }
+::view-transition-new(.nav-forward) { --vt-slide: 64px; animation: 260ms ease-out 110ms both vt-fade, 460ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide; }
+::view-transition-old(.nav-back) { --vt-slide: 64px; animation: 170ms ease-in both vt-fade reverse, 420ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide reverse; }
+::view-transition-new(.nav-back) { --vt-slide: -64px; animation: 260ms ease-out 110ms both vt-fade, 460ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide; }
+::view-transition-old(.page-fade) { animation: 150ms ease-in both vt-fade reverse; }
+::view-transition-new(.page-fade) { animation: 280ms ease-out 90ms both vt-fade, 460ms cubic-bezier(0.22, 1, 0.36, 1) both vt-rise; }
+@keyframes vt-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vt-slide { from { translate: var(--vt-slide) 0; } to { translate: 0 0; } }
+@keyframes vt-rise { from { translate: 0 16px; scale: 0.985; } to { translate: 0 0; scale: 1; } }
+/* Mức hiệu ứng Nhẹ: chỉ mờ dần; Tắt / Giảm chuyển động: không chuyển cảnh */
+html[data-fx="lite"]::view-transition-old(*), html[data-fx="lite"]::view-transition-new(*) { animation: 180ms ease both vt-fade; }
+html[data-fx="lite"]::view-transition-old(*) { animation-direction: reverse; }
+html[data-fx="off"]::view-transition-group(*), html[data-fx="off"]::view-transition-old(*), html[data-fx="off"]::view-transition-new(*) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

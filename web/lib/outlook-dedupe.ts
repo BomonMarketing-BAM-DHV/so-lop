@@ -32,7 +32,8 @@ const LESSON_HINT = /\bbuoi\s*\d+|\btiet\s*\d+|\bteams\b|\blms\s*\d+|truc tuyen|
 
 /** Sự kiện ngoài này có phải là bản trùng của buổi dạy `s` không. */
 export function isDuplicateOf(ev: Ev, s: Session) {
-  if (s.kind !== "session" || ev.all_day) return false;
+  // Buổi nghỉ (0043) vẫn ẩn sự kiện lịch trường cùng giờ: lịch trường không biết buổi đã nghỉ.
+  if ((s.kind !== "session" && s.kind !== "cancel") || ev.all_day) return false;
   const a = vnParts(ev.starts_at);
   const b = vnParts(ev.ends_at);
   if (a.day !== s.at_date) return false;
@@ -59,7 +60,7 @@ export function isDuplicateOf(ev: Ev, s: Session) {
 
 /** Tách sự kiện ngoài thành phần hiển thị và phần bị ẩn vì trùng buổi dạy. */
 export function dedupeOutlook<E extends Ev>(events: E[], sessions: Session[]): { shown: E[]; hidden: E[] } {
-  const list = sessions.filter((s) => s.kind === "session" && s.start_time && s.end_time);
+  const list = sessions.filter((s) => (s.kind === "session" || s.kind === "cancel") && s.start_time && s.end_time);
   if (list.length === 0) return { shown: events, hidden: [] };
   const shown: E[] = [];
   const hidden: E[] = [];
