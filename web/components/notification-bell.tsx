@@ -139,7 +139,7 @@ export function NotificationBell() {
       >
         <Bell size={18} aria-hidden />
         {n > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[1.15rem] rounded-full bg-rose-500 px-1 text-center text-[10px] leading-[1.15rem] font-bold text-white tabular-nums shadow-[0_0_10px_rgba(244,63,94,0.7)]">
+          <span className="absolute top-0.5 right-0.5 min-w-[1.1rem] rounded-full bg-[#e11d48] px-1 text-center text-[10px] leading-[1.1rem] font-bold text-[#fff] tabular-nums ring-2 ring-[#fff] md:-top-1 md:-right-1">
             {n > 9 ? "9+" : n}
           </span>
         )}
@@ -175,7 +175,7 @@ export function NotificationBell() {
                     className={cx("flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs", group === g.k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}
                   >
                     {g.label}
-                    {c > 0 && <span className="rounded-full bg-rose-500/80 px-1.5 text-[10px] text-white tabular-nums">{c}</span>}
+                    {c > 0 && <span className="rounded-full bg-[#e11d48] px-1.5 text-[10px] text-[#fff] tabular-nums">{c}</span>}
                   </button>
                 );
               })}

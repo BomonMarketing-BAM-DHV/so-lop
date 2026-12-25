@@ -1,8 +1,8 @@
 "use client";
-import { Building2, CalendarDays, Gauge, LayoutGrid, Library, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
+import { Building2, CalendarDays, Gauge, LayoutGrid, Library, LogOut, MessageCircle, MoreHorizontal, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, ViewTransition, type ReactNode } from "react";
+import { Suspense, useEffect, useState, ViewTransition, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
@@ -164,29 +164,68 @@ function navTypes(nav: NavItem[], href: string, path: string | null): string[] |
   return [to > cur ? "nav-forward" : "nav-back"];
 }
 
+/** Điện thoại: 4 mục đầu (theo thứ tự menu riêng) + "Thêm" mở các mục còn lại (25/12/2026: 8 mục quá chật). */
+const BOTTOM_MAX = 4;
+
 function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
+  const [more, setMore] = useState(false);
+  const main = nav.length > BOTTOM_MAX + 1 ? nav.slice(0, BOTTOM_MAX) : nav;
+  const rest = nav.length > BOTTOM_MAX + 1 ? nav.slice(BOTTOM_MAX) : [];
+  const restActive = rest.some((n) => isActive(n.href, path));
+  const short = (label: string) => (label === "Thời khoá biểu" ? "Lịch dạy" : label === "Việc của tôi" ? "Việc" : label);
+  const item = "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pt-1.5 pb-1 text-[11px] leading-4 font-medium whitespace-nowrap";
+  const pill = (on: boolean) => cx("grid h-7 w-12 place-items-center rounded-full transition-colors", on && "bg-violet-500/30 ring-1 ring-inset ring-violet-300/30");
   return (
-    <nav aria-label="Điều hướng chính" style={{ viewTransitionName: "app-bottom-nav" }} className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-galaxy-900 pr-[env(safe-area-inset-right)] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:hidden">
-      <div className="mx-auto flex max-w-lg">
-        {nav.map(({ href, label, icon: Icon }) => {
-          const active = isActive(href, path);
-          return (
-            <Link
-              key={href}
-              href={href}
-              transitionTypes={navTypes(nav, href, path)}
-              aria-current={active ? "page" : undefined}
-              className={cx("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-[11px] leading-4 font-medium whitespace-nowrap", active ? "text-violet-100" : "text-slate-400 active:text-white")}
-            >
-              <span className={cx("grid h-7 w-11 place-items-center rounded-full transition-colors", active && "bg-violet-500/30 ring-1 ring-inset ring-violet-300/30")}>
-                <Icon size={18} aria-hidden />
+    <>
+      {more && (
+        <>
+          <button type="button" aria-label="Đóng" onClick={() => setMore(false)} className="fixed inset-0 z-30 bg-[#000]/25 md:hidden" />
+          <div role="menu" aria-label="Mục khác" className="mirror-dense fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 grid grid-cols-3 gap-1 rounded-2xl p-2 shadow-[var(--shadow-3)] md:hidden">
+            {rest.map(({ href, label, icon: Icon }) => {
+              const active = isActive(href, path);
+              return (
+                <Link key={href} href={href} role="menuitem" onClick={() => setMore(false)} aria-current={active ? "page" : undefined}
+                  className={cx("flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium", active ? "bg-violet-500/20 text-violet-100" : "text-slate-200 active:bg-white/[0.06]")}>
+                  <Icon size={20} aria-hidden />
+                  {short(label)}
+                </Link>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <nav aria-label="Điều hướng chính" style={{ viewTransitionName: "app-bottom-nav" }} className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-galaxy-900 pr-[env(safe-area-inset-right)] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:hidden">
+        <div className="mx-auto flex max-w-lg px-1">
+          {main.map(({ href, label, icon: Icon }) => {
+            const active = isActive(href, path);
+            return (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMore(false)}
+                transitionTypes={navTypes(nav, href, path)}
+                aria-current={active ? "page" : undefined}
+                className={cx(item, active ? "text-violet-100" : "text-slate-400 active:text-white")}
+              >
+                <span className={pill(active)}>
+                  <Icon size={18} aria-hidden />
+                </span>
+                {short(label)}
+              </Link>
+            );
+          })}
+          {rest.length > 0 && (
+            <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} aria-haspopup="menu"
+              className={cx(item, restActive || more ? "text-violet-100" : "text-slate-400")}>
+              <span className={pill(restActive || more)}>
+                <MoreHorizontal size={18} aria-hidden />
               </span>
-              {label === "Thời khoá biểu" ? "Lịch dạy" : label === "Việc của tôi" ? "Việc" : label}
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+              Thêm
+            </button>
+          )}
+        </div>
+      </nav>
+    </>
   );
 }
 

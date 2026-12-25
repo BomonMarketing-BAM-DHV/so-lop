@@ -63,7 +63,8 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
     const fit = () => {
       const top = (document.querySelector("header") as HTMLElement | null)?.offsetHeight ?? 64;
       const nav = document.querySelector('nav[aria-label="Điều hướng chính"]') as HTMLElement | null;
-      const bottom = nav && nav.offsetParent !== null ? nav.offsetHeight : 0;
+      // thanh dưới là position: fixed nên offsetParent luôn null: xem nó có đang hiện không
+      const bottom = nav && getComputedStyle(nav).display !== "none" ? nav.offsetHeight : 0;
       el.style.setProperty("--hero-h", `calc(100dvh - ${top + bottom}px)`);
     };
     fit();
@@ -83,6 +84,20 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
       });
     };
     const onLeave = () => (set("--px", "0"), set("--py", "0"));
+    // Điện thoại: nghiêng máy thay cho chuột (chỉ khi trình duyệt không bắt xin quyền, như Android; iOS bỏ qua)
+    type DOE = typeof DeviceOrientationEvent & { requestPermission?: unknown };
+    const tiltOk = !fine && typeof window.DeviceOrientationEvent !== "undefined" && typeof (window.DeviceOrientationEvent as DOE).requestPermission !== "function";
+    const clamp = (v: number) => Math.max(-0.5, Math.min(0.5, v));
+    const onTilt = (e: DeviceOrientationEvent) => {
+      if (e.gamma == null || e.beta == null) return;
+      const g = e.gamma, b = e.beta;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        set("--px", clamp(g / 60).toFixed(3));
+        set("--py", clamp((b - 45) / 60).toFixed(3));
+      });
+    };
+    if (tiltOk) window.addEventListener("deviceorientation", onTilt);
     window.addEventListener("resize", fit);
     window.addEventListener("scroll", onScroll, { passive: true });
     if (fine) {
@@ -93,6 +108,7 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", fit);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("deviceorientation", onTilt);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerleave", onLeave);
     };
@@ -110,23 +126,23 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
 
       <SceneButton pick={pick} scene={scene} />
 
-      <div className="hero-copy relative z-[1] flex h-full flex-col justify-end px-6 pb-24 sm:px-12 sm:pb-28 lg:px-20">
+      <div className="hero-copy relative z-[1] flex h-full flex-col justify-end px-6 pb-20 sm:px-12 sm:pb-28 lg:px-20">
         <div className="hero-tilt max-w-4xl text-[#fff]">
-          <p className="hero-rise flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-[#fff]/85 [text-shadow:0_1px_8px_rgba(0,0,0,0.5)] sm:text-base" style={{ animationDelay: "0.05s" }}>
+          <p className="hero-rise flex flex-col gap-0.5 text-sm font-medium sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 text-[#fff]/85 [text-shadow:0_1px_8px_rgba(0,0,0,0.5)] sm:text-base" style={{ animationDelay: "0.05s" }}>
             <span className="inline-flex items-center gap-1.5"><TimeGlyph min={now} /> {dayLine(today)}</span>
             {lunar && <span className="text-[#fff]/70">Âm lịch: {lunar}</span>}
           </p>
-          <h1 className="hero-rise mt-2 text-[clamp(2.5rem,7vw,5.75rem)] leading-[0.98] font-semibold tracking-[-0.04em] [text-shadow:0_4px_30px_rgba(0,0,0,0.45)]" style={{ animationDelay: "0.15s" }}>
+          <h1 className="hero-rise mt-2 text-[clamp(2.25rem,9vw,5.75rem)] leading-[1.02] font-semibold tracking-[-0.04em] [text-shadow:0_4px_30px_rgba(0,0,0,0.45)] [text-wrap:balance]" style={{ animationDelay: "0.15s" }}>
             {greetingWord(now)}
             {name ? (
               <>
-                ,<br className="sm:hidden" /> <span className="bg-[linear-gradient(90deg,#5eead4,#a7f3d0)] bg-clip-text text-transparent">{name}</span>
+                , <span className="bg-[linear-gradient(90deg,#5eead4,#a7f3d0)] bg-clip-text text-transparent">{name}</span>
               </>
             ) : null}
           </h1>
           <Quote today={today} />
           {weather && SkyIcon && (
-            <p className="hero-rise mt-5 inline-flex items-center gap-2.5 rounded-full border border-[#fff]/25 bg-[#fff]/10 px-4 py-2 text-sm text-[#fff] backdrop-blur-md" style={{ animationDelay: "0.4s" }}>
+            <p className="hero-rise mt-4 inline-flex items-center gap-2.5 rounded-full border border-[#fff]/25 bg-[#fff]/10 px-4 py-1.5 text-sm sm:mt-5 sm:py-2 text-[#fff] backdrop-blur-md" style={{ animationDelay: "0.4s" }}>
               <SkyIcon size={18} aria-hidden />
               <span className="text-lg font-semibold tabular-nums">{weather.temp}°C</span>
               <span className="text-[#fff]/80">{weather.label} · TP.HCM</span>
@@ -142,7 +158,7 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
           e.preventDefault();
           document.getElementById("tong-hop")?.scrollIntoView({ behavior: "smooth", block: "start" });
         }}
-        className="hero-hint absolute bottom-5 left-1/2 z-[2] flex -translate-x-1/2 flex-col items-center gap-0.5 text-xs font-medium text-[#fff]/80 hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none"
+        className="hero-hint absolute bottom-3 left-1/2 sm:bottom-5 z-[2] flex -translate-x-1/2 flex-col items-center gap-0.5 text-xs font-medium text-[#fff]/80 hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none"
       >
         Xem lịch dạy và việc cần làm
         <ChevronDown size={20} aria-hidden className="hero-bounce" />
@@ -161,7 +177,7 @@ function Quote({ today }: { today: string }) {
       key={k}
       onClick={() => setK((x) => x + 1)}
       title="Bấm để xem câu khác"
-      className="hero-rise mt-4 block max-w-2xl text-left text-base leading-snug text-[#fff]/90 italic [text-shadow:0_1px_10px_rgba(0,0,0,0.5)] hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:text-xl"
+      className="hero-rise mt-3 block max-w-2xl text-left text-[15px] sm:mt-4 leading-snug text-[#fff]/90 italic [text-shadow:0_1px_10px_rgba(0,0,0,0.5)] hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:text-xl"
       style={{ animationDelay: "0.28s" }}
     >
       “{q.text}” <span className="text-[0.85em] not-italic text-[#fff]/65">— {q.by}</span>
@@ -180,9 +196,9 @@ function SceneButton({ pick, scene }: { pick: ScenePick; scene: Scene }) {
       onClick={() => saveScene(next).catch(() => {})}
       title="Đổi cảnh nền"
       aria-label={`Đổi cảnh nền (đang: ${label})`}
-      className="absolute top-4 right-4 z-[2] inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#fff]/25 bg-[#000]/25 px-3 text-xs font-medium text-[#fff]/90 backdrop-blur-md transition-colors hover:bg-[#000]/40 focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:top-5 sm:right-6"
+      className="absolute top-3 right-3 z-[2] inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-[#fff]/25 bg-[#000]/25 text-xs sm:h-9 sm:px-3 font-medium text-[#fff]/90 backdrop-blur-md transition-colors hover:bg-[#000]/40 focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:top-5 sm:right-6"
     >
-      <ImageIcon size={14} aria-hidden /> {label}
+      <ImageIcon size={16} aria-hidden /> <span className="hidden sm:inline">{label}</span>
     </button>
   );
 }
