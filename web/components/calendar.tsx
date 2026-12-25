@@ -12,7 +12,7 @@ import { viError } from "@/lib/supabase/client";
 import { fetchFeeds, fetchOutlookEvents, outlookDays, syncFeed, syncStaleFeeds, type CalendarFeed, type OutlookEvent } from "@/lib/outlook";
 import { OutlookChip, OutlookDialog } from "./outlook-event";
 import { dedupeOutlook } from "@/lib/outlook-dedupe";
-import { bandOf, sessionEnd, toMin } from "@/lib/week-grid";
+import { bandOf, placeDay, sessionEnd, toMin } from "@/lib/week-grid";
 import { WeekGrid } from "./week-grid";
 import { EventDialog, type EventTarget } from "./event-dialog";
 import { fetchItem } from "@/lib/my-items";
@@ -49,8 +49,8 @@ function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
       className={cx("block rounded-lg border px-2 py-1 text-xs", it.sub?.role === "in" ? "border-violet-300/40 bg-violet-400/[0.12] hover:bg-violet-400/[0.2]" : "border-cyan-300/25 bg-cyan-400/[0.08] hover:bg-cyan-400/[0.16]")}
     >
       {!compact && it.course_name && <div className="text-[13px] font-bold leading-snug text-slate-50 line-clamp-2">{it.course_name}</div>}
-      <div className="flex items-center justify-between gap-1">
-        <span className={cx("font-mono", compact ? "font-semibold text-cyan-100" : "text-cyan-200")}>{it.section_code}</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-1">
+        <span className={cx("min-w-0 truncate font-mono", compact ? "font-semibold text-cyan-100" : "text-cyan-200")}>{it.section_code}</span>
         {it.session_no != null && <span className="shrink-0 text-slate-400 tabular-nums">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
       </div>
       {it.makeup_of !== undefined && <div className="truncate font-medium text-emerald-200">Dạy bù{compact || !it.makeup_of ? "" : ` (nghỉ ${dm(it.makeup_of)})`}</div>}
@@ -59,8 +59,8 @@ function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
         <>
           {slot && <div className="text-slate-200 tabular-nums">{slot}</div>}
           {it.room && (
-            <div className="flex items-center gap-1 text-slate-300">
-              <MapPin size={11} aria-hidden /> {it.room}
+            <div className="flex items-start gap-1 text-slate-300">
+              <MapPin size={11} aria-hidden className="mt-0.5 shrink-0" /> <span className="min-w-0 line-clamp-2">{it.room}</span>
             </div>
           )}
         </>
@@ -192,7 +192,11 @@ export function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean 
 const chipKey = (it: AgendaItem) => (it.kind === "session" ? `s${it.class_id}${it.session_no}` : it.kind === "cancel" ? `x${it.assignment_id}` : `${it.kind[0]}${it.assignment_id}`);
 
 /** start / end: phút trong ngày (vẽ trên lưới giờ); không có = cả ngày / không rõ giờ. */
-type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent; start?: number; end?: number };
+/** block: buổi dạy giữ đủ bề ngang trên lưới tuần; việc / hạn chót là chip nhỏ, trùng giờ thì nổi ở mép (week-grid placeDay). */
+type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent; start?: number; end?: number; block?: boolean };
+
+const blockOf = (it: AgendaItem): boolean | undefined =>
+  it.kind === "session" || it.kind === "cancel" ? true : it.kind === "mine" && it.mine_kind === "event" ? undefined : false;
 
 /** Giờ bắt đầu – kết thúc của một mục trên Thời khoá biểu (phút trong ngày), hoặc {} nếu cả ngày / không rõ giờ. */
 function timeOf(it: AgendaItem): { start?: number; end?: number } {
@@ -308,7 +312,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     if (data?.key === key) {
       for (const it of data.items) {
         const t = it.kind === "session" || it.kind === "cancel" ? (slotStartKey(it) ?? "") : it.all_day ? "00" : vnTime(it.due_at);
-        add(it.at_date, { key: chipKey(it), sort: t || "99", it, ...timeOf(it) });
+        add(it.at_date, { key: chipKey(it), sort: t || "99", it, block: blockOf(it), ...timeOf(it) });
       }
     }
     for (const ev of outlookView.shown) {
@@ -447,6 +451,12 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
             <div className={cx("grid grid-cols-1 md:grid-cols-7", view === "month" && "md:auto-rows-[minmax(6.5rem,1fr)]")}>
               {days.map((d, i) => {
                 const items = byDay.get(d) ?? [];
+                // Hai buổi dạy / cuộc họp trùng giờ trong ngày: viền cam để thấy ngay ở chế độ Tháng.
+                const clash = new Set(
+                  [...placeDay(items.filter((e) => e.start != null).map((e) => ({ key: e.key, start: e.start!, end: e.end ?? e.start!, block: e.block })))]
+                    .filter(([, p]) => p.mode === "block" && p.clash)
+                    .map(([k]) => k),
+                );
                 const out = view === "month" && d.slice(0, 7) !== month;
                 const isToday = d === today;
                 if (view === "month" && items.length === 0 && out) {
@@ -477,13 +487,15 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
                       </button>
                     </div>
                     <div className="space-y-1">
-                      {(view === "month" ? items.slice(0, 3) : items).map((e) =>
-                        e.it ? (
-                          <AgendaChip key={e.key} it={e.it} compact={view === "month"} />
-                        ) : (
-                          <OutlookChip key={e.key} ev={e.ev!} color={outlook.colorOf.get(e.ev!.feed_id)?.color} compact={view === "month"} onOpen={setOpenEv} />
-                        ),
-                      )}
+                      {(view === "month" ? items.slice(0, 3) : items).map((e) => (
+                        <div key={e.key} className={cx(clash.has(e.key) && "rounded-lg ring-2 ring-amber-400/70")} title={clash.has(e.key) ? "Trùng giờ với một lịch khác cùng ngày" : undefined}>
+                          {e.it ? (
+                            <AgendaChip it={e.it} compact={view === "month"} />
+                          ) : (
+                            <OutlookChip ev={e.ev!} color={outlook.colorOf.get(e.ev!.feed_id)?.color} compact={view === "month"} onOpen={setOpenEv} />
+                          )}
+                        </div>
+                      ))}
                       {view === "month" && items.length > 3 && (
                         <button className="text-xs text-cyan-300 hover:underline" onClick={() => { setAnchor(d); setView("week"); }}>
                           +{items.length - 3} mục khác
