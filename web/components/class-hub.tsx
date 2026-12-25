@@ -232,7 +232,7 @@ export function ClassHub() {
                   {school}
                   <span className="rounded-full bg-white/[0.05] px-2 py-0.5 text-xs font-medium text-slate-400 tabular-nums">{list.length} lớp</span>
                 </h2>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                <div className="reveal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
                   {list.map((c, ci) => {
                     const next = c.sessions.filter((s) => s.date && s.date >= today).sort((a, b) => (a.date! < b.date! ? -1 : 1))[0];
                     const pending = c.requests[0]?.count ?? 0;
