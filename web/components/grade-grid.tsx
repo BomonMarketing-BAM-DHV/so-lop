@@ -2,7 +2,8 @@
 // Bảng điểm sửa trực tiếp. Ô sửa được: nhóm TT/CK (chọn nhanh), %TT/%CK, điểm khuyến khích, điểm trừ.
 // Điểm nhóm nhập ở "Quản lý nhóm". GK/CK hiện ngay bằng compute.ts (cùng công thức với v_grades),
 // sau đó đồng bộ lại từ database.
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Download, FileSpreadsheet, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Download, FileSpreadsheet, Send, UsersRound, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { computeGrade, type GradeResult } from "@/lib/grading/compute";
 import { withDefaults } from "@/lib/grading/config";
@@ -16,6 +17,10 @@ import { GroupManager } from "./group-manager";
 import { HocGhepBadge } from "./hoc-ghep";
 import { gradeFromRow, type HocGhep } from "@/lib/hoc-ghep";
 import { Badge, Button, Card, cx, Dialog, ErrorText, FloatingDock, Input } from "./ui";
+import type { ClassScore } from "@/lib/school-paste";
+
+// Hộp "Đưa điểm sang cổng trường" chỉ tải khi bấm.
+const SchoolPasteDialog = dynamic(() => import("./school-paste").then((m) => m.SchoolPasteDialog), { ssr: false });
 
 type Props = {
   cls: ClassRow & { semesters?: { code: string } | null };
@@ -51,6 +56,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "mssv", dir: 1 });
   const [managing, setManaging] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [toSchool, setToSchool] = useState(false);
   const g = useMemo(() => withDefaults(cls.grading), [cls.grading]);
   const groupById = useMemo(() => new Map(groups.map((x) => [x.id, x])), [groups]);
   const groupsOf = useMemo(
@@ -220,6 +226,14 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     });
   }
 
+  const schoolList = (): ClassScore[] =>
+    allRows.map(({ e, r }) => ({
+      mssv: e.students.student_code,
+      name: e.students.full_name,
+      scores: { tx: r.tx, tt: r.tt, bt: r.bt, gk: r.gk, ck: r.ck },
+      banned: r.status === "Rớt môn",
+    }));
+
   const pickedRows = () => allRows.filter(({ e }) => selected.has(e.id));
   function detailRows() {
     return pickedRows().map(({ e, db, tt, ck, r }) => ({
@@ -276,6 +290,9 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
           <Button variant="secondary" onClick={doExport} disabled={rows.length === 0}>
             <FileSpreadsheet size={16} /> Xuất phiếu điểm (Excel)
           </Button>
+          <Button variant="secondary" onClick={() => setToSchool(true)} disabled={rows.length === 0} title="Dán danh sách MSSV của LMS / trang đào tạo, nhận cột điểm đúng thứ tự">
+            <Send size={16} /> Đưa điểm sang cổng trường
+          </Button>
           <Button variant="ghost" disabled={fullBusy || enrollments.length === 0} title="Danh sách, điểm danh, bài nộp, điểm, nhóm, đơn từ: mỗi mục 1 trang"
             onClick={async () => {
               setFullBusy(true);
@@ -293,6 +310,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
         </div>
       </div>
       <ErrorText>{err}</ErrorText>
+      {toSchool && <SchoolPasteDialog open onClose={() => setToSchool(false)} list={schoolList()} sectionCode={cls.section_code} />}
 
       {/* Điện thoại: mỗi sinh viên một dòng gọn, bấm để mở thẻ sửa điểm; không còn bảng rộng phải kéo ngang */}
       <div className="md:hidden">

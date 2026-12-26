@@ -266,6 +266,8 @@ Tương phản chữ ≥ 4.5:1 trên nền kính; focus ring rõ (`ring-cyan-400
 
 **Thẻ chào Tổng quan gọn lại** (25/12/2026, thầy Kiên thấy khung chào tối, chữ to khó coi; không có SQL): `WelcomeHero` bỏ nền `AuroraBackdrop` và chữ gõ dần, thành thẻ sáng cùng tông thẻ bento (viền `#e4e4e0`, ánh xanh ngọc nhẹ), lời chào cỡ 24–28px, 2 nút tóm tắt bấm được (buổi dạy hôm nay → `/len-lop`, việc chờ xử lý → `#can-xu-ly`) và ô "Buổi dạy tiếp theo" mở lớp (`sessionHref`). Trang mở đầu vẫn dùng `AuroraBackdrop`. Thanh menu trên: mục không xuống dòng (`whitespace-nowrap`); dưới 1280px chỉ hiện biểu tượng (mục đang mở vẫn có chữ, rê chuột thấy tên); tên người dùng và chữ "Đăng xuất" chỉ hiện từ 1536px.
 
+**Đưa điểm sang cổng trường** (26/12/2026, không có SQL): Bảng điểm → "Đưa điểm sang cổng trường" (`components/school-paste.tsx`, `lib/school-paste.ts`, tải khi bấm). Giảng viên dán cột MSSV / cả bảng từ LMS, trang đào tạo hoặc chọn file mẫu Excel / CSV của trường; app tìm MSSV từng dòng (không phân biệt hoa thường, bỏ khoảng trắng, ghép MSSV bị tách đôi), bỏ dòng tiêu đề đầu, dòng lạ / dòng không MSSV **để trống để không lệch hàng**. Chọn cột GK / CK / TX / TT / BT (nhiều cột → cách bằng tab), làm tròn 1 / 2 chữ số (nửa lên như `roundHalfUp`), dấu phẩy / chấm, CK của bạn cấm thi giữ / trống / 0 (lưu ở `localStorage["so-lop:school-paste"]`). Chép cột điểm, chép kèm MSSV (có dòng tiêu đề, cho chức năng dán bảng tính của LMS), tải Excel đối chiếu; báo MSSV không có trong lớp, lặp lại, bạn trong lớp thiếu ở danh sách trường. Không gửi gì đi, không đổi công thức điểm.
+
 **Sau đó:** chuyển dữ liệu 4 lớp IMC (MAR42106–42109) và đối chiếu 100% với phiếu điểm (Claude A).
 
 ## 9. Câu hỏi chờ thầy chốt
