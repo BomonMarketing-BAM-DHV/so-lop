@@ -1,5 +1,6 @@
 "use client";
-// Trang Tổng quan (/tong-quan, thầy Kiên yêu cầu 24/12/2026): khung chào có chuyển động theo phong cách mẫu MotionSites
+// Trang Tổng quan (/tong-quan, thầy Kiên yêu cầu 24/12/2026; 26/12 xếp lại thành một bảng bento vừa màn hình đầu): ô Hôm nay có ảnh, lời chào, buổi dạy tiếp theo,
+// khung chào có chuyển động theo phong cách mẫu MotionSites
 // (chữ gõ dần, nền vệt màu, nút tắt), 4 thẻ số liệu đếm lên, lịch dạy hôm nay dạng dòng thời gian, việc cần xử lý,
 // lịch 7 ngày tới. Dữ liệu thật: lecturer_agenda + my_task_deadlines + hạn nộp điểm + Việc của tôi (fetchAgendaAll) và my_today.
 // Chuyển động nhẹ, chỉ opacity / transform; máy bật "Giảm chuyển động" hoặc mức hiệu ứng Nhẹ / Tắt thì đứng yên.
@@ -12,6 +13,7 @@ import {
   Hourglass,
   MapPin,
   Presentation,
+  QrCode,
   Tags,
   type LucideIcon,
 } from "lucide-react";
@@ -25,8 +27,8 @@ import { sb } from "@/lib/supabase/client";
 import { UpcomingPanel } from "./upcoming-panel";
 import { TODAY_KIND, type TodayRow } from "./today-panel";
 import { TodayTodos } from "./today-todos";
-import { WelcomeHero } from "./welcome-hero";
-import { Card, cx, Skeleton } from "./ui";
+import { WelcomeTile } from "./welcome-hero";
+import { cx, Skeleton } from "./ui";
 import { CountUp, DUR, EASE, useMotionLevel } from "./ui/motion";
 
 
@@ -62,6 +64,7 @@ export function Overview() {
   const cacheKey = `overview:${today}`;
   const [data, setData] = useState<Data | null>(() => peek<Data>(cacheKey) ?? null);
   const [now, setNow] = useState(() => nowMinutesVN());
+  const { reduce } = useMotionLevel();
 
   useEffect(() => {
     // Quay lại Tổng quan: hiện ngay số đã xem (lib/swr.ts), tải bản mới ở nền
@@ -109,43 +112,55 @@ export function Overview() {
   const parts = (["unmarked", "ungraded", "request", "dispute"] as const).map((k) => ({ k, n: rows.filter((r) => r.kind === k).reduce((n, r) => n + r.n, 0) }));
   const backlog = parts.reduce((n, x) => n + x.n, 0);
 
+  const live = data ? todaySessions.find((s) => {
+    const sp = sessionSpan(s);
+    return sp && now >= sp[0] && now < sp[1];
+  }) : undefined;
+
   return (
     <div className="space-y-5">
-      <div className="-mx-4 -mt-4 md:-mx-6 md:-mt-6">
-        <WelcomeHero today={today} now={now} />
-      </div>
       {/* Vạch tiến độ cuộn trang (CSS scroll timeline, không JS) */}
       <i aria-hidden className="scroll-progress" />
 
-      <div id="tong-hop" className="scroll-mt-20 space-y-5 pt-2">
-      {nextSession && <div className="reveal"><NextSessionStrip next={nextSession} today={today} now={now} /></div>}
-
-      {/* Bảng thẻ kiểu bento: thẻ to bên trái (lịch hôm nay), các thẻ số liệu lệch kích thước bên phải */}
-      <section aria-label="Số liệu" className="reveal-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <BentoCard i={0} className="col-span-2 lg:row-span-2" icon={CalendarClock} tone="teal" label="Lịch dạy hôm nay" value={data ? todaySessions.length : null} unit="buổi" more={{ href: "/len-lop", label: "Lên lớp" }}>
+      {/* Bảng bento (26/12/2026): ô "Hôm nay" thật to bên trái (ảnh, lời chào, buổi dạy tiếp theo + nút Lên lớp),
+          các ô số liệu lệch kích thước bên phải; cả bảng nằm gọn trong màn hình đầu trên máy tính. */}
+      <section id="tong-hop" aria-label="Tổng quan hôm nay" className="grid scroll-mt-20 grid-cols-2 gap-3 lg:auto-rows-[minmax(11rem,auto)] lg:grid-cols-4">
+        <motion.div
+          className="col-span-2 lg:row-span-2"
+          initial={reduce ? false : { opacity: 0, y: 12, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: DUR.slow, ease: EASE }}
+        >
+          <WelcomeTile today={today} now={now} className="h-full">
+            <NextUp data={!!data} live={live} next={nextSession} today={today} now={now} />
+          </WelcomeTile>
+        </motion.div>
+        <BentoCard i={1} className="col-span-2" icon={CalendarClock} tone="teal" label="Lịch dạy hôm nay" value={data ? todaySessions.length : null} unit="buổi" more={{ href: "/lich", label: "Thời khoá biểu" }}>
           <TodayTimeline items={data ? todaySessions : null} now={now} next={nextSession} today={today} />
         </BentoCard>
-        <BentoCard i={1} className="col-span-2" icon={CalendarDays} tone="sky" label="Buổi dạy 7 ngày tới" value={data ? perDay.reduce((a, b) => a + b, 0) : null} unit="buổi" href="/lich">
-          <WeekBars days={week} counts={data ? perDay : null} today={today} />
-        </BentoCard>
-        <BentoCard i={2} icon={ClipboardList} tone="amber" label="Việc tồn ở các lớp" value={data ? backlog : null} href="#can-xu-ly">
+        <BentoCard i={2} icon={ClipboardList} tone="amber" label="Việc tồn" value={data ? backlog : null} href="#can-xu-ly">
           <StackBar parts={data ? parts : null} />
         </BentoCard>
         <BentoCard i={3} icon={Hourglass} tone="rose" label="Hạn chót 14 ngày" value={data ? deadlines.length : null} href="/viec">
           <Sparkline values={data ? dlPerDay : null} />
         </BentoCard>
+        <BentoCard i={4} className="col-span-2" icon={CalendarDays} tone="sky" label="Buổi dạy 7 ngày tới" value={data ? perDay.reduce((a, b) => a + b, 0) : null} unit="buổi" href="/lich">
+          <WeekBars days={week} counts={data ? perDay : null} today={today} />
+        </BentoCard>
+        <motion.div
+          className="col-span-2"
+          initial={reduce ? false : { opacity: 0, y: 10, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: DUR.slow, delay: 0.26, ease: EASE }}
+        >
+          <NeedsAttention data={data} />
+        </motion.div>
       </section>
 
       {data?.failed && <p className="text-sm text-rose-300" role="alert">Chưa tải được đủ dữ liệu. Kiểm tra mạng rồi mở lại trang.</p>}
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="reveal min-w-0">
-          <NeedsAttention data={data} />
-        </div>
-        <div className="reveal min-w-0">
-          <UpcomingPanel />
-        </div>
-      </div>
+      <div className="reveal min-w-0">
+        <UpcomingPanel />
       </div>
     </div>
   );
@@ -160,37 +175,62 @@ function untilText(mins: number) {
   return m ? `${h} giờ ${m} phút` : `${h} giờ`;
 }
 
-/** Buổi dạy tiếp theo (đầu phần tổng hợp, ngay dưới khung chào). */
-function NextSessionStrip({ next, today, now }: { next: AgendaItem; today: string; now: number }) {
-  const span = sessionSpan(next);
-  const mins = next.at_date === today && span ? span[0] - now : null;
-  return (
-        <Link
-          href={sessionHref(next)}
-          className="group flex w-full items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)]/95 px-4 py-3 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] hover:border-[#0f766e]/30 hover:shadow-[0_10px_24px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 sm:max-w-md"
-        >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0f766e]/10 text-[#0f766e]">
-            <Presentation size={18} aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs text-[var(--ink-3)]">
-              Buổi dạy tiếp theo ·{" "}
-              <span className="font-semibold text-[#0f766e] tabular-nums">
-                {mins != null ? (mins <= 0 ? "đang bắt đầu" : `còn ${untilText(mins)}`) : shortDate(next.at_date)}
-              </span>
-            </span>
-            <span className="mt-0.5 block truncate text-[15px] font-medium text-[var(--ink)]">{next.course_name || next.section_code}</span>
-            <span className="flex items-center gap-1.5 truncate text-xs text-[var(--ink-3)]">
-              {timeOf(next)}
-              {next.room && (
-                <>
-                  <MapPin size={12} aria-hidden /> {next.room}
-                </>
-              )}
-            </span>
-          </span>
-          <ArrowRight size={15} className="shrink-0 text-[#9ca3af] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0f766e]" aria-hidden />
+/** Khối "Buổi dạy tiếp theo" trong ô Hôm nay: đang dạy / sắp tới (đếm ngược), nút Lên lớp và Điểm danh. */
+function NextUp({ data, live, next, today, now }: { data: boolean; live?: AgendaItem; next?: AgendaItem; today: string; now: number }) {
+  const glass = "max-w-xl rounded-2xl border border-[#fff]/15 bg-[#0b1026]/45 p-4 backdrop-blur-md sm:p-5";
+  if (!data)
+    return (
+      <div className={glass}>
+        <span className="block h-3 w-32 rounded-full bg-[#fff]/15" />
+        <span className="mt-3 block h-6 w-64 max-w-full rounded-lg bg-[#fff]/15" />
+        <span className="mt-4 block h-11 w-40 rounded-xl bg-[#fff]/15" />
+      </div>
+    );
+  const s = live ?? next;
+  if (!s)
+    return (
+      <div className={glass}>
+        <p className="text-[15px] font-medium text-[#fff]">Không có buổi dạy nào trong 14 ngày tới.</p>
+        <Link href="/lich" className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#fff] px-4 text-sm font-semibold text-[#0b1026] transition-transform hover:-translate-y-0.5 active:translate-y-0">
+          Xem thời khoá biểu <ArrowRight size={15} aria-hidden />
         </Link>
+      </div>
+    );
+  const span = sessionSpan(s);
+  const mins = live && span ? span[1] - now : s.at_date === today && span ? span[0] - now : null;
+  const when = live ? (mins != null ? `Đang dạy · còn ${untilText(Math.max(mins, 1))}` : "Đang dạy") : mins != null ? (mins <= 0 ? "Buổi tiếp theo · đang bắt đầu" : `Buổi tiếp theo · còn ${untilText(mins)}`) : `Buổi tiếp theo · ${shortDate(s.at_date)}`;
+  return (
+    <div className={glass}>
+      <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#a7f3d0] uppercase">
+        <span className={cx("h-2 w-2 rounded-full bg-[#5eead4]", live && "animate-pulse motion-reduce:animate-none")} aria-hidden />
+        <span className="tabular-nums">{when}</span>
+      </p>
+      <p className="mt-1.5 truncate text-xl leading-tight font-semibold text-[#fff] sm:text-2xl">{s.course_name || s.section_code}</p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[#fff]/75">
+        {timeOf(s) && <span className="tabular-nums">{timeOf(s)}</span>}
+        {s.room && (
+          <span className="inline-flex items-center gap-1">
+            <MapPin size={13} aria-hidden /> {s.room}
+          </span>
+        )}
+        <span className="font-mono text-[13px]">{s.section_code}{s.session_no ? ` · buổi ${s.session_no}` : ""}</span>
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link
+          href={sessionHref(s)}
+          className="group inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#fff] px-4 text-sm font-semibold text-[#0b1026] shadow-[0_10px_30px_-10px_rgba(94,234,212,0.6)] transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 focus-visible:ring-2 focus-visible:ring-[#5eead4] focus-visible:outline-none motion-reduce:hover:translate-y-0"
+        >
+          <Presentation size={16} aria-hidden /> Lên lớp
+          <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+        </Link>
+        <Link
+          href={sessionHref(s, "diem-danh")}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#fff]/25 bg-[#fff]/10 px-4 text-sm font-medium text-[#fff] transition-colors hover:bg-[#fff]/20 focus-visible:ring-2 focus-visible:ring-[#5eead4] focus-visible:outline-none"
+        >
+          <QrCode size={16} aria-hidden /> Điểm danh
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -488,9 +528,12 @@ function NeedsAttention({ data }: { data: Data | null }) {
   const rows = data?.today ?? [];
   const empty = data && !rows.length && !grades.length && !data.tags;
   return (
-    <Card id="can-xu-ly" className="scroll-mt-24 space-y-2.5 p-4 sm:p-5" aria-labelledby="cx-h">
-      <h2 id="cx-h" className="flex items-center gap-2 font-semibold">
-        <ClipboardList size={17} className="text-[#b45309]" aria-hidden /> Cần xử lý
+    <section id="can-xu-ly" className="h-full scroll-mt-24 space-y-2.5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5" aria-labelledby="cx-h">
+      <h2 id="cx-h" className="flex items-center gap-2 text-sm font-medium text-[var(--ink-2)]">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#b45309]/10 text-[#b45309]">
+          <ClipboardList size={16} aria-hidden />
+        </span>
+        Cần xử lý
       </h2>
       {!data ? (
         <Skeleton className="h-10 w-full rounded-xl" />
@@ -533,6 +576,6 @@ function NeedsAttention({ data }: { data: Data | null }) {
           <TodayTodos />
         </>
       )}
-    </Card>
+    </section>
   );
 }

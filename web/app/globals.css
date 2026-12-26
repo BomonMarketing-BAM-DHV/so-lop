@@ -723,6 +723,9 @@ html[data-fx="off"] .cover-icon { transition: none; }
    Chỉ transform / opacity; đứng yên khi Giảm chuyển động hoặc mức hiệu ứng Nhẹ / Tắt.
    Đây là chuyển động nền, không chặn thao tác (ngoại lệ có chủ đích của luật ≤ 0,3 giây). */
 .hero-full { position: relative; overflow: hidden; width: 100%; height: var(--hero-h, calc(100svh - 4rem)); min-height: 30rem; background: #0b1026; }
+/* Ô "Hôm nay" đầu bảng bento (26/12/2026): cùng các lớp ảnh / thời tiết, gói trong ô bo tròn */
+.hero-tile { position: relative; overflow: hidden; border-radius: 1.5rem; min-height: 24rem; background: #0b1026; box-shadow: 0 30px 60px -30px rgb(2 6 23 / 0.55); }
+.hero-tile .hero-layer { inset: -4%; }
 .hero-layer { position: absolute; inset: -6%; will-change: transform; transition: transform 0.6s var(--ease-out); }
 .hero-depth-1 { transform: translate3d(calc(var(--px, 0) * -22px), calc(var(--py, 0) * -14px + var(--sy, 0) * 0.35px), 0); }
 .hero-depth-2 { transform: translate3d(calc(var(--px, 0) * -48px), calc(var(--py, 0) * -30px + var(--sy, 0) * 0.18px), 0); }
@@ -749,11 +752,11 @@ html[data-fx="off"] .cover-icon { transition: none; }
 .fx-flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: fx-flash 11s linear infinite 3s; }
 @keyframes fx-flash { 0%, 86%, 88%, 91%, 100% { opacity: 0; } 87% { opacity: 0.45; } 89.5% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) {
-  .hero-full *, .hero-rise { animation: none !important; }
+  .hero-full *, .hero-tile *, .hero-rise { animation: none !important; }
   .hero-layer, .hero-copy, .hero-tilt { transform: none !important; }
   .fx-drop, .fx-flash { display: none; }
 }
-html[data-fx="off"] .hero-full *, html[data-fx="lite"] .hero-full * { animation: none !important; }
+html[data-fx="off"] .hero-full *, html[data-fx="lite"] .hero-full *, html[data-fx="off"] .hero-tile *, html[data-fx="lite"] .hero-tile * { animation: none !important; }
 html[data-fx="off"] .hero-layer, html[data-fx="off"] .hero-tilt, html[data-fx="lite"] .hero-layer, html[data-fx="lite"] .hero-tilt { transform: none !important; }
 html[data-fx="off"] .fx-drop, html[data-fx="lite"] .fx-drop, html[data-fx="off"] .fx-flash, html[data-fx="lite"] .fx-flash { display: none; }
 

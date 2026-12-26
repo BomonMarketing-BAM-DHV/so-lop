@@ -25,6 +25,9 @@ export const PALETTES: Palette[] = [
   { key: "khoi", name: "Khói", a: "#1f2937", b: "#64748b", c: "#e2e8f0" },
 ];
 
+/** Tông tự gán cho lớp / môn chưa chọn tông (cùng họ xanh ngọc của app). */
+const DEFAULT_PALETTES = PALETTES.filter((p) => ["ngoc", "bien", "bac-ha", "rung"].includes(p.key));
+
 export const PATTERNS = [
   { key: "mesh", name: "Loang" },
   { key: "song", name: "Sóng" },
@@ -80,7 +83,8 @@ export function coverFor(seed: string, name: string, pick?: string | null): Cove
   const h = hash(plain(seed || name || "?"));
   const [pk, pt] = (pick ?? "").split(".");
   const chosen = PALETTES.find((p) => p.key === pk);
-  const palette = chosen ?? PALETTES[h % PALETTES.length];
+  // Chưa chọn tông: chỉ lấy các tông xanh hợp màu chủ đạo của app (26/12/2026, thẻ lớp đồng màu); tự chọn thì vẫn đủ 12 tông
+  const palette = chosen ?? DEFAULT_PALETTES[h % DEFAULT_PALETTES.length];
   const pattern: PatternKey = pt && isPattern(pt) ? pt : PATTERNS[(h >>> 8) % PATTERNS.length].key;
   return { palette, pattern, topic: topicOf(name), style: coverStyle(palette, pattern, h), custom: !!chosen };
 }

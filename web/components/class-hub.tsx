@@ -1,7 +1,7 @@
 "use client";
 // Trung tâm lớp học: Năm học → Học kỳ → (theo Trường) → thẻ lớp.
 import { m as motion } from "framer-motion";
-import { BookOpen, CalendarPlus, Clock, FlaskConical, Inbox, ListChecks, Plus, Presentation, School as SchoolIcon, Users } from "lucide-react";
+import { BookOpen, CalendarCheck, CalendarPlus, Clock, FlaskConical, Inbox, LayoutGrid, ListChecks, Plus, Presentation, School as SchoolIcon, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -18,9 +18,9 @@ import { HubGreeting } from "./hub-greeting";
 import { TodayPanel } from "./today-panel";
 import { SemesterDialog } from "./semester-dialog";
 import { TermProgressDialog } from "./term-progress";
-import { Button, Card, cx, ErrorText, LoadError, Select, Spinner } from "./ui";
+import { Button, Card, cx, ErrorText, LoadError, Select } from "./ui";
 import { CoverArt, CoverButton } from "./ui/cover";
-import { DUR, EASE, rise, useMotionLevel } from "./ui/motion";
+import { CountUp, DUR, EASE, rise, useMotionLevel } from "./ui/motion";
 
 type HubClass = {
   id: string;
@@ -136,7 +136,19 @@ export function ClassHub() {
     router.push(`/lop/${data}`);
   }
 
-  if (!tree || !semesters) return err ? <LoadError>{err}</LoadError> : <Spinner />;
+  if (!tree || !semesters)
+    return err ? (
+      <LoadError>{err}</LoadError>
+    ) : (
+      <div className="space-y-5" aria-busy="true" aria-label="Đang tải lớp học">
+        <div className="space-y-2">
+          <span className="block h-3 w-32 shimmer rounded-full" />
+          <span className="block h-10 w-72 max-w-full shimmer rounded-xl" />
+        </div>
+        <HubStats classes={null} today={todayVN()} still />
+        <ClassSkeletons />
+      </div>
+    );
   const today = todayVN();
   const yearOptions = [
     ...tree.years.filter((y) => semesters.some((s) => s.academic_year_id === y.id)),
@@ -147,46 +159,53 @@ export function ClassHub() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-2">
-          <HubGreeting />
-          <h1 className="text-xl font-semibold">Trung tâm lớp học</h1>
+        <div className="space-y-3">
+          <div>
+            <h1 className="mb-1 inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.14em] text-[var(--accent)] uppercase">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden /> Trung tâm lớp học
+            </h1>
+            <HubGreeting />
+          </div>
           {semesters.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="w-56">
-                <Select
-                  aria-label="Năm học"
+              {yearOptions.length > 1 && yearOptions.length <= 4 ? (
+                <Segmented
+                  label="Năm học"
+                  pillId="year-pill"
+                  still={still}
+                  items={yearOptions.map((y) => ({ id: y.id, text: y.id === OTHER ? y.name : y.name }))}
                   value={yearKey ?? ""}
-                  onChange={(e) => {
-                    const inYear = semesters.filter((s) => (s.academic_year_id ?? OTHER) === e.target.value);
+                  onPick={(id) => {
+                    const inYear = semesters.filter((s) => (s.academic_year_id ?? OTHER) === id);
                     const next = inYear.find((s) => s.is_current) ?? inYear[0];
                     if (next) pick(next.id);
                   }}
-                >
-                  {yearOptions.map((y) => (
-                    <option key={y.id} value={y.id}>{y.id === OTHER ? y.name : `Năm học ${y.name}`}</option>
-                  ))}
-                </Select>
-              </div>
-              <div className="mirror flex flex-wrap rounded-xl p-0.5" role="tablist" aria-label="Học kỳ">
-                {termsOfYear.map((s) => (
-                  <button
-                    key={s.id}
-                    role="tab"
-                    aria-selected={s.id === semId}
-                    onClick={() => pick(s.id)}
-                    className={cx("relative min-h-10 rounded-lg px-3 py-1 text-sm transition-colors md:min-h-0", s.id === semId ? "font-medium text-[#fff]" : "text-slate-200 hover:text-white")}
+                />
+              ) : yearOptions.length > 4 ? (
+                <div className="w-56">
+                  <Select
+                    aria-label="Năm học"
+                    value={yearKey ?? ""}
+                    onChange={(e) => {
+                      const inYear = semesters.filter((s) => (s.academic_year_id ?? OTHER) === e.target.value);
+                      const next = inYear.find((s) => s.is_current) ?? inYear[0];
+                      if (next) pick(next.id);
+                    }}
                   >
-                    {/* Nền của học kỳ đang chọn trượt sang ô mới khi đổi học kỳ */}
-                    {s.id === semId && (
-                      <motion.span layoutId="sem-pill" aria-hidden className="absolute inset-0 rounded-lg bg-[var(--accent)] shadow-[var(--shadow-2)]" transition={still ? { duration: 0 } : { duration: DUR.slow, ease: EASE }} />
-                    )}
-                    <span className="relative">
-                      {s.term ?? s.code}
-                      {s.is_current && <span className={cx("ml-1 text-xs", s.id === semId ? "text-[#a7f3d0]" : "text-emerald-300")}>●<span className="sr-only"> (hiện tại)</span></span>}
-                    </span>
-                  </button>
-                ))}
-              </div>
+                    {yearOptions.map((y) => (
+                      <option key={y.id} value={y.id}>{y.id === OTHER ? y.name : `Năm học ${y.name}`}</option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
+              <Segmented
+                label="Học kỳ"
+                pillId="sem-pill"
+                still={still}
+                items={termsOfYear.map((s) => ({ id: s.id, text: s.term ?? s.code, dot: s.is_current }))}
+                value={semId ?? ""}
+                onPick={pick}
+              />
             </div>
           )}
         </div>
@@ -203,6 +222,8 @@ export function ClassHub() {
 
       <ErrorText>{err}</ErrorText>
 
+      {semesters.length > 0 && (classes === null || classes.length > 0) && <HubStats classes={classes} today={today} still={still} />}
+
       {/* Điện thoại: Hôm nay → các lớp → Sắp tới. Máy tính: các lớp bên trái, Hôm nay + Sắp tới bên phải. */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-rows-[auto_1fr]">
         <div className="min-w-0 xl:col-start-2 xl:row-start-1">
@@ -217,7 +238,7 @@ export function ClassHub() {
               </p>
             </Card>
           )}
-          {classes === null && semesters.length > 0 && <Spinner />}
+          {classes === null && semesters.length > 0 && <ClassSkeletons />}
           {classes?.length === 0 && semesters.length > 0 && (
             <Card className="p-6 text-sm text-slate-300">Học kỳ này chưa có lớp. Bấm <b>Tạo lớp mới</b> để thêm.</Card>
           )}
@@ -237,8 +258,10 @@ export function ClassHub() {
                     const next = c.sessions.filter((s) => s.date && s.date >= today).sort((a, b) => (a.date! < b.date! ? -1 : 1))[0];
                     const pending = c.requests[0]?.count ?? 0;
                     const sched = scheduleSummary(c.class_schedules ?? []);
+                    const taught = c.sessions.filter((s) => s.date && s.date < today).length;
+                    const total = Math.max(c.session_total || 0, c.sessions.length, 1);
                     return (
-                      <motion.div key={c.id} {...rise(si * 2 + ci, still)} className="group rounded-2xl focus-within:ring-2 focus-within:ring-cyan-400/60">
+                      <motion.div key={c.id} {...rise(si * 2 + ci, still)} className="group rounded-2xl focus-within:ring-2 focus-within:ring-[var(--accent-ring)]">
                         <Card tilt sheen className="relative flex h-full flex-col overflow-hidden">
                           <Link href={`/lop/${c.id}`} onClick={() => hintCover(c.id, c.courses?.code ?? "", c.courses?.name ?? c.section_code, c.section_code)} className="absolute inset-0 z-[2] rounded-2xl focus-visible:outline-none" aria-label={`Mở lớp ${c.section_code} · ${c.courses?.name ?? ""}`} />
                           {/* Ảnh bìa theo môn (đổi được bằng nút bảng màu); bấm thẻ thì ảnh bìa bay lên thành dải đầu trang lớp */}
@@ -259,16 +282,31 @@ export function ClassHub() {
                             <CoverButton id={c.id} seed={c.courses?.code ?? ""} name={c.courses?.name ?? c.section_code} label={`lớp ${c.section_code}`} />
                           </div>
                           <div className="flex-1 p-4 pt-3">
-                          <h3 className="text-lg font-bold leading-snug break-words text-slate-50">{c.courses?.name || "Chưa có tên môn"}</h3>
+                          <h3 className="text-lg font-semibold leading-snug tracking-[-0.01em] break-words text-[var(--ink)]">{c.courses?.name || "Chưa có tên môn"}</h3>
                           {c.label && <div className="mt-0.5 line-clamp-2 text-xs break-words text-slate-400" title={c.label}>Nhóm: {c.label}</div>}
                           {sched && (
                             <div className="mt-2 flex min-w-0 items-start gap-1.5 text-xs break-words text-slate-200">
-                              <Clock size={13} className="mt-0.5 shrink-0 text-violet-300" aria-hidden /> {sched}
+                              <Clock size={13} className="mt-0.5 shrink-0 text-[var(--accent)]" aria-hidden /> {sched}
                             </div>
                           )}
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-300">
                             <span className="inline-flex items-center gap-1"><Users size={14} aria-hidden /> {c.enrollments[0]?.count ?? 0} sinh viên</span>
                             <span className="inline-flex items-center gap-1"><BookOpen size={14} aria-hidden /> {c.session_total} buổi</span>
+                          </div>
+                          <div className="mt-3" title={`Đã dạy ${taught} / ${total} buổi`}>
+                            <div className="flex items-center justify-between text-[11px] text-[var(--ink-3)]">
+                              <span>Tiến độ</span>
+                              <span className="font-medium tabular-nums text-[var(--ink-2)]">{taught}/{total} buổi</span>
+                            </div>
+                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/[0.07]">
+                              <motion.div
+                                className="h-full rounded-full bg-[linear-gradient(90deg,var(--accent),#5eead4)]"
+                                style={{ width: `${Math.min(100, (taught / total) * 100)}%`, originX: 0 }}
+                                initial={still ? false : { scaleX: 0 }}
+                                animate={{ scaleX: 1 }}
+                                transition={{ duration: DUR.slow, delay: 0.1 + Math.min(ci, 5) * 0.04, ease: EASE }}
+                              />
+                            </div>
                           </div>
                           <div className={cx("mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs", next ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]" : "bg-white/[0.04] text-slate-400")}>
                             {next && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden />}
@@ -277,12 +315,12 @@ export function ClassHub() {
                           {(!sched || !c.enrollments[0]?.count) && (
                             <div className="relative z-[3] mt-2 flex flex-wrap gap-2">
                               {!sched && (
-                                <Link href={`/lop/${c.id}?tab=cai-dat`} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-cyan-400/10 px-2.5 text-xs font-medium text-cyan-100 ring-1 ring-inset ring-cyan-300/30 hover:bg-cyan-400/20">
+                                <Link href={`/lop/${c.id}?tab=cai-dat`} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 text-xs font-medium text-[var(--accent)] ring-1 ring-inset ring-[var(--accent-ring)] hover:bg-[var(--accent)]/15">
                                   <CalendarPlus size={13} aria-hidden /> Thêm lịch học
                                 </Link>
                               )}
                               {!c.enrollments[0]?.count && (
-                                <Link href={`/lop/${c.id}?tab=sv`} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-cyan-400/10 px-2.5 text-xs font-medium text-cyan-100 ring-1 ring-inset ring-cyan-300/30 hover:bg-cyan-400/20">
+                                <Link href={`/lop/${c.id}?tab=sv`} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 text-xs font-medium text-[var(--accent)] ring-1 ring-inset ring-[var(--accent-ring)] hover:bg-[var(--accent)]/15">
                                   <Users size={13} aria-hidden /> Nhập danh sách sinh viên
                                 </Link>
                               )}
@@ -329,6 +367,108 @@ export function ClassHub() {
           onCreated={(id) => localStorage.setItem(SEM_KEY, id)}
         />
       )}
+    </div>
+  );
+}
+
+/** Ô chọn kiểu nút bấm liền khối, nền ô đang chọn trượt sang ô mới (năm học, học kỳ). */
+function Segmented({ label, pillId, items, value, onPick, still }: { label: string; pillId: string; items: { id: string; text: string; dot?: boolean }[]; value: string; onPick: (id: string) => void; still: boolean }) {
+  return (
+    <div className="flex flex-wrap rounded-xl border border-[var(--line)] bg-[var(--surface)] p-0.5 shadow-[var(--shadow-1)]" role="tablist" aria-label={label}>
+      {items.map((it) => (
+        <button
+          key={it.id}
+          role="tab"
+          aria-selected={it.id === value}
+          onClick={() => onPick(it.id)}
+          className={cx("relative min-h-10 rounded-lg px-3 py-1 text-sm transition-colors md:min-h-9", it.id === value ? "font-medium text-[#fff]" : "text-[var(--ink-2)] hover:text-[var(--ink)]")}
+        >
+          {it.id === value && (
+            <motion.span layoutId={pillId} aria-hidden className="absolute inset-0 rounded-lg bg-[var(--accent)] shadow-[var(--shadow-2)]" transition={still ? { duration: 0 } : { duration: DUR.slow, ease: EASE }} />
+          )}
+          <span className="relative">
+            {it.text}
+            {it.dot && <span className={cx("ml-1 text-xs", it.id === value ? "text-[#a7f3d0]" : "text-[var(--accent)]")}>●<span className="sr-only"> (hiện tại)</span></span>}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Dải 4 ô số liệu của học kỳ đang xem (đếm chạy lên): số lớp, sinh viên, tiến độ học kỳ, đơn chờ duyệt. */
+function HubStats({ classes, today, still }: { classes: HubClass[] | null; today: string; still: boolean }) {
+  const n = classes?.length ?? 0;
+  const students = classes?.reduce((a, c) => a + (c.enrollments[0]?.count ?? 0), 0) ?? 0;
+  const pending = classes?.reduce((a, c) => a + (c.requests[0]?.count ?? 0), 0) ?? 0;
+  const total = classes?.reduce((a, c) => a + Math.max(c.session_total || 0, c.sessions.length), 0) ?? 0;
+  const taught = classes?.reduce((a, c) => a + c.sessions.filter((s) => s.date && s.date < today).length, 0) ?? 0;
+  const pct = total ? Math.round((taught / total) * 100) : 0;
+  const tiles = [
+    { icon: LayoutGrid, label: "Lớp đang dạy", value: n, unit: "lớp", tone: "bg-[#0f766e]/10 text-[#0f766e]" },
+    { icon: Users, label: "Sinh viên", value: students, unit: "SV", tone: "bg-[#0369a1]/10 text-[#0369a1]" },
+    { icon: CalendarCheck, label: "Tiến độ học kỳ", value: pct, unit: "%", tone: "bg-[#047857]/10 text-[#047857]", bar: pct },
+    { icon: Inbox, label: "Đơn chờ duyệt", value: pending, unit: "đơn", tone: pending ? "bg-[#b45309]/10 text-[#b45309]" : "bg-[var(--ink)]/[0.05] text-[var(--ink-3)]" },
+  ];
+  return (
+    <section aria-label="Số liệu học kỳ" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {tiles.map((t, i) => (
+        <motion.div
+          key={t.label}
+          initial={still ? false : { opacity: 0, y: 10, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: DUR.slow, delay: 0.04 + i * 0.04, ease: EASE }}
+          className="spot relative overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5"
+          onPointerMove={(e) => {
+            if (e.pointerType !== "mouse") return;
+            const r = e.currentTarget.getBoundingClientRect();
+            e.currentTarget.style.setProperty("--sx", `${e.clientX - r.left}px`);
+            e.currentTarget.style.setProperty("--sy", `${e.clientY - r.top}px`);
+          }}
+        >
+          <span className="flex items-center gap-2 text-sm font-medium text-[var(--ink-2)]">
+            <span className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-xl", t.tone)}>
+              <t.icon size={16} aria-hidden />
+            </span>
+            {t.label}
+          </span>
+          <span className="mt-3 flex items-baseline gap-1.5">
+            <span className="text-[34px] leading-none font-semibold tracking-[-0.04em] text-[var(--ink)] tabular-nums sm:text-[40px]">
+              {classes ? <CountUp value={t.value} instant={still} /> : <span className="inline-block h-9 w-14 shimmer rounded-lg align-middle" />}
+            </span>
+            <span className="text-sm text-[var(--ink-3)]">{t.unit}</span>
+          </span>
+          {t.bar != null && (
+            <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/[0.07]">
+              <motion.span
+                className="block h-full rounded-full bg-[linear-gradient(90deg,#047857,#34d399)]"
+                style={{ width: `${classes ? t.bar : 0}%`, originX: 0 }}
+                initial={still ? false : { scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: DUR.slow, delay: 0.2, ease: EASE }}
+              />
+            </span>
+          )}
+        </motion.div>
+      ))}
+    </section>
+  );
+}
+
+/** Khung chờ lấp lánh trong lúc tải thẻ lớp. */
+function ClassSkeletons() {
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3" aria-hidden>
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+          <span className="block h-24 shimmer" />
+          <div className="space-y-2.5 p-4">
+            <span className="block h-5 w-3/4 shimmer rounded-lg" />
+            <span className="block h-3 w-1/2 shimmer rounded-full" />
+            <span className="block h-1.5 w-full shimmer rounded-full" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
