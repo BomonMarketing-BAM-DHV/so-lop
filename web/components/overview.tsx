@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { peek, swr } from "@/lib/swr";
 import { fetchAgendaAll, sessionHref, type AgendaItem } from "@/lib/agenda";
 import { fetchPending } from "@/lib/evidence";
@@ -65,6 +65,7 @@ export function Overview() {
   const [data, setData] = useState<Data | null>(() => peek<Data>(cacheKey) ?? null);
   const [now, setNow] = useState(() => nowMinutesVN());
   const { reduce } = useMotionLevel();
+  const wide = useWide();
 
   useEffect(() => {
     // Quay lại Tổng quan: hiện ngay số đã xem (lib/swr.ts), tải bản mới ở nền
@@ -116,6 +117,38 @@ export function Overview() {
     const sp = sessionSpan(s);
     return sp && now >= sp[0] && now < sp[1];
   }) : undefined;
+
+  // Điện thoại (26/12/2026, thầy Kiên xem trên iPhone: "tối ưu hơn"): ô Hôm nay gọn ~nửa màn hình, một hàng số nhỏ,
+  // một danh sách hôm nay (lịch dạy + việc cần xử lý); bỏ cột 7 ngày. Lịch 7 ngày tới vẫn ở dưới.
+  if (!wide)
+    return (
+      <div className="space-y-3">
+        <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.slow, ease: EASE }}>
+          <WelcomeTile today={today} now={now} compact>
+            <NextUp data={!!data} live={live} next={nextSession} today={today} now={now} />
+          </WelcomeTile>
+        </motion.div>
+        <nav aria-label="Số liệu nhanh" className="grid grid-cols-3 gap-2">
+          <StatChip href="#viec-hom-nay" label="Việc tồn" value={data ? backlog : null} tone="text-amber-300" />
+          <StatChip href="/viec" label="Hạn chót 14 ngày" value={data ? deadlines.length : null} tone="text-rose-300" />
+          <StatChip href="/lich" label="Buổi 7 ngày tới" value={data ? perDay.reduce((a, b) => a + b, 0) : null} tone="text-sky-300" />
+        </nav>
+        <section id="viec-hom-nay" aria-labelledby="hn-h" className="scroll-mt-20 space-y-3 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="hn-h" className="text-[15px] font-semibold text-[var(--ink)]">Hôm nay</h2>
+            <Link href="/lich" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[var(--accent)]">
+              Thời khoá biểu <ArrowRight size={13} aria-hidden />
+            </Link>
+          </div>
+          <TodayTimeline items={data ? todaySessions : null} now={now} next={nextSession} today={today} />
+          <div className="border-t border-[var(--line)] pt-3">
+            <NeedsAttention data={data} bare />
+          </div>
+        </section>
+        {data?.failed && <p className="text-sm text-rose-300" role="alert">Chưa tải được đủ dữ liệu. Kiểm tra mạng rồi mở lại trang.</p>}
+        <UpcomingPanel />
+      </div>
+    );
 
   return (
     <div className="space-y-5">
@@ -492,7 +525,7 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
             >
               <span className="w-[5.5rem] shrink-0 font-medium text-[#0f766e] tabular-nums sm:w-24">{timeOf(s)}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold text-[var(--ink)]">{s.course_name || s.section_code}</span>
+                <span className="line-clamp-2 block text-[15px] leading-snug font-semibold break-words text-[var(--ink)] sm:line-clamp-1">{s.course_name || s.section_code}</span>
                 <span className="block truncate text-xs text-[var(--ink-2)]">
                   <span className="font-mono">{s.section_code}</span>
                   {s.session_no ? ` · buổi ${s.session_no}` : ""}
@@ -523,18 +556,12 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
 
 /* ---------------------------------------------------------------- Cần xử lý */
 
-function NeedsAttention({ data }: { data: Data | null }) {
+function NeedsAttention({ data, bare }: { data: Data | null; bare?: boolean }) {
   const grades = (data?.agenda ?? []).filter((x) => x.kind === "grade" && x.at_date === todayVN());
   const rows = data?.today ?? [];
   const empty = data && !rows.length && !grades.length && !data.tags;
-  return (
-    <section id="can-xu-ly" className="h-full scroll-mt-24 space-y-2.5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5" aria-labelledby="cx-h">
-      <h2 id="cx-h" className="flex items-center gap-2 text-sm font-medium text-[var(--ink-2)]">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#b45309]/10 text-[#b45309]">
-          <ClipboardList size={16} aria-hidden />
-        </span>
-        Cần xử lý
-      </h2>
+  const body = (
+    <>
       {!data ? (
         <Skeleton className="h-10 w-full rounded-xl" />
       ) : (
@@ -576,6 +603,45 @@ function NeedsAttention({ data }: { data: Data | null }) {
           <TodayTodos />
         </>
       )}
+    </>
+  );
+  if (bare) return <div className="space-y-2.5">{body}</div>;
+  return (
+    <section id="can-xu-ly" className="h-full scroll-mt-24 space-y-2.5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5" aria-labelledby="cx-h">
+      <h2 id="cx-h" className="flex items-center gap-2 text-sm font-medium text-[var(--ink-2)]">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#b45309]/10 text-[#b45309]">
+          <ClipboardList size={16} aria-hidden />
+        </span>
+        Cần xử lý
+      </h2>
+      {body}
     </section>
+  );
+}
+
+/** Từ 768px trở lên (máy tính bảng, máy tính) dùng bảng bento; nhỏ hơn dùng bố cục gọn cho điện thoại. */
+const WIDE = "(min-width: 768px)";
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = matchMedia(WIDE);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => matchMedia(WIDE).matches,
+    () => true,
+  );
+}
+
+/** Ô số nhỏ trên điện thoại: nhãn + số đếm chạy, bấm để mở trang chi tiết. */
+function StatChip({ href, label, value, tone }: { href: string; label: string; value: number | null; tone: string }) {
+  const { reduce } = useMotionLevel();
+  return (
+    <Link href={href} className="flex min-h-[4.5rem] flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 active:scale-[0.98] motion-reduce:active:scale-100">
+      <span className="text-[11px] leading-tight text-[var(--ink-3)]">{label}</span>
+      <span className={cx("text-2xl leading-none font-semibold tracking-[-0.03em] tabular-nums", tone)}>
+        {value == null ? <span className="inline-block h-6 w-8 shimmer rounded-md align-middle" /> : <CountUp value={value} instant={reduce} />}
+      </span>
+    </Link>
   );
 }
