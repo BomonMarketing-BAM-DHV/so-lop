@@ -33,7 +33,7 @@ export function HeroScene({ scene }: { scene: Scene }) {
 
 export function PhotoCredit({ scene }: { scene: Scene }) {
   return (
-    <span className="pointer-events-none absolute bottom-3 left-6 z-[1] hidden text-[11px] text-[#fff]/55 sm:block sm:left-12 lg:left-20">
+    <span className="pointer-events-none absolute right-4 bottom-2 z-[1] hidden text-[10px] text-[#fff]/45 sm:block">
       Ảnh: {scene.by} / Unsplash
     </span>
   );

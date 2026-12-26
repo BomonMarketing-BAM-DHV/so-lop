@@ -1,12 +1,12 @@
 "use client";
-// Khung chào toàn màn hình của Tổng quan (25/12/2026, thầy Kiên: "toàn màn hình… chỉ là vision board chào mừng với hiệu ứng
+// Khung chào của Tổng quan (25/12/2026; 26/12 thu vào ô lớn đầu bảng bento, xem WelcomeTile), thầy Kiên: "toàn màn hình… chỉ là vision board chào mừng với hiệu ứng
 // 3D chuyên nghiệp… thêm quotes, ngày âm, thời tiết chung, không cần những thông tin tổng hợp khác").
 // - Tràn viền, cao bằng cửa sổ trừ thanh menu; số liệu tổng hợp nằm bên dưới (cuộn xuống, có nút gợi ý).
 // - Chiều sâu 3D: ảnh, sương, hiệu ứng thời tiết, chữ là các lớp lệch khác nhau theo con trỏ (--px / --py) và theo cuộn (--sy);
 //   khối chữ nghiêng nhẹ trong phối cảnh. Mọi chuyển động chỉ transform / opacity, ghi biến CSS trong requestAnimationFrame.
 // - Thời tiết TP.HCM từ Open-Meteo (lib/weather.ts) → mưa rơi / nắng / mây / sương / chớp dông vẽ bằng CSS trên ảnh.
 // - Máy bật Giảm chuyển động hoặc mức hiệu ứng Nhẹ / Tắt: mọi lớp đứng yên (globals.css .hero-*).
-import { ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Image as ImageIcon, Moon, Sun, Sunrise, Sunset, type LucideIcon } from "lucide-react";
+import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Image as ImageIcon, Moon, Sun, Sunrise, Sunset, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { dayIndex, QUOTES, saveScene, SCENES, useScenePick, type Scene, type ScenePick } from "@/lib/hero-scene";
 import { lunarLine } from "@/lib/lunar";
@@ -38,7 +38,10 @@ function TimeGlyph({ min }: { min: number }) {
 
 const SKY_ICON: Record<Sky, LucideIcon> = { nang: Sun, may: CloudSun, "u-am": Cloud, suong: CloudFog, mua: CloudRain, dong: CloudLightning };
 
-export function WelcomeHero({ today, now }: { today: string; now: number }) {
+/** Ô lớn đầu bảng bento của Tổng quan (26/12/2026, thầy Kiên chọn "Tổng quan dạng ô bento, thẻ Hôm nay thật to"):
+ *  ảnh cảnh theo ngày + thời tiết + lời chào + câu nói như khung chào cũ, nhưng gói trong một ô bo tròn để cả bảng số liệu
+ *  nằm gọn trong màn hình đầu. children = khối "Buổi dạy tiếp theo" (overview.tsx). Chiều sâu chỉ theo con trỏ / nghiêng máy. */
+export function WelcomeTile({ today, now, className, children }: { today: string; now: number; className?: string; children?: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
   const pick = useScenePick();
@@ -56,24 +59,12 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
     };
   }, [today]);
 
-  // Cao bằng cửa sổ trừ thanh menu trên (và thanh dưới trên điện thoại); chiều sâu theo con trỏ + theo cuộn
+  // Chiều sâu theo con trỏ (máy có chuột) hoặc nghiêng máy (Android); ghi biến CSS trong requestAnimationFrame
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const fit = () => {
-      const top = (document.querySelector("header") as HTMLElement | null)?.offsetHeight ?? 64;
-      const nav = document.querySelector('nav[aria-label="Điều hướng chính"]') as HTMLElement | null;
-      // thanh dưới là position: fixed nên offsetParent luôn null: xem nó có đang hiện không
-      const bottom = nav && getComputedStyle(nav).display !== "none" ? nav.offsetHeight : 0;
-      el.style.setProperty("--hero-h", `calc(100dvh - ${top + bottom}px)`);
-    };
-    fit();
     let raf = 0;
     const set = (k: string, v: string) => el.style.setProperty(k, v);
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => set("--sy", String(Math.min(window.scrollY, 900))));
-    };
     const fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
     const onMove = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
@@ -84,7 +75,6 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
       });
     };
     const onLeave = () => (set("--px", "0"), set("--py", "0"));
-    // Điện thoại: nghiêng máy thay cho chuột (chỉ khi trình duyệt không bắt xin quyền, như Android; iOS bỏ qua)
     type DOE = typeof DeviceOrientationEvent & { requestPermission?: unknown };
     const tiltOk = !fine && typeof window.DeviceOrientationEvent !== "undefined" && typeof (window.DeviceOrientationEvent as DOE).requestPermission !== "function";
     const clamp = (v: number) => Math.max(-0.5, Math.min(0.5, v));
@@ -98,16 +88,12 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
       });
     };
     if (tiltOk) window.addEventListener("deviceorientation", onTilt);
-    window.addEventListener("resize", fit);
-    window.addEventListener("scroll", onScroll, { passive: true });
     if (fine) {
       el.addEventListener("pointermove", onMove);
       el.addEventListener("pointerleave", onLeave);
     }
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("resize", fit);
-      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("deviceorientation", onTilt);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerleave", onLeave);
@@ -116,23 +102,28 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
 
   const SkyIcon = weather ? SKY_ICON[weather.sky] : null;
   return (
-    <section ref={ref} aria-label="Lời chào" className="hero-full isolate">
+    <section ref={ref} aria-label="Hôm nay" className={`hero-tile isolate ${className ?? ""}`}>
       <div className="hero-layer hero-depth-1">
         <HeroScene scene={scene} />
       </div>
       <WeatherFx sky={weather?.sky ?? null} mist={scene.mist} />
       {/* Màn tối để chữ luôn đọc rõ */}
-      <i aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_90%_at_15%_85%,rgba(2,6,23,0.7)_0%,rgba(2,6,23,0.25)_55%,rgba(2,6,23,0)_80%),linear-gradient(0deg,rgba(2,6,23,0.55)_0%,rgba(2,6,23,0)_40%)]" />
+      <i aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(130%_100%_at_10%_100%,rgba(2,6,23,0.82)_0%,rgba(2,6,23,0.35)_55%,rgba(2,6,23,0.05)_85%),linear-gradient(0deg,rgba(2,6,23,0.6)_0%,rgba(2,6,23,0)_55%)]" />
 
       <SceneButton pick={pick} scene={scene} />
 
-      <div className="hero-copy relative z-[1] flex h-full flex-col justify-end px-6 pb-20 sm:px-12 sm:pb-28 lg:px-20">
-        <div className="hero-tilt max-w-4xl text-[#fff]">
-          <p className="hero-rise flex flex-col gap-0.5 text-sm font-medium sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 text-[#fff]/85 [text-shadow:0_1px_8px_rgba(0,0,0,0.5)] sm:text-base" style={{ animationDelay: "0.05s" }}>
-            <span className="inline-flex items-center gap-1.5"><TimeGlyph min={now} /> {dayLine(today)}</span>
-            {lunar && <span className="text-[#fff]/70">Âm lịch: {lunar}</span>}
-          </p>
-          <h1 className="hero-rise mt-2 text-[clamp(2.25rem,9vw,5.75rem)] leading-[1.02] font-semibold tracking-[-0.04em] [text-shadow:0_4px_30px_rgba(0,0,0,0.45)] [text-wrap:balance]" style={{ animationDelay: "0.15s" }}>
+      <div className="hero-copy relative z-[1] flex h-full flex-col justify-between gap-6 p-5 sm:p-7">
+        <p className="hero-rise flex flex-wrap items-center gap-x-3 gap-y-1 pr-12 text-sm font-medium text-[#fff]/85 [text-shadow:0_1px_8px_rgba(0,0,0,0.5)]" style={{ animationDelay: "0.05s" }}>
+          <span className="inline-flex items-center gap-1.5"><TimeGlyph min={now} /> {dayLine(today)}</span>
+          {lunar && <span className="hidden text-[#fff]/65 sm:inline">Âm lịch: {lunar}</span>}
+          {weather && SkyIcon && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fff]/20 bg-[#fff]/10 px-2.5 py-0.5 text-[13px] backdrop-blur-md">
+              <SkyIcon size={14} aria-hidden /> <b className="font-semibold tabular-nums">{weather.temp}°C</b> <span className="text-[#fff]/75">{weather.label}</span>
+            </span>
+          )}
+        </p>
+        <div className="hero-tilt text-[#fff]">
+          <h1 className="hero-rise text-[clamp(2.1rem,4.6vw,3.9rem)] leading-[1.02] font-semibold tracking-[-0.045em] [text-shadow:0_4px_30px_rgba(0,0,0,0.45)] [text-wrap:balance]" style={{ animationDelay: "0.12s" }}>
             {greetingWord(now)}
             {name ? (
               <>
@@ -141,28 +132,10 @@ export function WelcomeHero({ today, now }: { today: string; now: number }) {
             ) : null}
           </h1>
           <Quote today={today} />
-          {weather && SkyIcon && (
-            <p className="hero-rise mt-4 inline-flex items-center gap-2.5 rounded-full border border-[#fff]/25 bg-[#fff]/10 px-4 py-1.5 text-sm sm:mt-5 sm:py-2 text-[#fff] backdrop-blur-md" style={{ animationDelay: "0.4s" }}>
-              <SkyIcon size={18} aria-hidden />
-              <span className="text-lg font-semibold tabular-nums">{weather.temp}°C</span>
-              <span className="text-[#fff]/80">{weather.label} · TP.HCM</span>
-            </p>
-          )}
+          {children && <div className="hero-rise mt-5" style={{ animationDelay: "0.3s" }}>{children}</div>}
         </div>
       </div>
-
       <PhotoCredit scene={scene} />
-      <a
-        href="#tong-hop"
-        onClick={(e) => {
-          e.preventDefault();
-          document.getElementById("tong-hop")?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }}
-        className="hero-hint absolute bottom-3 left-1/2 sm:bottom-5 z-[2] flex -translate-x-1/2 flex-col items-center gap-0.5 text-xs font-medium text-[#fff]/80 hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none"
-      >
-        Xem lịch dạy và việc cần làm
-        <ChevronDown size={20} aria-hidden className="hero-bounce" />
-      </a>
     </section>
   );
 }
@@ -177,7 +150,7 @@ function Quote({ today }: { today: string }) {
       key={k}
       onClick={() => setK((x) => x + 1)}
       title="Bấm để xem câu khác"
-      className="hero-rise mt-3 block max-w-2xl text-left text-[15px] sm:mt-4 leading-snug text-[#fff]/90 italic [text-shadow:0_1px_10px_rgba(0,0,0,0.5)] hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:text-xl"
+      className="hero-rise mt-2.5 block max-w-xl text-left text-sm leading-snug text-[#fff]/85 italic [text-shadow:0_1px_10px_rgba(0,0,0,0.5)] hover:text-[#fff] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:text-base"
       style={{ animationDelay: "0.28s" }}
     >
       “{q.text}” <span className="text-[0.85em] not-italic text-[#fff]/65">— {q.by}</span>
@@ -196,9 +169,9 @@ function SceneButton({ pick, scene }: { pick: ScenePick; scene: Scene }) {
       onClick={() => saveScene(next).catch(() => {})}
       title="Đổi cảnh nền"
       aria-label={`Đổi cảnh nền (đang: ${label})`}
-      className="absolute top-3 right-3 z-[2] inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-[#fff]/25 bg-[#000]/25 text-xs sm:h-9 sm:px-3 font-medium text-[#fff]/90 backdrop-blur-md transition-colors hover:bg-[#000]/40 focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:top-5 sm:right-6"
+      className="absolute top-3 right-3 z-[2] inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-[#fff]/25 bg-[#000]/25 text-xs sm:h-9 sm:px-3 font-medium text-[#fff]/90 backdrop-blur-md transition-colors hover:bg-[#000]/40 focus-visible:ring-2 focus-visible:ring-[#fff]/70 focus-visible:outline-none sm:top-4 sm:right-4"
     >
-      <ImageIcon size={16} aria-hidden /> <span className="hidden sm:inline">{label}</span>
+      <ImageIcon size={16} aria-hidden /> <span className="hidden 2xl:inline">{label}</span>
     </button>
   );
 }
