@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { peek, swr } from "@/lib/swr";
 import { fetchAgendaAll, sessionHref, type AgendaItem } from "@/lib/agenda";
 import { fetchPending } from "@/lib/evidence";
 import { addDays, cmpSlotStart, shortDate, slotStartKey, todayVN } from "@/lib/schedule";
@@ -58,32 +59,40 @@ type Data = { agenda: AgendaItem[]; today: TodayRow[]; tags: number; failed: boo
 
 export function Overview() {
   const today = todayVN();
-  const [data, setData] = useState<Data | null>(null);
+  const cacheKey = `overview:${today}`;
+  const [data, setData] = useState<Data | null>(() => peek<Data>(cacheKey) ?? null);
   const [now, setNow] = useState(() => nowMinutesVN());
 
   useEffect(() => {
-    let alive = true;
-    let failed = false;
-    Promise.all([
-      fetchAgendaAll(today, addDays(today, 13)).catch(() => {
-        failed = true;
-        return [] as AgendaItem[];
-      }),
-      sb()
-        .rpc("my_today")
-        .then(({ data: d, error }) => {
-          if (error) failed = true;
-          return error ? [] : ((d ?? []) as TodayRow[]);
-        }),
-      fetchPending().then((p) => p?.length ?? 0, () => 0),
-    ]).then(([agenda, rows, tags]) => alive && setData({ agenda, today: rows, tags, failed }));
+    // Quay lại Tổng quan: hiện ngay số đã xem (lib/swr.ts), tải bản mới ở nền
+    const stop = swr(
+      cacheKey,
+      async (): Promise<Data> => {
+        let failed = false;
+        const [agenda, rows, tags] = await Promise.all([
+          fetchAgendaAll(today, addDays(today, 13)).catch(() => {
+            failed = true;
+            return [] as AgendaItem[];
+          }),
+          sb()
+            .rpc("my_today")
+            .then(({ data: d, error }) => {
+              if (error) failed = true;
+              return error ? [] : ((d ?? []) as TodayRow[]);
+            }),
+          fetchPending().then((p) => p?.length ?? 0, () => 0),
+        ]);
+        return { agenda, today: rows, tags, failed };
+      },
+      setData,
+    );
     // Cập nhật trạng thái "Đang dạy / Sắp tới" và đồng hồ đếm ngược mỗi phút
     const t = setInterval(() => setNow(nowMinutesVN()), 60_000);
     return () => {
-      alive = false;
+      stop();
       clearInterval(t);
     };
-  }, [today]);
+  }, [today, cacheKey]);
 
   const agenda = data?.agenda ?? [];
   const sessions = agenda.filter((x) => x.kind === "session");

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ArrowLeft, BadgeCheck, CalendarDays, C
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
+import { memoGen, peek, remember } from "@/lib/swr";
 import { dmy, scheduleSummary, todayVN } from "@/lib/schedule";
 import type { ClassRow, Enrollment, GradeRow, Group, ScheduleRow } from "@/lib/types";
 import { SEM_KEY } from "./class-hub";
@@ -45,6 +46,8 @@ const TAB_ICONS: Record<string, typeof Users> = {
   don: Inbox, "xac-nhan": BadgeCheck, "tien-trinh": ListChecks, "muc-rieng": LayoutList, "cai-dat": Settings,
 };
 
+type ClassBundle = { cls: Cls; enrollments: Enrollment[]; groups: Group[]; grades: GradeRow[]; pending: number };
+
 const byCode = (a: Enrollment, b: Enrollment) => a.students.student_code.localeCompare(b.students.student_code, "vi", { numeric: true });
 
 export function ClassView({ classId }: { classId: string }) {
@@ -62,18 +65,20 @@ export function ClassView({ classId }: { classId: string }) {
     setTab(t);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
-  const [cls, setCls] = useState<Cls | null>(null);
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [grades, setGrades] = useState<Map<string, GradeRow>>(new Map());
+  // Mở lại lớp vừa xem: hiện ngay bản đã nhớ (lib/swr.ts), tải bản mới ở nền. Sửa điểm / danh sách là xoá bộ nhớ.
+  const [boot] = useState(() => peek<ClassBundle>(`lop:${classId}`));
+  const [cls, setCls] = useState<Cls | null>(boot?.cls ?? null);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>(boot?.enrollments ?? []);
+  const [groups, setGroups] = useState<Group[]>(boot?.groups ?? []);
+  const [grades, setGrades] = useState<Map<string, GradeRow>>(() => new Map((boot?.grades ?? []).map((r) => [r.enrollment_id, r])));
   // Học ghép (0041): bạn của lớp này học ở lớp khác / bạn lớp khác sang học ở đây
   const [hocGhep, setHocGhep] = useState<Map<string, HocGhep>>(new Map());
   const reloadHocGhep = useCallback(async () => setHocGhep(await loadHocGhep(classId)), [classId]);
   // Bạn học ghép ở lớp khác thì không điểm danh ở lớp này
   const attEnrollments = useMemo(() => enrollments.filter((e) => hocGhep.get(e.id)?.role !== "home"), [enrollments, hocGhep]);
   const [err, setErr] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState(0);
+  const [loading, setLoading] = useState(!boot);
+  const [pending, setPending] = useState(boot?.pending ?? 0);
   const tabPrefs = useTabPrefs();
   const [editTabs, setEditTabs] = useState(false);
   const accounts = useAccounts(classId, tab === "sv" ? enrollments.length : -1);
@@ -113,30 +118,39 @@ export function ClassView({ classId }: { classId: string }) {
   const hasPhone = enrollments.some((e) => e.students.phone);
   const showPhone = phonePref ?? hasPhone;
 
-  const reloadGrades = useCallback(async () => {
+  const loadGrades = useCallback(async () => {
     const { data, error } = await sb().from("v_grades").select("*").eq("class_id", classId);
     if (error) return setErr(viError(error));
     setGrades(new Map((data as GradeRow[]).map((r) => [r.enrollment_id, r])));
+    return data as GradeRow[];
   }, [classId]);
 
-  const reloadGroups = useCallback(async () => {
+  const loadGroups = useCallback(async () => {
     const { data, error } = await sb().from("class_groups").select("id, kind, name, topic, score, leader_id, present_session").eq("class_id", classId);
     if (error) return setErr(viError(error));
     setGroups(data as Group[]);
+    return data as Group[];
   }, [classId]);
 
-  const reloadEnrollments = useCallback(async () => {
+  const loadEnrollments = useCallback(async () => {
     const { data, error } = await sb()
       .from("enrollments")
       .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, phone)")
       .eq("class_id", classId);
     if (error) return setErr(viError(error));
-    setEnrollments((data as unknown as Enrollment[]).sort(byCode));
+    const list = (data as unknown as Enrollment[]).sort(byCode);
+    setEnrollments(list);
+    return list;
   }, [classId]);
+  const reloadGrades = useCallback(async () => void (await loadGrades()), [loadGrades]);
+  const reloadGroups = useCallback(async () => void (await loadGroups()), [loadGroups]);
+  const reloadEnrollments = useCallback(async () => void (await loadEnrollments()), [loadEnrollments]);
 
   useEffect(() => {
+    const key = `lop:${classId}`;
     (async () => {
-      setLoading(true);
+      if (!peek(key)) setLoading(true);
+      const g = memoGen();
       const { data, error } = await sb()
         .from("classes")
         .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, exam_date, exam_form, grade_due_override, dept_section_id, library_id, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
@@ -146,16 +160,20 @@ export function ClassView({ classId }: { classId: string }) {
       setCls((data as unknown as Cls) ?? null);
       // Quay về Trung tâm lớp học thì mở đúng học kỳ của lớp này
       if (data) localStorage.setItem(SEM_KEY, (data as unknown as Cls).semester_id);
-      await Promise.all([
-        reloadEnrollments(),
-        reloadGroups(),
-        reloadGrades(),
+      const [en, gr, gd, , pd] = await Promise.all([
+        loadEnrollments(),
+        loadGroups(),
+        loadGrades(),
         reloadHocGhep(),
-        sb().from("requests").select("id", { count: "exact", head: true }).eq("class_id", classId).eq("status", "pending").then(({ count }) => setPending(count ?? 0)),
+        sb().from("requests").select("id", { count: "exact", head: true }).eq("class_id", classId).eq("status", "pending").then(({ count }) => {
+          setPending(count ?? 0);
+          return count ?? 0;
+        }),
       ]);
       setLoading(false);
+      if (data && en && gr && gd) remember(key, { cls: data as unknown as Cls, enrollments: en, groups: gr, grades: gd, pending: pd } satisfies ClassBundle, g);
     })();
-  }, [classId, reloadEnrollments, reloadGroups, reloadGrades, reloadHocGhep]);
+  }, [classId, loadEnrollments, loadGroups, loadGrades, reloadHocGhep]);
 
   async function savePortal(patch: Record<string, unknown>) {
     if (!cls) return false;

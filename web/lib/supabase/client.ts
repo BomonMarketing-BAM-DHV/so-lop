@@ -1,16 +1,26 @@
 "use client";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { invalidateAll, isWrite } from "@/lib/swr";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./public-config";
 
 export const supabaseConfigured = SUPABASE_PUBLISHABLE_KEY !== "";
 
 let client: SupabaseClient | null = null;
 
+/** Mỗi lần ghi dữ liệu thì xoá bộ nhớ trang đã xem (lib/swr.ts), để quay lại trang nào cũng thấy số mới. */
+const trackedFetch: typeof fetch = (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+  if (isWrite(url, method)) invalidateAll();
+  return fetch(input, init);
+};
+
 /** Supabase client dùng trong trình duyệt (phiên đăng nhập lưu trên thiết bị). */
 export function sb(): SupabaseClient {
   if (!supabaseConfigured) throw new Error("Chưa cấu hình khoá Supabase");
   client ??= createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    global: { fetch: trackedFetch },
   });
   return client;
 }

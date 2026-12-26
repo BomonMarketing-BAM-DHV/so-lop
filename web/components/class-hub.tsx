@@ -9,6 +9,7 @@ import { fetchPrefills } from "@/lib/class-setup";
 import { hintCover } from "@/lib/covers";
 import { scheduleSummary, shortDate, todayVN } from "@/lib/schedule";
 import { fetchYearsAndSemesters } from "@/lib/semesters";
+import { peek, swr } from "@/lib/swr";
 import { sb, viError } from "@/lib/supabase/client";
 import type { AcademicYear, ScheduleRow, Semester } from "@/lib/types";
 import { UpcomingPanel } from "./calendar";
@@ -35,6 +36,7 @@ type HubClass = {
 };
 
 export const SEM_KEY = "solop.semester";
+const TREE_KEY = "hub:tree";
 const OTHER = "__other__";
 
 async function fetchClasses(semesterId: string) {
@@ -50,7 +52,7 @@ async function fetchClasses(semesterId: string) {
 
 export function ClassHub() {
   const router = useRouter();
-  const [tree, setTree] = useState<{ years: AcademicYear[]; semesters: Semester[] } | null>(null);
+  const [tree, setTree] = useState<{ years: AcademicYear[]; semesters: Semester[] } | null>(() => peek(TREE_KEY) ?? null);
   const [picked, setPicked] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<{ sem: string; list: HubClass[] } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -88,31 +90,29 @@ export function ClassHub() {
   const sem = semesters?.find((s) => s.id === semId);
   const yearKey = sem ? sem.academic_year_id ?? OTHER : null;
 
-  useEffect(() => {
-    let alive = true;
-    fetchYearsAndSemesters().then(
-      (t) => {
-        if (!alive) return;
-        setTree(t);
-        setPicked(null);
-      },
-      (e) => alive && setErr(viError(e)),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [reloadKey]);
+  // Quay lại Lớp học: hiện ngay học kỳ và thẻ lớp đã xem (lib/swr.ts), tải bản mới ở nền
+  useEffect(
+    () =>
+      swr(
+        TREE_KEY,
+        fetchYearsAndSemesters,
+        (t) => {
+          setTree(t);
+          setPicked(null);
+        },
+        (e) => setErr(viError(e)),
+      ),
+    [reloadKey],
+  );
 
   useEffect(() => {
     if (!semId) return;
-    let alive = true;
-    fetchClasses(semId).then(
-      (list) => alive && setLoaded({ sem: semId, list }),
-      (e) => alive && setErr(viError(e)),
+    return swr(
+      `hub:classes:${semId}`,
+      () => fetchClasses(semId),
+      (list) => setLoaded({ sem: semId, list }),
+      (e) => setErr(viError(e)),
     );
-    return () => {
-      alive = false;
-    };
   }, [semId, reloadKey]);
 
   const classes = useMemo(() => (semesters?.length === 0 ? [] : loaded?.sem === semId ? loaded.list : null), [semesters, loaded, semId]);

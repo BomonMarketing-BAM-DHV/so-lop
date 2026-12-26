@@ -16,6 +16,7 @@ import { bandOf, placeDay, sessionEnd, toMin } from "@/lib/week-grid";
 import { WeekGrid } from "./week-grid";
 import { EventDialog, type EventTarget } from "./event-dialog";
 import { fetchItem } from "@/lib/my-items";
+import { peek, swr } from "@/lib/swr";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
 import { DUR, EASE, useMotionLevel } from "./ui/motion";
 
@@ -272,25 +273,28 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
   const [dir, setDir] = useState<number | null>(null); // −1 lùi, 1 tới, 0 đổi kiểu xem: lịch trượt theo hướng bấm (null: mới mở trang)
   const { still } = useMotionLevel();
   const [from, to] = rangeOf(view, anchor);
-  const [data, setData] = useState<{ key: string; items: AgendaItem[] } | null>(null);
   const [err, setErr] = useState("");
   const [rev, setRev] = useState(0); // tăng sau khi AI cập nhật lịch → tải lại
   const key = `${from}|${to}|${rev}`;
+  const [data, setData] = useState<{ key: string; items: AgendaItem[] } | null>(() => {
+    const items = peek<AgendaItem[]>(`agenda:${key}`);
+    return items ? { key, items } : null;
+  });
 
-  useEffect(() => {
-    let alive = true;
-    fetchAgendaAll(from, to).then(
-      (items) => {
-        if (!alive) return;
-        setData({ key, items });
-        setErr("");
-      },
-      (e) => alive && setErr(viError(e)),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [from, to, key]);
+  // Quay lại tuần / tháng đã xem: hiện ngay (lib/swr.ts), tải bản mới ở nền. rev đổi (AI vừa sửa lịch) thì tải lại từ đầu.
+  useEffect(
+    () =>
+      swr(
+        `agenda:${key}`,
+        () => fetchAgendaAll(from, to),
+        (items) => {
+          setData({ key, items });
+          setErr("");
+        },
+        (e) => setErr(viError(e)),
+      ),
+    [from, to, key],
+  );
 
   const outlook = useOutlookLayer(from, to);
   const [openEv, setOpenEv] = useState<OutlookEvent | null>(null);
