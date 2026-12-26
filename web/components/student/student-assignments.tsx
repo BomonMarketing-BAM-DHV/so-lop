@@ -13,6 +13,8 @@ import { AttachmentList, KIND_LABEL, mb, openFile, type Assignment, type FileRef
 import { FormAnswers, FormFill, missingAnswers, type Answers } from "../form-fields";
 import { Badge, Button, Card, cx, ErrorText, GlowDropzone, Spinner } from "../ui";
 import type { MyClass } from "./portal";
+import { RubricView } from "../rubric-view";
+import { parseMarks, parseRubric, type Marks, type Rubric } from "@/lib/rubric";
 
 type MySub = {
   assignment_id: string;
@@ -33,6 +35,9 @@ const ASG_COLS = "id, class_id, no, title, kind, description, due_at, max_score,
 export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }) {
   const [list, setList] = useState<Assignment[] | null>(null);
   const [subs, setSubs] = useState<Map<string, MySub>>(new Map());
+  // Rubric (0047): đọc riêng, lớp chưa chạy file SQL thì bỏ qua.
+  const [rubrics, setRubrics] = useState<Map<string, Rubric>>(new Map());
+  const [marks, setMarks] = useState<Map<string, Marks>>(new Map());
   const [err, setErr] = useState("");
   // Thứ tự xếp một lần khi mở (chưa nộp lên đầu); nộp xong thẻ đứng yên để sinh viên thấy ngay dòng "Đã nộp lúc…".
   const [order, setOrder] = useState<Map<string, number> | null>(null);
@@ -43,6 +48,20 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
       sb().from("v_submissions").select("assignment_id, submitted, submitted_at, submit_count, files, form_answers, score, final_score, feedback, timeliness, days_late").eq("class_id", cls.class_id).eq("enrollment_id", cls.enrollment_id),
     ]);
     if (a.error || s.error) return setErr(viError(a.error ?? s.error));
+    Promise.all([
+      sb().from("assignments").select("id, rubric").eq("class_id", cls.class_id).not("rubric", "is", null),
+      sb().from("submissions").select("assignment_id, rubric_marks").eq("enrollment_id", cls.enrollment_id).not("rubric_marks", "is", null),
+    ]).then(([r, m]) => {
+      if (!r.error) {
+        const out = new Map<string, Rubric>();
+        for (const x of r.data as { id: string; rubric: unknown }[]) {
+          const p = parseRubric(x.rubric);
+          if (p) out.set(x.id, p);
+        }
+        setRubrics(out);
+      }
+      if (!m.error) setMarks(new Map((m.data as { assignment_id: string; rubric_marks: unknown }[]).map((x) => [x.assignment_id, parseMarks(x.rubric_marks)])));
+    });
     setList((a.data as Assignment[]).map((x) => ({ ...x, late_penalty_per_day: Number(x.late_penalty_per_day), late_penalty_max: n(x.late_penalty_max) })));
     const sm = new Map((s.data as MySub[]).map((x) => [x.assignment_id, { ...x, score: n(x.score), final_score: n(x.final_score) }]));
     setSubs(sm);
@@ -68,13 +87,13 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
   return (
     <div className="space-y-3">
       {sorted.map((a) => (
-        <AssignmentCard key={a.id} a={a} sub={subs.get(a.id)} cls={cls} mssv={mssv} showScore={cls.portal?.show_grades === true} onDone={load} />
+        <AssignmentCard key={a.id} a={a} sub={subs.get(a.id)} cls={cls} mssv={mssv} showScore={cls.portal?.show_grades === true} onDone={load} rubric={rubrics.get(a.id)} marks={marks.get(a.id)} />
       ))}
     </div>
   );
 }
 
-function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignment; sub?: MySub; cls: MyClass; mssv: string; showScore: boolean; onDone: () => Promise<void> }) {
+function AssignmentCard({ a, sub, cls, mssv, showScore, onDone, rubric, marks }: { a: Assignment; sub?: MySub; cls: MyClass; mssv: string; showScore: boolean; onDone: () => Promise<void>; rubric?: Rubric; marks?: Marks }) {
   const [open, setOpen] = useState(!sub?.submitted);
   // "replace" = Nộp bài / Nộp lại (thay bài cũ); "append" = Nộp bổ sung (0044, giữ file cũ, không đổi giờ nộp).
   const [how, setHow] = useState<"replace" | "append">("replace");
@@ -177,6 +196,12 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone }: { a: Assignmen
         <div className="mt-2 rounded-xl border border-cyan-400/20 bg-cyan-500/5 p-2.5">
           <div className="mb-1 text-xs font-medium text-cyan-100">File đề / tài liệu của giảng viên</div>
           <AttachmentList files={a.attachments} onError={setErr} />
+        </div>
+      )}
+
+      {rubric && (rubric.show || (showScore && marks)) && (
+        <div className="mt-2">
+          <RubricView rubric={rubric} marks={marks} showMarks={showScore} />
         </div>
       )}
 

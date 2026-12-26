@@ -2,7 +2,8 @@
 // Tab Bài tập / Form: tạo bài (nộp file, điền form, hoặc nộp giấy), hạn chót, trừ điểm trễ,
 // công bố cho sinh viên; xem bài nộp (Đúng hạn / Nộp trễ), mở file bằng link ký tạm thời,
 // chấm điểm + nhận xét ngay trong bảng.
-import { Eye, EyeOff, FileText, ListChecks, Paperclip, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import { ClipboardCheck, Eye, EyeOff, FileText, ListChecks, Paperclip, Pencil, Plus, Scale, Trash2, Upload, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dueIn, fromVNInput, lateDays, toVNInput, vnDateTime } from "@/lib/datetime";
 import { orderAfterMove, renumberSteps, type Numbered } from "@/lib/assignment-order";
@@ -16,6 +17,13 @@ import { n, type ClassRow, type Enrollment } from "@/lib/types";
 import { FormAnswers, FormBuilder, type Answers, type Question } from "./form-fields";
 import { CellInput, parseNum } from "./grade-cells";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "./ui";
+import { parseMarks, parseRubric, type Marks, type Rubric } from "@/lib/rubric";
+import { isMissingObject } from "@/lib/system-status";
+import type { GradeTarget } from "./rubric";
+
+// Rubric (0047): hộp thiết lập và hộp chấm lần lượt chỉ tải khi bấm.
+const RubricEditorDialog = dynamic(() => import("./rubric").then((m) => m.RubricEditorDialog), { ssr: false });
+const GradeOneDialog = dynamic(() => import("./rubric").then((m) => m.GradeOneDialog), { ssr: false });
 
 export type AsgMode = "file" | "form" | "offline";
 export type AsgKind = "individual" | "group_mid" | "group_final";
@@ -489,11 +497,27 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
   const [filter, setFilter] = useState<"all" | "done" | "missing" | "late">("all");
   const [err, setErr] = useState("");
   const groupKey = a.kind === "group_mid" ? "tt_group_id" : a.kind === "group_final" ? "ck_group_id" : null;
+  // Rubric (0047): đọc riêng để lớp chưa chạy file SQL vẫn mở được bài như cũ.
+  const [rubric, setRubric] = useState<Rubric | null>(null);
+  const [rubricSql, setRubricSql] = useState<"loading" | "ok" | "missing">("loading");
+  const [marks, setMarks] = useState<Map<string, Marks>>(new Map());
+  const [editRubric, setEditRubric] = useState(false);
+  const [grading, setGrading] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await sb().from("v_submissions").select("*").eq("assignment_id", a.id);
-    if (error) return setErr(viError(error));
-    setSubs(new Map((data as Sub[]).map((s) => [s.enrollment_id, { ...s, score: n(s.score), final_score: n(s.final_score) }])));
+    const [v, rb, mk] = await Promise.all([
+      sb().from("v_submissions").select("*").eq("assignment_id", a.id),
+      sb().from("assignments").select("rubric").eq("id", a.id).maybeSingle(),
+      sb().from("submissions").select("enrollment_id, rubric_marks").eq("assignment_id", a.id).not("rubric_marks", "is", null),
+    ]);
+    if (v.error) return setErr(viError(v.error));
+    setSubs(new Map((v.data as Sub[]).map((s) => [s.enrollment_id, { ...s, score: n(s.score), final_score: n(s.final_score) }])));
+    if (rb.error) setRubricSql(isMissingObject(rb.error) ? "missing" : "ok");
+    else {
+      setRubricSql("ok");
+      setRubric(parseRubric((rb.data as { rubric: unknown } | null)?.rubric));
+    }
+    if (!mk.error) setMarks(new Map((mk.data as { enrollment_id: string; rubric_marks: unknown }[]).map((x) => [x.enrollment_id, parseMarks(x.rubric_marks)])));
   }, [a.id]);
   useEffect(() => {
     Promise.resolve().then(load);
@@ -502,9 +526,15 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
   /** Bài nhóm: nhập cho một bạn → áp cho cả nhóm. */
   const targets = (e: Enrollment) => (groupKey && e[groupKey] ? enrollments.filter((x) => x[groupKey] === e[groupKey]) : [e]);
 
-  async function save(e: Enrollment, patch: Partial<Pick<Sub, "score" | "feedback" | "submitted">>) {
+  async function save(e: Enrollment, patch: Partial<Pick<Sub, "score" | "feedback" | "submitted">> & { rubric_marks?: Marks | null }) {
     setErr("");
     const ts = targets(e);
+    if ("rubric_marks" in patch)
+      setMarks((m) => {
+        const next = new Map(m);
+        for (const t of ts) if (patch.rubric_marks) next.set(t.id, patch.rubric_marks); else next.delete(t.id);
+        return next;
+      });
     const rows = ts.map((t) => ({ assignment_id: a.id, enrollment_id: t.id, ...patch, ...(patch.submitted !== undefined ? { source: "manual", checked_at: new Date().toISOString() } : {}) }));
     const { error } = await sb().from("submissions").upsert(rows);
     if (error) {
@@ -545,6 +575,23 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
     });
   }, [enrollments, subs, filter]);
 
+  const gradeList: GradeTarget[] = rows.map((e) => {
+    const s = subs.get(e.id);
+    return {
+      id: e.id,
+      mssv: e.students.student_code,
+      name: e.students.full_name,
+      submitted: !!s?.submitted,
+      status: s?.submitted ? (a.mode === "offline" ? "Đã nộp" : s.timeliness ?? "Đã nộp") : "Chưa nộp",
+      files: (s?.files ?? []).map((f) => ({ path: f.path, name: f.name })),
+      hasForm: !!s?.form_answers,
+      score: s?.score ?? null,
+      feedback: s?.feedback ?? null,
+      marks: marks.get(e.id) ?? {},
+    };
+  });
+  const firstToGrade = () => (gradeList.find((x) => x.submitted && x.score == null) ?? gradeList.find((x) => x.submitted) ?? gradeList[0])?.id ?? null;
+
   const done = enrollments.filter((e) => subs.get(e.id)?.submitted).length;
   const late = enrollments.filter((e) => subs.get(e.id)?.timeliness === "Nộp trễ").length;
   const online = a.mode !== "offline";
@@ -562,6 +609,15 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
               {!a.allow_late && " · khoá nộp khi hết hạn"}
             </div>
           )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setGrading(firstToGrade())} disabled={gradeList.length === 0} title="Mở từng bài, chấm, lưu rồi sang bạn tiếp theo">
+            <ClipboardCheck size={14} /> Chấm lần lượt
+          </Button>
+          <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => setEditRubric(true)} disabled={rubricSql !== "ok"}
+            title={rubricSql === "missing" ? "Cần chạy file SQL 2026-12-26-cham-rubric.sql trên Supabase" : "Chấm theo tiêu chí, tự cộng ra điểm"}>
+            <Scale size={14} /> {rubric ? `Rubric · ${rubric.criteria.length} tiêu chí` : "Thêm rubric"}
+          </Button>
         </div>
         <div className="flex flex-wrap gap-1" role="tablist" aria-label="Lọc bài nộp">
           {([
@@ -596,7 +652,12 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
               return (
                 <tr key={e.id} className="border-t border-white/[0.06] align-middle">
                   <td className="px-3 py-1 font-mono text-xs">{e.students.student_code}</td>
-                  <td className="px-3 py-1">{e.students.full_name}</td>
+                  <td className="px-3 py-1">
+                    <button className="text-left hover:text-cyan-200 hover:underline" onClick={() => setGrading(e.id)} title="Mở hộp chấm bài này">
+                      {e.students.full_name}
+                    </button>
+                    {rubric && marks.has(e.id) && <span className="ml-1 text-[11px] text-slate-400">· theo rubric</span>}
+                  </td>
                   <td className="px-3 py-1">
                     {online ? (
                       s?.submitted && s.submitted_at ? (
@@ -666,6 +727,40 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
         “Sau trừ trễ” là điểm được tính vào BT giữa kỳ{a.is_graded ? "" : " (bài này đang không tính điểm)"}.
       </p>
 
+      {editRubric && (
+        <RubricEditorDialog
+          assignmentId={a.id}
+          title={a.title}
+          initial={rubric}
+          onClose={() => setEditRubric(false)}
+          onSaved={(r) => {
+            setRubric(r);
+            setEditRubric(false);
+          }}
+        />
+      )}
+      {grading && (
+        <GradeOneDialog
+          title={a.title}
+          rubric={rubric}
+          list={gradeList}
+          startId={grading}
+          onClose={() => setGrading(null)}
+          onSave={(id, p) => {
+            const e = enrollments.find((x) => x.id === id);
+            return e ? save(e, rubricSql === "ok" ? p : { score: p.score, feedback: p.feedback }) : Promise.resolve(false);
+          }}
+          onOpenFile={(id, path) => {
+            const f = subs.get(id)?.files?.find((x) => x.path === path);
+            if (f) openFile(f).catch((x) => setErr(viError(x)));
+          }}
+          onShowForm={(id) => {
+            const e = enrollments.find((x) => x.id === id);
+            const s = subs.get(id);
+            if (e && s) setView({ e, s });
+          }}
+        />
+      )}
       {view && (
         <Dialog open onClose={() => setView(null)} title={`${view.e.students.full_name} · ${a.title}`}>
           <FormAnswers schema={a.form_schema ?? []} answers={view.s.form_answers} />
