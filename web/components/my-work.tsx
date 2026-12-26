@@ -14,6 +14,7 @@ import {
   type Inbox as InboxRow, type ItemDraft, type ItemStatus, type ItemType, type MailItem, type MyDeptTask, type MyItem,
 } from "@/lib/my-items";
 import { viError } from "@/lib/supabase/client";
+import { swr } from "@/lib/swr";
 import { copyText } from "@/lib/zalo";
 import { useAuth } from "./auth";
 import { treeOptions } from "@/lib/tree";
@@ -49,21 +50,33 @@ export function MyWork() {
   const [evCounts, setEvCounts] = useState<Map<string, number> | null>(null); // null: chưa chạy SQL kho minh chứng
   const [evItem, setEvItem] = useState<MyItem | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [it, ms, ty, dt] = await Promise.all([fetchMyItems(), fetchMails(), fetchTypes(), uid ? fetchMyDeptTasks(uid) : Promise.resolve([])]);
-      setItems(it);
-      setMails(ms);
-      setTypes(ty);
-      setDept(dt);
-      setV23(hasReportColumns());
-      setErr("");
-      fetchItemCounts().then(setEvCounts, () => setEvCounts(null));
-    } catch (e) {
-      setErr(viError(e));
-      setItems((x) => x ?? []);
-    }
-  }, [uid]);
+  // Quay lại Việc của tôi: hiện ngay danh sách đã xem (lib/swr.ts), tải bản mới ở nền.
+  // Sau mỗi thao tác ghi, bộ nhớ đã bị xoá nên lần tải này luôn lấy số mới.
+  const load = useCallback(
+    () =>
+      new Promise<void>((done) => {
+        swr(
+          `viec:${uid ?? ""}`,
+          () => Promise.all([fetchMyItems(), fetchMails(), fetchTypes(), uid ? fetchMyDeptTasks(uid) : Promise.resolve([] as MyDeptTask[])] as const),
+          ([it, ms, ty, dt]) => {
+            setItems(it);
+            setMails(ms);
+            setTypes(ty);
+            setDept(dt);
+            setV23(hasReportColumns());
+            setErr("");
+            done();
+          },
+          (e) => {
+            setErr(viError(e));
+            setItems((x) => x ?? []);
+            done();
+          },
+        );
+        fetchItemCounts().then(setEvCounts, () => setEvCounts(null));
+      }),
+    [uid],
+  );
   useEffect(() => {
     Promise.resolve().then(load);
     aiEnabled().then(setAi);

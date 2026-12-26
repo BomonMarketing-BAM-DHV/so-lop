@@ -1,5 +1,6 @@
 "use client";
 import { Building2, CalendarDays, Gauge, LayoutGrid, Library, LogOut, MessageCircle, MoreHorizontal, Settings, ShieldCheck, Sparkles, ListTodo } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, ViewTransition, type ReactNode } from "react";
@@ -8,9 +9,11 @@ import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
 import { useAuth } from "./auth";
 import { markEntered } from "./entry-redirect";
-import { LoginForm } from "./login-form";
 import { NotificationBell } from "./notification-bell";
 import { Button, Card, cx, Skeleton } from "./ui";
+
+// Trang đăng nhập (kèm phần mở đầu chuyển động) chỉ tải khi chưa đăng nhập: người đã đăng nhập không phải tải phần mã này
+const LoginForm = dynamic(() => import("./login-form").then((m) => m.LoginForm), { loading: () => <ShellSkeleton /> });
 
 export const TEACHER_NAV = [
   { href: "/tong-quan", label: "Tổng quan", icon: Gauge },

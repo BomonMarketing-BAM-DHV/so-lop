@@ -2,6 +2,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
+import { invalidateAll } from "@/lib/swr";
 import type { Profile } from "@/lib/types";
 
 type AuthState = { ready: boolean; session: Session | null; profile: Profile | null; refreshProfile: () => Promise<void> };
@@ -26,7 +27,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await loadProfile(data.session);
       setReady(true);
     });
+    let uid: string | undefined;
     const { data: sub } = client.auth.onAuthStateChange((_e, s) => {
+      // Đăng xuất hoặc đổi tài khoản: bỏ hết dữ liệu đã nhớ của người trước (lib/swr.ts)
+      if (s?.user.id !== uid) invalidateAll();
+      uid = s?.user.id;
       setSession(s);
       // gọi ngoài callback để tránh khoá phiên của supabase-js
       setTimeout(() => loadProfile(s), 0);
