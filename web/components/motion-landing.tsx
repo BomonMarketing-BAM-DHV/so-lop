@@ -38,13 +38,22 @@ export type LandingProps<M extends string> = {
   features?: readonly string[];
   /** Hai thẻ xem trước trôi cạnh khung đăng nhập (máy tính) */
   previews?: readonly { icon: LucideIcon; title: string; value: string; pct?: number }[];
+  /** Phần kể chuyện khi cuộn (26/12/2026): ảnh app thật nghiêng rồi phẳng dần + vài điểm nổi bật + nút vào lại khung đăng nhập */
+  showcase?: {
+    eyebrow: string;
+    title: string;
+    /** Ảnh chụp app (dữ liệu giả), 1440×900 và bản 720 cho điện thoại */
+    image?: { src: string; small: string; alt: string };
+    points: readonly { icon: LucideIcon; title: string; text: string }[];
+    cta: string;
+  };
 };
 
 /** Tiêu đề hiện lên từng chữ (trượt lên từ dưới mép, 0,06 giây một chữ). still: hiện ngay. */
 function RevealHeadline({ text, still }: { text: string; still: boolean }) {
   let k = 0;
   return (
-    <h1 className="mb-6 text-[44px] leading-[1.02] font-semibold tracking-[-0.035em] select-none sm:text-7xl lg:text-[80px]" aria-label={text.replace("\n", " ")}>
+    <h1 className="mb-6 text-[44px] leading-[1.02] font-semibold tracking-[-0.035em] select-none [text-wrap:balance] sm:text-7xl lg:text-[64px] xl:text-[72px]" aria-label={text.replace("\n", " ")}>
       {text.split("\n").map((line, li) => (
         <span key={li} aria-hidden className={cx("block", li > 0 && "landing-grad")}>
           {line.split(" ").map((w, wi) => {
@@ -102,7 +111,7 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
       <div aria-hidden className="landing-grid pointer-events-none fixed inset-x-0 bottom-0 z-0 h-[45vh]" />
 
       {/* Thanh trên trong suốt */}
-      <header className="fixed inset-x-0 top-0 z-20 flex items-center justify-between px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-8 sm:pb-4">
+      <header className="landing-header fixed inset-x-0 top-0 z-20 flex items-center justify-between px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-8 sm:pb-4">
         <Link href={p.homeHref} className="flex items-center gap-2.5 select-none" aria-label={`${APP_NAME} · ${p.label}`}>
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#0f766e] text-[#fff]">
             <Icon size={18} />
@@ -265,9 +274,11 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
               </div>
             );
           })}
-          <div className="relative z-10">{p.card(mode, setMode)}</div>
+          <div className="force-dark relative z-10">{p.card(mode, setMode)}</div>
         </motion.div>
       </main>
+
+      {p.showcase && <Showcase s={p.showcase} onCta={() => goLogin()} />}
 
       {p.features && p.features.length > 0 && (
         <div aria-label="Tính năng" className="landing-marquee relative z-10 overflow-hidden border-t border-[#fff]/10 py-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
@@ -286,6 +297,66 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Phần kể chuyện khi cuộn: ảnh app nghiêng trong phối cảnh rồi phẳng dần khi cuộn tới (CSS scroll-driven, không JS),
+ *  ba điểm nổi bật hiện dần, nút đưa về khung đăng nhập. Trình duyệt chưa hỗ trợ / giảm chuyển động: hiện phẳng luôn. */
+function Showcase({ s, onCta }: { s: NonNullable<LandingProps<string>["showcase"]>; onCta: () => void }) {
+  return (
+    <section aria-labelledby="sc-h" className="relative z-10 mx-auto w-full max-w-6xl px-6 pt-8 pb-20 sm:pt-16 sm:pb-28">
+      <div className="reveal mx-auto mb-10 max-w-3xl text-center sm:mb-14">
+        <p className="mb-3 text-xs font-semibold tracking-[0.18em] text-[#5eead4] uppercase">{s.eyebrow}</p>
+        <h2 id="sc-h" className="text-[32px] leading-[1.08] font-semibold tracking-[-0.03em] [text-wrap:balance] sm:text-5xl">
+          {s.title.split("\n").map((line, i) => (
+            <span key={i} className={cx("block", i > 0 && "landing-grad")}>{line}</span>
+          ))}
+        </h2>
+      </div>
+      {s.image && (
+        <div className="landing-shot-wrap">
+          <figure className="landing-shot mx-auto max-w-5xl rounded-[1.4rem] border border-[#fff]/12 bg-[#fff]/[0.04] p-1.5 shadow-[0_50px_120px_-40px_rgba(20,184,166,0.55)] sm:rounded-[1.75rem] sm:p-2">
+            <div aria-hidden className="flex items-center gap-1.5 px-3 py-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#fff]/20" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[#fff]/20" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[#fff]/20" />
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh nhỏ (webp ≤ 40 KB), không cần bộ tối ưu ảnh */}
+            <img
+              src={s.image.src}
+              srcSet={`${s.image.small} 720w, ${s.image.src} 1440w`}
+              sizes="(max-width: 768px) 92vw, 1024px"
+              width={1440}
+              height={900}
+              loading="lazy"
+              decoding="async"
+              alt={s.image.alt}
+              className="block h-auto w-full rounded-[1rem] sm:rounded-[1.3rem]"
+            />
+          </figure>
+        </div>
+      )}
+      <ul className="reveal-stagger mt-12 grid gap-3 sm:mt-16 md:grid-cols-3 md:gap-4">
+        {s.points.map((pt) => (
+          <li key={pt.title} className="rounded-3xl border border-[#fff]/10 bg-[#fff]/[0.04] p-5 sm:p-6">
+            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#5eead4]/12 text-[#5eead4]">
+              <pt.icon size={19} aria-hidden />
+            </span>
+            <h3 className="mt-4 text-lg font-semibold tracking-tight">{pt.title}</h3>
+            <p className="mt-1.5 text-[15px] leading-relaxed text-[#fff]/65">{pt.text}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="reveal mt-12 flex justify-center sm:mt-16">
+        <button
+          type="button"
+          onClick={onCta}
+          className="group inline-flex min-h-12 items-center gap-2 rounded-full bg-[#5eead4] px-6 text-[15px] font-semibold text-[#042f2e] shadow-[0_0_40px_rgba(94,234,212,0.35)] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[#fff] focus-visible:outline-none motion-reduce:hover:translate-y-0"
+        >
+          {s.cta} <ArrowRight size={16} className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+        </button>
+      </div>
+    </section>
   );
 }
 
