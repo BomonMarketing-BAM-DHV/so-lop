@@ -1,0 +1,16 @@
+{
+  "id": "/sv",
+  "name": "Cổng sinh viên · Sổ lớp",
+  "short_name": "Cổng SV",
+  "description": "Bảng tin, lịch học, bài tập, điểm của lớp học phần",
+  "lang": "vi",
+  "start_url": "/sv",
+  "scope": "/sv",
+  "display": "standalone",
+  "background_color": "#f7f7f5",
+  "theme_color": "#f7f7f5",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

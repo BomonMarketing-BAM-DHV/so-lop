@@ -8,6 +8,7 @@ import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
 import { ChangePasswordButton, DefaultPasswordNotice } from "./change-password";
 import { StudentLogin } from "./student-login";
+import { StudentBell } from "./student-notify";
 import { Button, Card, Spinner } from "../ui";
 
 /** landing: chưa đăng nhập thì hiện trang mở đầu (chỉ /sv); trang quét QR vẫn mở thẳng khung đăng nhập gọn. */
@@ -64,6 +65,7 @@ export function StudentShell({ children, landing }: { children: ReactNode; landi
               {profile.full_name}
               {profile.student_code && <span className="block font-mono text-slate-400">{profile.student_code}</span>}
             </span>
+            {profile.student_code && <StudentBell />}
             {profile.student_code && <ChangePasswordButton />}
             <Button variant="ghost" className="h-11 min-w-11 px-2.5 md:h-auto md:min-w-0 md:px-3.5" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất">
               <LogOut size={17} />

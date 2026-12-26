@@ -2374,6 +2374,99 @@ describe("0039: sinh viên tự chọn nhóm", () => {
   });
 });
 
+describe("0040: thông báo cho sinh viên", () => {
+  let C = "";
+  const uid = async (mssv: string) =>
+    (await db.query<{ id: string }>(`select id from profiles where student_code = $1`, [mssv])).rows[0].id;
+  const notes = (u: string) => as<{ kind: string; title: string; body: string; link: string }>(u,
+    `select kind, title, body, link from notifications where kind in ('post', 'assignment', 'due') order by created_at, title`);
+  beforeAll(async () => {
+    await db.exec(sql("0040_thong_bao_sinh_vien.sql"));
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK40') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'TB400', 'Thông báo thử', 'TB4001', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([
+      { mssv: "TB40001", ho_ten: "Ngô Có Tài Khoản" },
+      { mssv: "TB40002", ho_ten: "Đỗ Đã Nộp" },
+      { mssv: "TB40003", ho_ten: "Vũ Chưa Kích Hoạt" },
+    ])]);
+    for (const [m, name] of [["TB40001", "Ngô Có Tài Khoản"], ["TB40002", "Đỗ Đã Nộp"]]) {
+      await as(null, `select activate_student($1, $2, 'matkhau1')`, [m, name]);
+    }
+  });
+
+  it("lớp chưa mở Cổng thì không gửi; mở rồi thì tin mới đến bạn có tài khoản", async () => {
+    const s1 = await uid("TB40001");
+    await as(T1, `insert into class_posts (class_id, body) values ($1, 'Chưa mở cổng')`, [C]);
+    expect(await notes(s1)).toHaveLength(0);
+    await as(T1, `update classes set portal = portal || '{"open":true}' where id = $1`, [C]);
+    await as(T1, `insert into class_posts (class_id, body) values ($1, 'Tuần sau   học bù
+      thứ Bảy')`, [C]);
+    expect(await notes(s1)).toEqual([
+      { kind: "post", title: "Thông báo mới · Thông báo thử", body: "Tuần sau học bù thứ Bảy", link: `/sv?lop=${C}&muc=tin` },
+    ]);
+    expect(await notes(T1)).toHaveLength(0);
+    expect(await notes(T2)).toHaveLength(0);
+  });
+
+  it("bài tập: báo khi công bố (một lần), nhắc hạn 24 giờ cho bạn chưa nộp", async () => {
+    const [s1, s2] = [await uid("TB40001"), await uid("TB40002")];
+    const a = (await as<{ id: string }>(T1, `insert into assignments (class_id, no, title, due_at, published)
+      values ($1, 1, 'Bài 1', now() + interval '3 days', false) returning id`, [C]))[0].id;
+    expect((await notes(s1)).filter((n) => n.kind === "assignment")).toHaveLength(0);
+    await as(T1, `update assignments set published = true where id = $1`, [a]);
+    await as(T1, `update assignments set published = false where id = $1`, [a]);
+    await as(T1, `update assignments set published = true where id = $1`, [a]);
+    const got = (await notes(s1)).filter((n) => n.kind === "assignment");
+    expect(got).toHaveLength(1);
+    expect(got[0].title).toBe("Bài tập mới: Bài 1");
+    expect(got[0].link).toBe(`/sv?lop=${C}&muc=bt`);
+
+    // còn 3 ngày: chưa nhắc; dời hạn còn 5 giờ: bạn chưa nộp được nhắc, bạn đã nộp thì không
+    const secret = (await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret;
+    await as(null, `select * from push_run($1)`, [secret]);
+    expect((await notes(s1)).filter((n) => n.kind === "due")).toHaveLength(0);
+    await as(T1, `update assignments set due_at = now() + interval '5 hours' where id = $1`, [a]);
+    const e2 = (await as<{ id: string }>(T1, `select e.id from enrollments e join students s on s.id = e.student_id where e.class_id = $1 and s.student_code = 'TB40002'`, [C]))[0].id;
+    await as(T1, `insert into submissions (assignment_id, enrollment_id, submitted) values ($1, $2, true)`, [a, e2]);
+    // vừa nhận "bài tập mới" trong 12 giờ: không nhắc thêm
+    await as(null, `select * from push_run($1)`, [secret]);
+    expect((await notes(s1)).filter((n) => n.kind === "due")).toHaveLength(0);
+    await db.query(`update notifications set created_at = now() - interval '13 hours' where kind = 'assignment'`);
+    expect(await as(s1, `select refresh_my_student_reminders() n`)).toEqual([{ n: 1 }]);
+    expect(await as(s1, `select refresh_my_student_reminders() n`)).toEqual([{ n: 0 }]);
+    const due = (await notes(s1)).filter((n) => n.kind === "due");
+    expect(due).toHaveLength(1);
+    expect(due[0].title).toBe("Sắp hết hạn: Bài 1");
+    expect(due[0].body).toMatch(/Thông báo thử · hạn \d\d:\d\d \d\d\/\d\d · bạn chưa nộp/);
+    await as(null, `select * from push_run($1)`, [secret]);
+    expect((await notes(s2)).filter((n) => n.kind === "due")).toHaveLength(0);
+    // giảng viên gọi hàm của sinh viên: không có gì
+    expect(await as(T1, `select refresh_my_student_reminders() n`)).toEqual([{ n: 0 }]);
+    await expect(as(s1, `select sv_refresh_due(null)`)).rejects.toThrow(/permission/);
+  });
+
+  it("sinh viên bật nhận khi tắt app; push_run trả thông báo của sinh viên tới đúng máy", async () => {
+    const s1 = await uid("TB40001");
+    await as(s1, `select push_subscribe('https://push.example.com/sv1', 'p', 'a', 'Android')`);
+    expect(await as(s1, `select endpoint from push_subscriptions`)).toEqual([{ endpoint: "https://push.example.com/sv1" }]);
+    await expect(as(X, `select push_subscribe('https://push.example.com/x', 'p', 'a')`)).rejects.toThrow(/chưa bật được/);
+    await as(T1, `insert into class_posts (class_id, body) values ($1, 'Có bài mới')`, [C]);
+    const secret = (await db.query<{ secret: string }>(`select secret from push_config`)).rows[0].secret;
+    const rows = await as<{ title: string; endpoint: string; body: string }>(null, `select title, endpoint, body from push_run($1)`, [secret]);
+    expect(rows.filter((r) => r.endpoint === "https://push.example.com/sv1").map((r) => r.body)).toContain("Có bài mới");
+    // tối đa 5 thiết bị / sinh viên
+    for (let i = 2; i <= 7; i++) await as(s1, `select push_subscribe($1, 'p', 'a')`, [`https://push.example.com/sv${i}`]);
+    expect(await as(s1, `select endpoint from push_subscriptions`)).toHaveLength(5);
+    await as(s1, `select push_unsubscribe('https://push.example.com/sv7')`);
+    expect(await as(s1, `select endpoint from push_subscriptions`)).toHaveLength(4);
+  });
+
+  it("phiên bản 40; chạy lại vẫn được", async () => {
+    await db.exec(sql("0040_thong_bao_sinh_vien.sql"));
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 40 }]);
+  });
+});
+
 describe("0041: sinh viên học ghép", () => {
   let HOME = "";
   let HOST = "";
