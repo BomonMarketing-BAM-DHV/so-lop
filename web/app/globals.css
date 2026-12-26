@@ -786,7 +786,7 @@ html[data-fx="off"] .reveal, html[data-fx="off"] .reveal-stagger > *, html[data-
    Mã cũ viết cho nền tối (Galaxy) rồi đảo bảng màu cho nền sáng; ở chế độ tối chỉ cần trả bảng màu Tailwind về như gốc
    (text-slate-300 lại là chữ sáng, border-white/10 là viền sáng mờ). Khối này do script sinh từ node_modules/tailwindcss/theme.css.
    ===================================================================== */
-html[data-theme="dark"] {
+html[data-theme="dark"], .force-dark {
   color-scheme: dark;
   --color-white: #fff;
   --color-galaxy-950: #0e1012;
@@ -1074,3 +1074,25 @@ html[data-theme="dark"] * { scrollbar-color: rgb(148 163 184 / 0.3) transparent;
 html[data-fx="off"] :is(.landing-float, .landing-track), html[data-fx="lite"] :is(.landing-float, .landing-track) { animation: none; }
 @media (prefers-reduced-motion: reduce) { .landing-float, .landing-track { animation: none !important; } }
 @media (max-width: 767px) { .landing-grid { opacity: 0.6; } }
+
+/* =====================================================================
+   Trang mở đầu, phần kể chuyện khi cuộn (26/12/2026, motion-landing.tsx Showcase).
+   .force-dark: vùng con dùng bảng màu chế độ tối dù cả trang đang sáng (thẻ đăng nhập trên nền tối).
+   .landing-glass: thẻ kính tối; điện thoại không làm mờ nền (đỡ tốn pin) nên nền đặc hơn.
+   .landing-shot: ảnh app nghiêng trong phối cảnh rồi phẳng dần khi cuộn tới (chỉ transform / opacity).
+   ===================================================================== */
+.force-dark { color: var(--ink); }
+.force-dark .landing-glass { background-color: rgb(6 28 26 / 0.94); border-color: rgb(255 255 255 / 0.12); }
+@media (min-width: 768px) { .force-dark .landing-glass { background-color: rgb(6 28 26 / 0.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); } }
+.landing-shot-wrap { perspective: 1600px; }
+@supports (animation-timeline: view()) {
+  .landing-shot { transform-origin: 50% 0%; animation: landing-shot linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; }
+  @keyframes landing-shot { from { opacity: 0.35; transform: rotateX(26deg) scale(0.88) translate3d(0, 40px, 0); } to { opacity: 1; transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) { .landing-shot { animation: none !important; } }
+html[data-fx="off"] .landing-shot, html[data-fx="lite"] .landing-shot { animation: none !important; }
+/* Thanh trên trang mở đầu: trong suốt ở đầu trang, cuộn xuống 0–120px thì có nền tối để chữ bên dưới không đè lên */
+@supports (animation-timeline: scroll()) {
+  .landing-header { animation: landing-header linear both; animation-timeline: scroll(root); animation-range: 0 120px; }
+  @keyframes landing-header { from { background-color: rgb(4 22 21 / 0); box-shadow: 0 1px 0 rgb(255 255 255 / 0); } to { background-color: rgb(4 22 21 / 0.9); box-shadow: 0 1px 0 rgb(255 255 255 / 0.08); } }
+}

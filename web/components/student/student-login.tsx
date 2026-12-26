@@ -110,7 +110,7 @@ export function StudentLoginCard({
               setMode(k);
               setErr("");
             }}
-            className={cx("rounded-lg px-3 py-1.5 text-sm", mode === k ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}
+            className={cx("rounded-lg px-3 py-1.5 text-sm", mode === k ? "bg-[var(--accent)] font-medium text-[#042f2e]" : "text-slate-300 hover:text-white")}
           >
             {l}
           </button>
