@@ -1,3 +1,4 @@
+import { THEME_BOOT } from "./theme";
 // Mức hiệu ứng nền và chuyển trang, lưu riêng từng máy (iPhone có thể để Nhẹ, máy tính để Đầy đủ).
 // Đặt ở <html data-fx>; app/layout.tsx đọc trước khi vẽ trang để không nhấp nháy.
 export type FxLevel = "full" | "lite" | "off";
@@ -12,7 +13,7 @@ export const isFx = (v: unknown): v is FxLevel => v === "full" || v === "lite" |
 
 /** Đoạn script chạy trước khi vẽ trang (nhúng thẳng vào <head>). */
 /** Kèm lớp "vt" khi trình duyệt có View Transitions: chuyển trang do View Transitions lo, .page-enter thôi trượt cả khung (globals.css). */
-export const FX_BOOT = `try{var f=localStorage.getItem("${FX_KEY}");if(f==="lite"||f==="off")document.documentElement.dataset.fx=f}catch(e){}try{if(document.startViewTransition)document.documentElement.classList.add("vt")}catch(e){}`;
+export const FX_BOOT = THEME_BOOT + `try{var f=localStorage.getItem("${FX_KEY}");if(f==="lite"||f==="off")document.documentElement.dataset.fx=f}catch(e){}try{if(document.startViewTransition)document.documentElement.classList.add("vt")}catch(e){}`;
 
 export function getFx(): FxLevel {
   if (typeof document === "undefined") return "full";

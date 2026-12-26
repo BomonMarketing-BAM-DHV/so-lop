@@ -22,7 +22,7 @@ import { fetchAgendaAll, sessionHref, type AgendaItem } from "@/lib/agenda";
 import { fetchPending } from "@/lib/evidence";
 import { addDays, cmpSlotStart, shortDate, slotStartKey, todayVN } from "@/lib/schedule";
 import { sb } from "@/lib/supabase/client";
-import { UpcomingPanel } from "./calendar";
+import { UpcomingPanel } from "./upcoming-panel";
 import { TODAY_KIND, type TodayRow } from "./today-panel";
 import { TodayTodos } from "./today-todos";
 import { WelcomeHero } from "./welcome-hero";
@@ -111,7 +111,7 @@ export function Overview() {
 
   return (
     <div className="space-y-5">
-      <div className="-mt-4 md:-mt-5">
+      <div className="-mx-4 -mt-4 md:-mx-6 md:-mt-6">
         <WelcomeHero today={today} now={now} />
       </div>
       {/* Vạch tiến độ cuộn trang (CSS scroll timeline, không JS) */}
@@ -167,20 +167,20 @@ function NextSessionStrip({ next, today, now }: { next: AgendaItem; today: strin
   return (
         <Link
           href={sessionHref(next)}
-          className="group flex w-full items-center gap-3 rounded-2xl border border-[#fff]/40 bg-[#fff]/95 px-4 py-3 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] hover:border-[#0f766e]/30 hover:shadow-[0_10px_24px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 sm:max-w-md"
+          className="group flex w-full items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)]/95 px-4 py-3 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] hover:border-[#0f766e]/30 hover:shadow-[0_10px_24px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 sm:max-w-md"
         >
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0f766e]/10 text-[#0f766e]">
             <Presentation size={18} aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs text-[#6b7280]">
+            <span className="block text-xs text-[var(--ink-3)]">
               Buổi dạy tiếp theo ·{" "}
               <span className="font-semibold text-[#0f766e] tabular-nums">
                 {mins != null ? (mins <= 0 ? "đang bắt đầu" : `còn ${untilText(mins)}`) : shortDate(next.at_date)}
               </span>
             </span>
-            <span className="mt-0.5 block truncate text-[15px] font-medium text-[#16181d]">{next.course_name || next.section_code}</span>
-            <span className="flex items-center gap-1.5 truncate text-xs text-[#6b7280]">
+            <span className="mt-0.5 block truncate text-[15px] font-medium text-[var(--ink)]">{next.course_name || next.section_code}</span>
+            <span className="flex items-center gap-1.5 truncate text-xs text-[var(--ink-3)]">
               {timeOf(next)}
               {next.room && (
                 <>
@@ -237,7 +237,7 @@ function BentoCard({
   const inner = (
     <>
       <span className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-sm font-medium text-[#5b6168]">
+        <span className="flex items-center gap-2 text-sm font-medium text-[var(--ink-2)]">
           <span className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-xl", t.chip)}>
             <Icon size={16} aria-hidden />
           </span>
@@ -251,16 +251,16 @@ function BentoCard({
         {href && <ArrowRight size={15} className="text-[#9ca3af] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0f766e]" aria-hidden />}
       </span>
       <span className="mt-3 flex items-baseline gap-1.5">
-        <span className="text-[44px] leading-none font-semibold tracking-[-0.04em] text-[#16181d] tabular-nums">
-          {value == null ? <span className="inline-block h-10 w-14 shimmer rounded-lg bg-[#16181d]/[0.06] align-middle" /> : <CountUp value={value} instant={reduce} />}
+        <span className="text-[44px] leading-none font-semibold tracking-[-0.04em] text-[var(--ink)] tabular-nums">
+          {value == null ? <span className="inline-block h-10 w-14 shimmer rounded-lg bg-[var(--ink)]/[0.06] align-middle" /> : <CountUp value={value} instant={reduce} />}
         </span>
-        {unit && <span className="text-sm text-[#6b7280]">{unit}</span>}
+        {unit && <span className="text-sm text-[var(--ink-3)]">{unit}</span>}
       </span>
       {children && <div className="mt-4 flex-1">{children}</div>}
     </>
   );
   const cls = cx(
-    "spot group relative flex h-full flex-col overflow-hidden rounded-3xl border border-[#e4e4e0] bg-[#fff] p-5 transition-[border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#0f766e]/30 hover:shadow-[var(--shadow-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
+    "spot group relative flex h-full flex-col overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-[border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#0f766e]/30 hover:shadow-[var(--shadow-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
     href && "hover:-translate-y-0.5 motion-reduce:hover:translate-y-0",
   );
   const style = { "--spot": t.glow } as React.CSSProperties;
@@ -297,7 +297,7 @@ function WeekBars({ days, counts, today }: { days: string[]; counts: number[] | 
         const wd = new Date(d + "T00:00:00Z").getUTCDay();
         return (
           <div key={d} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-            <span className="text-[11px] font-medium text-[#6b7280] tabular-nums">{counts && n ? n : ""}</span>
+            <span className="text-[11px] font-medium text-[var(--ink-3)] tabular-nums">{counts && n ? n : ""}</span>
             <div className="relative flex h-16 w-full items-end overflow-hidden rounded-lg bg-[#0284c7]/[0.06]">
               <motion.div
                 className={cx("w-full rounded-lg", d === today ? "bg-[#0284c7]" : "bg-[#0284c7]/55")}
@@ -307,7 +307,7 @@ function WeekBars({ days, counts, today }: { days: string[]; counts: number[] | 
                 transition={{ duration: DUR.slow, delay: 0.12 + i * 0.025, ease: EASE }}
               />
             </div>
-            <span className={cx("text-[11px]", d === today ? "font-semibold text-[#0284c7]" : "text-[#6b7280]")}>{d === today ? "Nay" : DOW_SHORT[wd]}</span>
+            <span className={cx("text-[11px]", d === today ? "font-semibold text-[#0284c7]" : "text-[var(--ink-3)]")}>{d === today ? "Nay" : DOW_SHORT[wd]}</span>
           </div>
         );
       })}
@@ -325,13 +325,13 @@ const PART = {
 /** Thanh chia phần việc tồn theo loại. */
 function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | null }) {
   const { reduce } = useMotionLevel();
-  if (!parts) return <span className="block h-2.5 w-full shimmer rounded-full bg-[#16181d]/[0.06]" />;
+  if (!parts) return <span className="block h-2.5 w-full shimmer rounded-full bg-[var(--ink)]/[0.06]" />;
   const total = parts.reduce((a, b) => a + b.n, 0);
-  if (!total) return <p className="text-xs text-[#6b7280]">Không còn việc tồn.</p>;
+  if (!total) return <p className="text-xs text-[var(--ink-3)]">Không còn việc tồn.</p>;
   const shownParts = parts.filter((p) => p.n);
   return (
     <div className="space-y-2.5">
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#16181d]/[0.06]">
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--ink)]/[0.06]">
         {shownParts.map((p, i) => (
           <motion.span
             key={p.k}
@@ -343,7 +343,7 @@ function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | nu
           />
         ))}
       </div>
-      <ul className="space-y-0.5 text-xs text-[#5b6168]">
+      <ul className="space-y-0.5 text-xs text-[var(--ink-2)]">
         {shownParts.map((p) => (
           <li key={p.k} className="flex items-center gap-1.5">
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PART[p.k].color }} aria-hidden />
@@ -359,7 +359,7 @@ function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | nu
 /** Đường hạn chót từng ngày, 14 ngày tới. */
 function Sparkline({ values }: { values: number[] | null }) {
   const { reduce } = useMotionLevel();
-  if (!values) return <span className="block h-10 w-full shimmer rounded-lg bg-[#16181d]/[0.06]" />;
+  if (!values) return <span className="block h-10 w-full shimmer rounded-lg bg-[var(--ink)]/[0.06]" />;
   const W = 160;
   const H = 44;
   const max = Math.max(1, ...values);
@@ -404,14 +404,14 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
   if (items === null)
     return (
       <div className="space-y-2.5">
-        <span className="block h-14 w-full shimmer rounded-xl bg-[#16181d]/[0.06]" />
-        <span className="block h-14 w-full shimmer rounded-xl bg-[#16181d]/[0.06]" />
+        <span className="block h-14 w-full shimmer rounded-xl bg-[var(--ink)]/[0.06]" />
+        <span className="block h-14 w-full shimmer rounded-xl bg-[var(--ink)]/[0.06]" />
       </div>
     );
   if (items.length === 0)
     return (
-      <div className="flex h-full min-h-28 flex-col justify-center rounded-2xl border border-dashed border-[#e4e4e0] p-4 text-sm text-[#5b6168]">
-        <p className="font-medium text-[#16181d]">Hôm nay không có buổi dạy.</p>
+      <div className="flex h-full min-h-28 flex-col justify-center rounded-2xl border border-dashed border-[var(--line)] p-4 text-sm text-[var(--ink-2)]">
+        <p className="font-medium text-[var(--ink)]">Hôm nay không có buổi dạy.</p>
         {next && (
           <p className="mt-1">
             Buổi gần nhất: {shortDate(next.at_date)}
@@ -421,7 +421,7 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
       </div>
     );
   return (
-    <ol className="relative space-y-3 pl-6 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-[#e4e4e0]">
+    <ol className="relative space-y-3 pl-6 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-[var(--line)]">
       {items.map((s, i) => {
         const span = sessionSpan(s);
         const state = !span || s.at_date !== today ? "later" : now >= span[1] ? "done" : now >= span[0] ? "live" : "later";
@@ -436,7 +436,7 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
             <span
               aria-hidden
               className={cx(
-                "absolute top-4 -left-6 grid h-[15px] w-[15px] place-items-center rounded-full border-2 bg-[#fff]",
+                "absolute top-4 -left-6 grid h-[15px] w-[15px] place-items-center rounded-full border-2 bg-[var(--surface)]",
                 state === "live" ? "border-[#0f766e]" : state === "done" ? "border-[#b9bcc2]" : "border-[#0f766e]/50",
               )}
             >
@@ -446,20 +446,20 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
               href={sessionHref(s, "diem-danh")}
               className={cx(
                 "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm ring-1 ring-inset transition-colors",
-                state === "live" ? "bg-[#0f766e]/[0.07] ring-[#0f766e]/30 hover:bg-[#0f766e]/[0.11]" : "ring-[#e4e4e0] hover:bg-[#16181d]/[0.03]",
+                state === "live" ? "bg-[#0f766e]/[0.07] ring-[#0f766e]/30 hover:bg-[#0f766e]/[0.11]" : "ring-[var(--line)] hover:bg-[var(--ink)]/[0.03]",
                 state === "done" && "opacity-70",
               )}
             >
               <span className="w-[5.5rem] shrink-0 font-medium text-[#0f766e] tabular-nums sm:w-24">{timeOf(s)}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold text-[#16181d]">{s.course_name || s.section_code}</span>
-                <span className="block truncate text-xs text-[#5b6168]">
+                <span className="block truncate text-[15px] font-semibold text-[var(--ink)]">{s.course_name || s.section_code}</span>
+                <span className="block truncate text-xs text-[var(--ink-2)]">
                   <span className="font-mono">{s.section_code}</span>
                   {s.session_no ? ` · buổi ${s.session_no}` : ""}
                   {s.sub ? (s.sub.role === "in" ? ` · dạy thay cho ${s.sub.name}` : ` · nhờ ${s.sub.name} dạy thay`) : ""}
                 </span>
                 {s.room && (
-                  <span className="mt-0.5 flex items-center gap-1 text-xs text-[#5b6168]">
+                  <span className="mt-0.5 flex items-center gap-1 text-xs text-[var(--ink-2)]">
                     <MapPin size={12} aria-hidden />
                     {s.room}
                   </span>
@@ -468,7 +468,7 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
               <span
                 className={cx(
                   "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
-                  state === "live" ? "bg-[#0f766e] text-[#fff]" : state === "done" ? "bg-[#16181d]/[0.05] text-[#6b7280]" : "bg-[#0f766e]/10 text-[#0f766e]",
+                  state === "live" ? "bg-[#0f766e] text-[#fff]" : state === "done" ? "bg-[var(--ink)]/[0.05] text-[var(--ink-3)]" : "bg-[#0f766e]/10 text-[#0f766e]",
                 )}
               >
                 {state === "live" ? "Đang dạy" : state === "done" ? "Đã xong" : "Sắp tới"}

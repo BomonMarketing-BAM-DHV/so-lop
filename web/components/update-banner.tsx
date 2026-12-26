@@ -34,7 +34,7 @@ export function UpdateBanner() {
   }, []);
   if (!stale) return null;
   return (
-    <div role="status" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-50 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-[#0f766e]/40 bg-[#fff] px-4 py-3 text-sm text-slate-50 shadow-lg">
+    <div role="status" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-50 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-[#0f766e]/40 bg-[var(--surface)] px-4 py-3 text-sm text-slate-50 shadow-lg">
       <span className="min-w-0 flex-1">Sổ lớp vừa có bản mới. Tải lại để dùng bản mới nhất.</span>
       <button type="button" onClick={() => location.reload()} className="tap inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#0f766e] px-3 font-medium text-[#fff] hover:bg-[#115e59]">
         <RefreshCw size={15} aria-hidden /> Tải lại
