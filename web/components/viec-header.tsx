@@ -26,13 +26,13 @@ export function ViecHeader({ title }: { title: string }) {
   }, []);
   return (
     <div className="mb-4 space-y-3">
-      <h1 className="text-xl font-semibold">{title}</h1>
-      <ScrollTabs label="Mục Việc của tôi" active={path} wrap className="w-full sm:w-fit">
+      <h1 className="text-[28px] leading-tight font-semibold tracking-[-0.03em] md:text-3xl">{title}</h1>
+      <ScrollTabs label="Mục Việc của tôi" active={path} className="w-full sm:w-fit">
         {VIEC_TABS.map((t) => {
           const on = path === t.href;
           return (
             <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined}
-              className={cx("inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm", on ? "bg-violet-500/30 text-violet-50" : "text-slate-300 hover:text-white")}>
+              className={cx("inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm", on ? "bg-[var(--accent)] font-medium text-[#fff]" : "text-slate-300 hover:text-white")}>
               {t.label}
               {t.href === "/viec/minh-chung" && pending > 0 && (
                 <span className="rounded-full bg-amber-400/20 px-1.5 text-xs text-amber-200" aria-label={`${pending} thẻ chờ xác nhận`}>{pending}</span>

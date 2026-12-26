@@ -221,7 +221,7 @@ export function TypeFilter({ types, value, onChange, onManage }: { types: ItemTy
   const chip = (v: string, label: string, dot?: string, active = value === v) => (
     <button key={v || "all"} type="button" onClick={() => onChange(v)} aria-pressed={active}
       className={cx("inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-xs ring-1 transition-colors",
-        active ? "bg-white/15 text-white ring-white/30" : "text-slate-300 ring-white/10 hover:bg-white/5")}>
+        active ? "bg-[var(--accent)] font-medium text-[#fff] ring-transparent" : "text-slate-300 ring-white/10 hover:bg-white/5")}>
       {dot && <span className={cx("h-2 w-2 rounded-full", dot)} aria-hidden />}{label}
     </button>
   );
@@ -231,7 +231,7 @@ export function TypeFilter({ types, value, onChange, onManage }: { types: ItemTy
     .filter((l) => l.kids.some((k) => visible(k, k.id === l.active)));
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo danh mục việc">
+      <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden [&>*]:shrink-0" role="group" aria-label="Lọc theo danh mục việc">
         {chip("", "Tất cả")}
         {roots.filter((t) => visible(t, path[0]?.id === t.id)).map((t) => chip(t.id, t.name, CAT_COLORS[t.color].dot, path[0]?.id === t.id))}
         {types.length > 0 && chip("none", "Chưa phân loại")}
