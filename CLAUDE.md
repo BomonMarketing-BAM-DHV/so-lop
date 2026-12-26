@@ -193,6 +193,9 @@ Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua
 > - Lớp học (`class-hub.tsx`): tiêu đề to (`hub-greeting.tsx`), năm học / học kỳ là ô chọn liền khối có nền trượt (`Segmented`; trên 4 năm học thì vẫn là ô thả xuống), dải 4 ô số liệu đếm chạy (`HubStats`: số lớp, sinh viên, tiến độ học kỳ = buổi đã qua / tổng buổi, đơn chờ duyệt), thẻ lớp có thanh tiến độ buổi, khung chờ lấp lánh (`ClassSkeletons`) thay vòng quay.
 > - Ảnh bìa lớp chưa chọn tông: chỉ tự gán 4 tông xanh (Ngọc, Biển, Bạc hà, Rừng; `DEFAULT_PALETTES` trong `lib/covers.ts`) cho đồng màu với app; lớp đã chọn tông giữ nguyên, hộp chọn vẫn đủ 12 tông.
 
+> **26/12/2026 (tối): Tổng quan trên điện thoại** (thầy Kiên xem trên iPhone: "tối ưu hơn"): dưới 768px (`useWide` trong `overview.tsx`) dùng bố cục riêng: ô Hôm nay gọn (`WelcomeTile compact`: không câu nói, chữ chào nhỏ, ≈ 1/3 màn hình) có buổi tiếp theo + Lên lớp / Điểm danh; một hàng 3 ô số nhỏ (`StatChip`: việc tồn, hạn chót 14 ngày, buổi 7 ngày tới); một thẻ **Hôm nay** gộp lịch dạy hôm nay với việc cần xử lý (`NeedsAttention bare`); không có cột 7 ngày. Lịch 7 ngày tới ở dưới. Từ 768px giữ bảng bento.
+> - Thông báo đẩy về máy (26/12): `/api/push/run` đang trả "Chưa cấu hình VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY", chưa có thiết bị nào đăng ký. Cần tạo khoá ở trang Quản trị, thêm 2 biến trên Vercel, triển khai lại, rồi bật nhắc việc trong Cài đặt (iPhone: mở từ Màn hình chính).
+
 ### 7.1 Màu & vật liệu
 - **Nền Deep Galaxy:** gradient `#060818 → #0B0F29`; quầng tinh vân mờ ở các góc: Tím `#7C3AED`, Cyan `#06B6D4`, Magenta `#EC4899`, `opacity 0.15–0.25`, `blur` lớn; starfield bằng CSS thuần (nhiều `radial-gradient` / `box-shadow`), trôi rất chậm (≥ 120 s/vòng). Nền là **một lớp `position: fixed`** duy nhất, không vẽ lại khi cuộn.
 - **Frosted Mirror** (thẻ lớp, sidebar, modal, khung lịch): `bg-white/[0.04] backdrop-blur-xl border border-white/15 border-t-white/30 border-l-white/25`, bo góc `rounded-2xl`.

@@ -41,7 +41,7 @@ const SKY_ICON: Record<Sky, LucideIcon> = { nang: Sun, may: CloudSun, "u-am": Cl
 /** Ô lớn đầu bảng bento của Tổng quan (26/12/2026, thầy Kiên chọn "Tổng quan dạng ô bento, thẻ Hôm nay thật to"):
  *  ảnh cảnh theo ngày + thời tiết + lời chào + câu nói như khung chào cũ, nhưng gói trong một ô bo tròn để cả bảng số liệu
  *  nằm gọn trong màn hình đầu. children = khối "Buổi dạy tiếp theo" (overview.tsx). Chiều sâu chỉ theo con trỏ / nghiêng máy. */
-export function WelcomeTile({ today, now, className, children }: { today: string; now: number; className?: string; children?: React.ReactNode }) {
+export function WelcomeTile({ today, now, className, compact, children }: { today: string; now: number; className?: string; compact?: boolean; children?: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
   const pick = useScenePick();
@@ -102,7 +102,7 @@ export function WelcomeTile({ today, now, className, children }: { today: string
 
   const SkyIcon = weather ? SKY_ICON[weather.sky] : null;
   return (
-    <section ref={ref} aria-label="Hôm nay" className={`hero-tile isolate ${className ?? ""}`}>
+    <section ref={ref} aria-label="Hôm nay" className={`hero-tile isolate ${className ?? ""}`} style={compact ? { minHeight: 0 } : undefined}>
       <div className="hero-layer hero-depth-1">
         <HeroScene scene={scene} />
       </div>
@@ -112,7 +112,7 @@ export function WelcomeTile({ today, now, className, children }: { today: string
 
       <SceneButton pick={pick} scene={scene} />
 
-      <div className="hero-copy relative z-[1] flex h-full flex-col justify-between gap-6 p-5 sm:p-7">
+      <div className={`hero-copy relative z-[1] flex h-full flex-col justify-between ${compact ? "gap-3 p-4" : "gap-6 p-5 sm:p-7"}`}>
         <p className="hero-rise flex flex-wrap items-center gap-x-3 gap-y-1 pr-12 text-sm font-medium text-[#fff]/85 [text-shadow:0_1px_8px_rgba(0,0,0,0.5)]" style={{ animationDelay: "0.05s" }}>
           <span className="inline-flex items-center gap-1.5"><TimeGlyph min={now} /> {dayLine(today)}</span>
           {lunar && <span className="hidden text-[#fff]/65 sm:inline">Âm lịch: {lunar}</span>}
@@ -123,7 +123,7 @@ export function WelcomeTile({ today, now, className, children }: { today: string
           )}
         </p>
         <div className="hero-tilt text-[#fff]">
-          <h1 className="hero-rise text-[clamp(2.1rem,4.6vw,3.9rem)] leading-[1.02] font-semibold tracking-[-0.045em] [text-shadow:0_4px_30px_rgba(0,0,0,0.45)] [text-wrap:balance]" style={{ animationDelay: "0.12s" }}>
+          <h1 className={`hero-rise ${compact ? "text-[1.75rem]" : "text-[clamp(2.1rem,4.6vw,3.9rem)]"} leading-[1.02] font-semibold tracking-[-0.045em] [text-shadow:0_4px_30px_rgba(0,0,0,0.45)] [text-wrap:balance]`} style={{ animationDelay: "0.12s" }}>
             {greetingWord(now)}
             {name ? (
               <>
@@ -131,8 +131,8 @@ export function WelcomeTile({ today, now, className, children }: { today: string
               </>
             ) : null}
           </h1>
-          <Quote today={today} />
-          {children && <div className="hero-rise mt-5" style={{ animationDelay: "0.3s" }}>{children}</div>}
+          {!compact && <Quote today={today} />}
+          {children && <div className={`hero-rise ${compact ? "mt-3" : "mt-5"}`} style={{ animationDelay: "0.3s" }}>{children}</div>}
         </div>
       </div>
       <PhotoCredit scene={scene} />
