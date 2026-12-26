@@ -13,7 +13,7 @@ import { dayLabel, moveToDay, vnDay, vnHm } from "@/lib/quick-todo";
 import { addDays, mondayOf, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
 import { useAuth } from "./auth";
-import { AgendaChip } from "./calendar";
+import { AgendaChip } from "./agenda-chips";
 import { OutlookChip, OutlookDialog } from "./outlook-event";
 import { DragGhost, useDayDrag } from "./planner-drag";
 import { QuickAdd } from "./quick-add";

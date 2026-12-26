@@ -1,13 +1,13 @@
 "use client";
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
 import { m as motion } from "framer-motion";
-import { CalendarClock, CalendarPlus, ChevronLeft, FileCheck2, ChevronRight, ListTodo, MapPin, Plus, RefreshCw } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { fetchAgendaAll, sessionHref, vnTime, type AgendaItem } from "@/lib/agenda";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchAgendaAll, vnTime, type AgendaItem } from "@/lib/agenda";
 import { NoticeAiButton } from "./notice-ai";
 import { ScheduleAiButton } from "./schedule-ai";
-import { addDays, mondayOf, slotStartKey, slotText, todayVN } from "@/lib/schedule";
+import { addDays, mondayOf, slotStartKey, todayVN } from "@/lib/schedule";
 import { viError } from "@/lib/supabase/client";
 import { fetchFeeds, fetchOutlookEvents, outlookDays, syncFeed, syncStaleFeeds, type CalendarFeed, type OutlookEvent } from "@/lib/outlook";
 import { OutlookChip, OutlookDialog } from "./outlook-event";
@@ -19,13 +19,13 @@ import { fetchItem } from "@/lib/my-items";
 import { peek, swr } from "@/lib/swr";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
 import { DUR, EASE, useMotionLevel } from "./ui/motion";
+import { AgendaChip, chipKey, DOW, dm, EditEventContext } from "./agenda-chips";
+export { AgendaChip };
 
-const DOW = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
 const MONTHS = (iso: string) => {
   const [y, m] = iso.split("-").map(Number);
   return `Tháng ${m}/${y}`;
 };
-const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 type View = "week" | "month";
 
@@ -39,162 +39,6 @@ function rangeOf(view: View, anchor: string): [string, string] {
   return [start, addDays(start, 41)];
 }
 
-const subText = (it: AgendaItem) =>
-  it.sub ? (it.sub.role === "in" ? ` · Dạy thay cho ${it.sub.name}` : ` · Nhờ ${it.sub.name} dạy thay`) : "";
-
-function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
-  const slot = slotText({ ...it, room: null });
-  return (
-    <Link
-      href={sessionHref(it)}
-      title={`${it.section_code} · ${it.course_name}${it.session_no ? ` · Buổi ${it.session_no}` : ""}${slot ? ` · ${slot}` : ""}${it.room ? ` · ${it.room}` : ""}${subText(it)}`}
-      className={cx("block rounded-lg border px-2 py-1 text-xs", it.sub?.role === "in" ? "border-violet-300/40 bg-violet-400/[0.12] hover:bg-violet-400/[0.2]" : "border-cyan-300/25 bg-cyan-400/[0.08] hover:bg-cyan-400/[0.16]")}
-    >
-      {!compact && it.course_name && <div className="text-[13px] font-bold leading-snug text-slate-50 line-clamp-2">{it.course_name}</div>}
-      <div className="flex flex-wrap items-center justify-between gap-x-1">
-        <span className={cx("min-w-0 truncate font-mono", compact ? "font-semibold text-cyan-100" : "text-cyan-200")}>{it.section_code}</span>
-        {it.session_no != null && <span className="shrink-0 text-slate-400 tabular-nums">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
-      </div>
-      {it.makeup_of !== undefined && <div className="truncate font-medium text-emerald-200">Dạy bù{compact || !it.makeup_of ? "" : ` (nghỉ ${dm(it.makeup_of)})`}</div>}
-      {it.sub && <div className={cx("truncate font-medium", it.sub.role === "in" ? "text-violet-200" : "text-amber-200")}>{it.sub.role === "in" ? "Dạy thay" : "Nhờ dạy thay"}{compact ? "" : `: ${it.sub.name}`}</div>}
-      {!compact && (
-        <>
-          {slot && <div className="text-slate-200 tabular-nums">{slot}</div>}
-          {it.room && (
-            <div className="flex items-start gap-1 text-slate-300">
-              <MapPin size={11} aria-hidden className="mt-0.5 shrink-0" /> <span className="min-w-0 line-clamp-2">{it.room}</span>
-            </div>
-          )}
-        </>
-      )}
-    </Link>
-  );
-}
-
-/** Buổi nghỉ (0043): vẽ ở ngày gốc, gạch ngang, ghi ngày dạy bù; bấm mở trang Lịch nghỉ / bù. */
-function CancelChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
-  const slot = slotText({ ...it, room: null });
-  const bu = it.makeup_date ? `Bù ${dm(it.makeup_date)}` : "Chờ bù";
-  return (
-    <Link
-      href={`/lich/nghi-bu?id=${it.assignment_id}`}
-      title={`Nghỉ: ${it.section_code} · ${it.course_name}${it.session_no ? ` · Buổi ${it.session_no}` : ""}${slot ? ` · ${slot}` : ""} · ${it.makeup_date ? `dạy bù ngày ${dm(it.makeup_date)}` : "chưa có lịch bù"}${it.title ? ` · ${it.title}` : ""}`}
-      className="block rounded-lg border border-dashed border-amber-300/40 bg-amber-400/[0.05] px-2 py-1 text-xs opacity-80 hover:bg-amber-400/[0.12] hover:opacity-100"
-    >
-      {!compact && it.course_name && <div className="text-[13px] font-semibold leading-snug text-slate-300 line-through line-clamp-2">{it.course_name}</div>}
-      <div className="flex items-center justify-between gap-1">
-        <span className="font-mono text-slate-300 line-through">{it.section_code}</span>
-        {it.session_no != null && <span className="shrink-0 text-slate-500 tabular-nums line-through">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
-      </div>
-      <div className="truncate font-medium text-amber-200">Nghỉ · {bu}</div>
-      {!compact && slot && <div className="text-slate-400 tabular-nums line-through">{slot}</div>}
-    </Link>
-  );
-}
-
-function DeadlineChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
-  return (
-    <Link
-      href={`/lop/${it.class_id}`}
-      title={`Hạn chót: ${it.title} · ${it.section_code} · ${vnTime(it.due_at)}`}
-      className="block rounded-lg border border-amber-300/30 bg-amber-400/[0.08] px-2 py-1 text-xs hover:bg-amber-400/[0.16]"
-    >
-      <div className="flex items-center gap-1 text-amber-100">
-        <CalendarClock size={11} aria-hidden />
-        <span className="truncate font-medium">Hạn: {it.title}</span>
-      </div>
-      {!compact && (
-        <div className="text-slate-300 tabular-nums">
-          {it.section_code} · {vnTime(it.due_at)} · {it.submitted}/{it.total} đã nộp
-        </div>
-      )}
-    </Link>
-  );
-}
-
-function GradeChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
-  return (
-    <Link
-      href={`/lop/${it.class_id}?tab=cai-dat`}
-      title={`Hạn nộp điểm cuối kỳ · ${it.section_code} · ${it.course_name}`}
-      className="block rounded-lg border border-rose-300/35 bg-rose-400/[0.09] px-2 py-1 text-xs hover:bg-rose-400/[0.17]"
-    >
-      <div className="flex items-center gap-1 text-rose-100">
-        <FileCheck2 size={11} aria-hidden />
-        <span className="truncate font-medium">Nộp điểm: {it.section_code}</span>
-      </div>
-      {!compact && <div className="truncate text-slate-300">{it.course_name}{it.exam_date ? ` · thi ${dm(it.exam_date)}` : ""}</div>}
-    </Link>
-  );
-}
-
-function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
-  const done = it.status === "done";
-  return (
-    <Link
-      href={`/bo-mon?task=${it.assignment_id}`}
-      title={`Hạn công việc bộ môn: ${it.title} · ${vnTime(it.due_at)} · ${it.department}`}
-      className={cx("block rounded-lg border border-fuchsia-300/30 bg-fuchsia-400/[0.08] px-2 py-1 text-xs hover:bg-fuchsia-400/[0.16]", done && "opacity-60")}
-    >
-      <div className="flex items-center gap-1 text-fuchsia-100">
-        <ListTodo size={11} aria-hidden />
-        <span className={cx("truncate font-medium", done && "line-through")}>Việc: {it.title}</span>
-      </div>
-      {!compact && <div className="text-slate-300 tabular-nums">{vnTime(it.due_at)} · {it.department}{done ? " · Hoàn thành" : ""}</div>}
-    </Link>
-  );
-}
-
-/** Mở hộp sửa sự kiện của tôi (bấm vào chip sự kiện trên Thời khoá biểu). */
-const EditEventContext = createContext<((id: string) => void) | null>(null);
-
-function MineChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
-  const openEdit = useContext(EditEventContext);
-  const done = it.status === "done";
-  const ev = it.mine_kind === "event";
-  const at = it.all_day ? "cả ngày" : vnTime(it.due_at);
-  const title = `${ev ? "Sự kiện" : "Việc của tôi"}: ${it.title} · ${at}${it.location ? ` · ${it.location}` : ""}`;
-  const cls = cx(
-    "block w-full rounded-lg border px-2 py-1 text-left text-xs",
-    ev ? "border-violet-300/30 bg-violet-400/[0.09] hover:bg-violet-400/[0.17]" : "border-emerald-300/30 bg-emerald-400/[0.08] hover:bg-emerald-400/[0.16]",
-    done && "opacity-60",
-  );
-  const body = (
-    <>
-      <div className={cx("flex items-center gap-1", ev ? "text-violet-100" : "text-emerald-100")}>
-        {ev ? <CalendarClock size={11} aria-hidden /> : <ListTodo size={11} aria-hidden />}
-        <span className={cx("truncate font-medium", done && "line-through")}>{ev ? "" : "Việc: "}{it.title}</span>
-      </div>
-      {!compact && <div className="truncate text-slate-300 tabular-nums">{at}{it.location ? ` · ${it.location}` : ""}{done ? " · Xong" : ""}</div>}
-    </>
-  );
-  const id = it.assignment_id;
-  if (ev && openEdit && id) {
-    return (
-      <button type="button" title={`${title} (bấm để sửa)`} className={cls} onClick={() => openEdit(id)}>
-        {body}
-      </button>
-    );
-  }
-  return (
-    <Link href="/viec" title={title} className={cls}>
-      {body}
-    </Link>
-  );
-}
-
-export function AgendaChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
-  if (it.kind === "mine") return <MineChip it={it} compact={compact} />;
-  if (it.kind === "session") return <SessionChip it={it} compact={compact} />;
-  if (it.kind === "cancel") return <CancelChip it={it} compact={compact} />;
-  if (it.kind === "task") return <TaskChip it={it} compact={compact} />;
-  if (it.kind === "grade") return <GradeChip it={it} compact={compact} />;
-  return <DeadlineChip it={it} compact={compact} />;
-}
-const chipKey = (it: AgendaItem) => (it.kind === "session" ? `s${it.class_id}${it.session_no}` : it.kind === "cancel" ? `x${it.assignment_id}` : `${it.kind[0]}${it.assignment_id}`);
-
-/** start / end: phút trong ngày (vẽ trên lưới giờ); không có = cả ngày / không rõ giờ. */
-/** block: buổi dạy giữ đủ bề ngang trên lưới tuần; việc / hạn chót là chip nhỏ, trùng giờ thì nổi ở mép (week-grid placeDay). */
 type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent; start?: number; end?: number; block?: boolean };
 
 const blockOf = (it: AgendaItem): boolean | undefined =>
@@ -664,60 +508,3 @@ function MobileMonth({ days, month, today, byDay, render }: { days: string[]; mo
   );
 }
 
-/** Khung nhỏ ở Dashboard: ca dạy 7 ngày tới + hạn chót 14 ngày tới. */
-export function UpcomingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
-  const today = todayVN();
-  const [items, setItems] = useState<AgendaItem[] | null>(null);
-  const [err, setErr] = useState("");
-  useEffect(() => {
-    let alive = true;
-    fetchAgendaAll(today, addDays(today, 13)).then(
-      (x) => alive && setItems(x),
-      (e) => alive && setErr(viError(e)),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [today, refreshKey]);
-  const week = addDays(today, 6);
-  const sessions = items?.filter((x) => (x.kind === "session" || x.kind === "cancel") && x.at_date <= week) ?? [];
-  const deadlines = items?.filter((x) => x.kind === "deadline" || x.kind === "grade" || ((x.kind === "task" || x.kind === "mine") && x.status !== "done")) ?? [];
-  const label = (iso: string) => (iso === today ? "Hôm nay" : iso === addDays(today, 1) ? "Ngày mai" : `${DOW[(new Date(iso + "T00:00:00Z").getUTCDay() + 6) % 7]} ${dm(iso)}`);
-
-  return (
-    <Card dense className="space-y-4 p-4">
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-semibold">Lịch dạy 7 ngày tới</h2>
-          <Link href="/lich" className="text-xs text-cyan-300 hover:underline">Xem thời khoá biểu →</Link>
-        </div>
-        <ErrorText>{err}</ErrorText>
-        {items === null && !err && <p className="text-sm text-slate-400">Đang tải…</p>}
-        {items && sessions.length === 0 && <p className="text-sm text-slate-400">Không có buổi dạy nào. Lớp cần có lịch học cố định để hiện ở đây.</p>}
-        <ul className="space-y-1.5">
-          {sessions.map((it) => (
-            <li key={chipKey(it)} className="flex items-start gap-2 text-sm">
-              <span className={cx("w-20 shrink-0 text-xs tabular-nums", it.at_date === today ? "font-semibold text-violet-200" : "text-slate-400")}>{label(it.at_date)}</span>
-              <div className="min-w-0 flex-1">{it.kind === "cancel" ? <CancelChip it={it} /> : <SessionChip it={it} />}</div>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-semibold">Hạn chót & lịch họp sắp tới</h2>
-          <Link href="/viec" className="text-xs text-cyan-300 hover:underline">Việc của tôi →</Link>
-        </div>
-        {items && deadlines.length === 0 && <p className="text-sm text-slate-400">Chưa có hạn chót nào trong 2 tuần tới.</p>}
-        <ul className="space-y-1.5">
-          {deadlines.map((it) => (
-            <li key={chipKey(it)} className="flex items-start gap-2 text-sm">
-              <span className="w-20 shrink-0 text-xs text-slate-400 tabular-nums">{label(it.at_date)}</span>
-              <div className="min-w-0 flex-1"><AgendaChip it={it} /></div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Card>
-  );
-}

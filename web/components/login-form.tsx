@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
-import { Presentation, Sparkles } from "lucide-react";
+import { CalendarClock, Presentation, QrCode, Sparkles } from "lucide-react";
 import { MotionLanding } from "./motion-landing";
 import { Button, Card, cx, ErrorText, Field, Input, Notice } from "./ui";
 
@@ -17,7 +17,13 @@ export function LoginForm() {
       label="Trang giảng viên"
       icon={Presentation}
       homeHref="/"
+      eyebrow="Sổ lớp của bộ môn · dành cho giảng viên"
       headline={"Chào thầy cô,\nlớp đã sẵn sàng."}
+      features={["Điểm danh bằng mã QR", "Bảng điểm nhập như Excel", "Thời khoá biểu tuần / tháng", "Báo nghỉ, dạy bù bằng AI", "Giao bài, chấm bài", "Việc bộ môn, hạn chót", "Cổng sinh viên bằng MSSV", "Nhắc việc trên điện thoại"]}
+      previews={[
+        { icon: QrCode, title: "Điểm danh buổi 9", value: "42 / 45 có mặt", pct: 93 },
+        { icon: CalendarClock, title: "Hạn nộp điểm", value: "Còn 6 ngày" },
+      ]}
       description={
         <>
           Điểm danh, nhập điểm, giao bài và theo dõi lịch dạy, việc của bộ môn ở cùng một chỗ.
@@ -35,7 +41,7 @@ export function LoginForm() {
       initialMode="login"
       focusId={EMAIL_INPUT_ID}
       card={(mode, setMode) => (
-        <LoginCard className="w-full max-w-md shadow-[0_30px_80px_rgba(0,0,0,0.45)] ring-1 ring-[#fff]/10" title="Vào trang giảng viên" mode={mode} onModeChange={setMode} />
+        <LoginCard className="w-full max-w-md text-slate-50 shadow-[0_30px_80px_rgba(0,0,0,0.45)] ring-1 ring-[#fff]/10" title="Vào trang giảng viên" mode={mode} onModeChange={setMode} />
       )}
     />
   );

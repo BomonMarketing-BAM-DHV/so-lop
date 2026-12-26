@@ -1,12 +1,14 @@
 "use client";
 // Trang mở đầu khi chưa đăng nhập (Cổng sinh viên /sv và trang giảng viên). Phong cách thầy Kiên chọn ngày 24/12/2026
-// theo mẫu "hero" của MotionSites: chữ gõ dần, chọn việc bằng nút viên thuốc có hiệu ứng, nền chuyển động nhẹ, thanh trên trong suốt.
+// theo mẫu "hero" của MotionSites: chọn việc bằng nút viên thuốc có hiệu ứng, nền chuyển động nhẹ, thanh trên trong suốt.
+// 26/12/2026 (giao diện mới): tiêu đề hiện lên từng chữ, nền chỉ một tông xanh ngọc của Sổ lớp, lưới phối cảnh, dải tính năng chạy ngang,
+// hai thẻ "xem trước app" trôi nhẹ cạnh khung đăng nhập.
 // Nền không dùng video: chỉ vài vệt màu bằng radial-gradient (không blur, không canvas), máy tính có chuột thì nhích
 // theo con trỏ, điện thoại trôi chậm bằng CSS. Tắt chuyển động khi máy bật "Giảm chuyển động" hoặc mức hiệu ứng Tắt / Nhẹ.
 import { AnimatePresence, m as motion } from "framer-motion";
 import { ArrowRight, Check, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { APP_NAME } from "@/lib/brand";
 import { cx } from "./ui";
 import { useMotionLevel } from "./ui/motion";
@@ -16,7 +18,7 @@ export type LandingProps<M extends string> = {
   label: string;
   icon: LucideIcon;
   homeHref: string;
-  /** Câu gõ dần, xuống dòng bằng \n */
+  /** Tiêu đề lớn, xuống dòng bằng \n (dòng thứ hai tô màu nhấn) */
   headline: string;
   description: ReactNode;
   question: string;
@@ -30,29 +32,43 @@ export type LandingProps<M extends string> = {
   /** id của ô cần đưa con trỏ vào khi bấm "Đăng nhập" / nút trong dải */
   focusId: string;
   card: (mode: M, setMode: (m: M) => void) => ReactNode;
+  /** Dòng nhỏ trên tiêu đề, vd "Dành cho giảng viên" */
+  eyebrow?: string;
+  /** Các tính năng chạy ngang cuối trang */
+  features?: readonly string[];
+  /** Hai thẻ xem trước trôi cạnh khung đăng nhập (máy tính) */
+  previews?: readonly { icon: LucideIcon; title: string; value: string; pct?: number }[];
 };
 
-/** Gõ dần từng ký tự. Giảm chuyển động thì hiện ngay cả câu. */
-export function useTypewriter(text: string, speed = 45, startDelay = 500, instant = false) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (instant) return;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const start = setTimeout(() => {
-      timer = setInterval(() => {
-        setN((v) => {
-          if (v + 1 >= text.length && timer) clearInterval(timer);
-          return Math.min(v + 1, text.length);
-        });
-      }, speed);
-    }, startDelay);
-    return () => {
-      clearTimeout(start);
-      if (timer) clearInterval(timer);
-    };
-  }, [text, speed, startDelay, instant]);
-  const shown = instant ? text.length : n;
-  return { displayed: text.slice(0, shown), done: shown >= text.length };
+/** Tiêu đề hiện lên từng chữ (trượt lên từ dưới mép, 0,06 giây một chữ). still: hiện ngay. */
+function RevealHeadline({ text, still }: { text: string; still: boolean }) {
+  let k = 0;
+  return (
+    <h1 className="mb-6 text-[44px] leading-[1.02] font-semibold tracking-[-0.035em] select-none sm:text-7xl lg:text-[80px]" aria-label={text.replace("\n", " ")}>
+      {text.split("\n").map((line, li) => (
+        <span key={li} aria-hidden className={cx("block", li > 0 && "landing-grad")}>
+          {line.split(" ").map((w, wi) => {
+            const i = k++;
+            return (
+              <Fragment key={wi}>
+                {wi > 0 && " "}
+                <span className="inline-block overflow-hidden pb-[0.12em] align-bottom">
+                  <motion.span
+                    className="inline-block"
+                    initial={still ? false : { y: "105%" }}
+                    animate={{ y: 0 }}
+                    transition={{ duration: 0.7, delay: 0.15 + i * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    {w}
+                  </motion.span>
+                </span>
+              </Fragment>
+            );
+          })}
+        </span>
+      ))}
+    </h1>
+  );
 }
 
 /** reduce: máy bật "Giảm chuyển động". still: thêm cả mức hiệu ứng Nhẹ / Tắt của máy (Cài đặt → Hiệu ứng) → nền đứng yên. */
@@ -61,8 +77,7 @@ export { useMotionLevel };
 export function MotionLanding<M extends string>(p: LandingProps<M>) {
   const { headline, tasks } = p;
   const Icon = p.icon;
-  const { reduce, still } = useMotionLevel();
-  const { displayed, done } = useTypewriter(headline, 45, 500, reduce);
+  const { still } = useMotionLevel();
   const [menu, setMenu] = useState(false);
   const [mode, setMode] = useState<M>(p.initialMode);
   const [picked, setPicked] = useState<string[]>([]);
@@ -84,6 +99,7 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
   return (
     <div className={cx("relative min-h-dvh overflow-x-hidden bg-[#041615] antialiased selection:bg-[#5eead4]/40 selection:text-[#fff]", "text-[#f5f7f6]")}>
       <AuroraBackdrop still={still} />
+      <div aria-hidden className="landing-grid pointer-events-none fixed inset-x-0 bottom-0 z-0 h-[45vh]" />
 
       {/* Thanh trên trong suốt */}
       <header className="fixed inset-x-0 top-0 z-20 flex items-center justify-between px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-8 sm:pb-4">
@@ -96,16 +112,16 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
             &#10033;
           </span>
         </Link>
-        <nav className="hidden items-center text-[17px] md:flex" aria-label={p.label}>
-          {p.nav.map((n, i) => (
-            <span key={n.mode} className="flex items-center">
-              {i > 0 && <span className="opacity-40">,&nbsp;</span>}
-              <button type="button" className="transition-opacity hover:opacity-60" onClick={() => goLogin(n.mode)}>{n.label}</button>
-            </span>
+        <nav className="hidden items-center gap-1 rounded-full border border-[#fff]/12 bg-[#fff]/[0.06] p-1 text-[15px] backdrop-blur-md md:flex" aria-label={p.label}>
+          {p.nav.map((n) => (
+            <button key={n.mode} type="button" onClick={() => goLogin(n.mode)}
+              className={cx("rounded-full px-4 py-1.5 transition-colors", mode === n.mode ? "bg-[#fff] text-[#042f2e]" : "text-[#fff]/80 hover:text-[#fff]")}>
+              {n.label}
+            </button>
           ))}
         </nav>
-        <Link href={p.other.href} className="hidden text-[17px] underline underline-offset-4 transition-opacity hover:opacity-60 md:block">
-          {p.other.label}
+        <Link href={p.other.href} className="group hidden items-center gap-1.5 rounded-full border border-[#fff]/15 px-4 py-2 text-[15px] text-[#fff]/90 transition-colors hover:border-[#5eead4]/60 hover:text-[#fff] md:inline-flex">
+          {p.other.label} <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
         </Link>
         <button
           type="button"
@@ -134,16 +150,18 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
         <Link href={p.other.href} tabIndex={menu ? 0 : -1} className="text-[20px] text-[#fff]/70 underline underline-offset-4">{p.other.label}</Link>
       </div>
 
-      <main className="relative z-10 mx-auto grid w-full max-w-6xl items-center gap-10 px-6 pt-28 pb-[calc(2.5rem+env(safe-area-inset-bottom))] lg:min-h-dvh lg:grid-cols-[1.15fr_1fr] lg:gap-14 lg:py-24">
+      <main className="relative z-10 mx-auto grid w-full max-w-6xl items-center gap-10 px-6 pt-28 pb-[calc(2.5rem+env(safe-area-inset-bottom))] lg:min-h-[calc(100dvh-4.5rem)] lg:grid-cols-[1.15fr_1fr] lg:gap-14 lg:py-24">
         <section>
-          <motion.div {...fade(0)}>
-            <h1 className="mb-6 min-h-[2.2em] text-[46px] leading-[1.04] font-medium tracking-[-0.03em] whitespace-pre-wrap select-none sm:text-7xl lg:text-[84px] drop-shadow-[0_8px_40px_rgba(20,184,166,0.25)]" aria-label={headline.replace("\n", " ")}>
-              <span aria-hidden>
-                {displayed}
-                {!done && <span className="animate-blink ml-[3px] inline-block h-[0.95em] w-[3px] bg-[#5eead4] align-middle" />}
+          {p.eyebrow && (
+            <motion.p {...fade(0)} className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#fff]/15 bg-[#fff]/[0.06] px-3.5 py-1.5 text-sm text-[#fff]/80 md:backdrop-blur-md">
+              <span className="relative flex h-2 w-2">
+                {!still && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#5eead4] opacity-60" />}
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#5eead4]" />
               </span>
-            </h1>
-          </motion.div>
+              {p.eyebrow}
+            </motion.p>
+          )}
+          <RevealHeadline text={headline} still={still} />
 
           <motion.div {...fade(0.1)}>
             <p className="mb-10 max-w-xl text-lg leading-relaxed text-[#fff]/75 md:text-xl">{p.description}</p>
@@ -229,10 +247,44 @@ export function MotionLanding<M extends string>(p: LandingProps<M>) {
           </motion.div>
         </section>
 
-        <motion.div id="dang-nhap" className="scroll-mt-24 lg:justify-self-end" {...fade(0.3)}>
-          {p.card(mode, setMode)}
+        <motion.div id="dang-nhap" className="relative scroll-mt-24 lg:justify-self-end" {...fade(0.3)}>
+          {p.previews?.map((pv, i) => {
+            const PIcon = pv.icon;
+            return (
+              <div key={pv.title} aria-hidden
+                className={cx("landing-float absolute z-0 hidden w-56 rounded-2xl border border-[#fff]/12 bg-[#0a2624]/70 p-3.5 text-[#fff] shadow-[0_20px_50px_rgba(0,0,0,0.45)] backdrop-blur-md xl:block",
+                  i === 0 ? "-top-16 -left-44" : "-right-10 -bottom-20", still && "landing-still")}
+                style={{ animationDelay: `${i * -3}s` }}>
+                <div className="flex items-center gap-2 text-xs text-[#fff]/60"><PIcon size={14} className="text-[#5eead4]" /> {pv.title}</div>
+                <div className="mt-1.5 text-lg font-semibold tracking-tight">{pv.value}</div>
+                {pv.pct != null && (
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#fff]/10">
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#14b8a6] to-[#5eead4]" style={{ width: `${pv.pct}%` }} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div className="relative z-10">{p.card(mode, setMode)}</div>
         </motion.div>
       </main>
+
+      {p.features && p.features.length > 0 && (
+        <div aria-label="Tính năng" className="landing-marquee relative z-10 overflow-hidden border-t border-[#fff]/10 py-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          <div className={cx("landing-track flex w-max gap-10 pr-10 text-[15px] whitespace-nowrap text-[#fff]/55", still && "landing-still")}>
+            {[0, 1].map((dup) => (
+              <div key={dup} className="flex gap-10" aria-hidden={dup === 1}>
+                {p.features!.map((f) => (
+                  <span key={f} className="inline-flex items-center gap-10">
+                    {f}
+                    <span className="text-[#5eead4]/70" aria-hidden>&#10033;</span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

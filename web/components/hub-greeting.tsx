@@ -5,7 +5,7 @@ import { m as motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { todayVN } from "@/lib/schedule";
 import { useAuth } from "./auth";
-import { useTypewriter } from "./motion-landing";
+import { useTypewriter } from "@/lib/typewriter";
 
 const SEEN_KEY = "solop.greeted";
 const THU = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -42,10 +42,10 @@ export function HubGreeting() {
 
   return (
     <div className="min-h-[3.25rem] select-none">
-      <p className="text-2xl leading-tight font-normal tracking-tight text-[#16181d] md:text-[28px]" aria-label={text}>
+      <p className="text-2xl leading-tight font-normal tracking-tight text-[var(--ink)] md:text-[28px]" aria-label={text}>
         <span aria-hidden>
           {shown}
-          {seen !== null && !done && <span className="animate-blink ml-[2px] inline-block h-[1em] w-[2px] bg-[#16181d] align-middle" />}
+          {seen !== null && !done && <span className="animate-blink ml-[2px] inline-block h-[1em] w-[2px] bg-[var(--ink)] align-middle" />}
         </span>
       </p>
       <motion.p

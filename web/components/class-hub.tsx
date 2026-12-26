@@ -12,7 +12,7 @@ import { fetchYearsAndSemesters } from "@/lib/semesters";
 import { peek, swr } from "@/lib/swr";
 import { sb, viError } from "@/lib/supabase/client";
 import type { AcademicYear, ScheduleRow, Semester } from "@/lib/types";
-import { UpcomingPanel } from "./calendar";
+import { UpcomingPanel } from "./upcoming-panel";
 import { CreateClassDialog, type ClassPrefill } from "./create-class-dialog";
 import { HubGreeting } from "./hub-greeting";
 import { TodayPanel } from "./today-panel";
