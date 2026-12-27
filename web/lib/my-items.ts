@@ -400,3 +400,9 @@ export async function fetchItemsOfTypes(typeIds: string[]): Promise<MyItem[]> {
   return selectItems((cols) => sb().from("my_items").select(cols).eq("kind", "task").in("type_id", typeIds)
     .order("starts_at", { ascending: true, nullsFirst: false }).limit(1000));
 }
+
+/** Chuyển mọi việc của một danh mục sang danh mục khác (xoá / gộp danh mục ở xem Theo dự án). to = null: chưa có danh mục. */
+export async function moveItemsType(from: string, to: string | null) {
+  const { error } = await sb().from("my_items").update({ type_id: to }).eq("type_id", from);
+  if (error) throw error;
+}
