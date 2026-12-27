@@ -115,21 +115,24 @@ export function reportDocx(month: string, lines: ReportLine[], h: ReportHeader):
   });
 }
 
-/** Tên file kiểu "Bao-cao-cong-tac-thang-12.2026-Le-Nguyen-Trung-Kien.docx". */
-export function reportFileName(month: string, signer: string): string {
+/**
+ * Tên file như thầy Kiên vẫn đặt: "Báo cáo công tác - Kiên (Tháng 12.2026).docx". Tên gọi = chữ cuối họ tên của giảng viên
+ * đang tải (ô "Người báo cáo", mặc định họ tên trong hồ sơ); trống thì lấy phần trước @ của email.
+ */
+export function reportFileName(month: string, signer: string, email?: string | null): string {
   const [y, m] = month.split("-");
-  const who = signer.replace(/^(ThS|TS|PGS\.?\s*TS|GS\.?\s*TS|CN|NCS)\.?\s*/i, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `Bao-cao-cong-tac-thang-${m}.${y}${who ? `-${who}` : ""}.docx`;
+  const full = (signer.trim() || (email ?? "").split("@")[0]).replace(/^(ThS|TS|PGS\.?\s*TS|GS\.?\s*TS|CN|NCS)\.?\s*/i, "").replace(/[\\/:*?"<>|]+/g, " ").trim();
+  const name = full.split(/\s+/).at(-1) ?? "";
+  return `Báo cáo công tác${name ? ` - ${name}` : ""} (Tháng ${Number(m)}.${y}).docx`.normalize("NFC");
 }
 
-export function downloadDocx(month: string, lines: ReportLine[], h: ReportHeader) {
+export function downloadDocx(month: string, lines: ReportLine[], h: ReportHeader, email?: string | null) {
   const bytes = reportDocx(month, lines, h);
   const blob = new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = reportFileName(month, h.signer);
+  a.download = reportFileName(month, h.signer, email);
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
