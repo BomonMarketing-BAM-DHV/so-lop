@@ -15,27 +15,56 @@ export const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const subText = (it: AgendaItem) =>
   it.sub ? (it.sub.role === "in" ? ` · Dạy thay cho ${it.sub.name}` : ` · Nhờ ${it.sub.name} dạy thay`) : "";
 
+/** Màu khối buổi dạy (27/12/2026, thầy Kiên: "khối màu nổi lên"): màu đặc, chữ trắng, cùng môn cùng màu.
+ *  Mã màu cố định (không dùng lớp Tailwind vì bảng màu bị đảo ở giao diện sáng), đủ tương phản với chữ trắng ở cả sáng / tối. */
+const TONES = ["#0f766e", "#1d4ed8", "#7c3aed", "#be185d", "#b45309", "#047857", "#0e7490", "#4338ca"];
+export function toneOf(key: string) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return TONES[h % TONES.length];
+}
+const periodText = (it: Pick<AgendaItem, "period_from" | "period_to">) =>
+  it.period_from ? `Tiết ${it.period_from}${it.period_to && it.period_to !== it.period_from ? `–${it.period_to}` : ""}` : "";
+const timeText = (it: Pick<AgendaItem, "start_time" | "end_time">) =>
+  it.start_time ? `${it.start_time.slice(0, 5)}${it.end_time ? `–${it.end_time.slice(0, 5)}` : ""}` : "";
+
 export function SessionChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   const slot = slotText({ ...it, room: null });
+  const time = timeText(it);
+  const period = periodText(it);
+  const tone = it.sub?.role === "in" ? "#6d28d9" : toneOf(it.course_name || it.section_code);
+  const flag = it.makeup_of !== undefined
+    ? `Dạy bù${compact || !it.makeup_of ? "" : ` (nghỉ ${dm(it.makeup_of)})`}`
+    : it.sub ? `${it.sub.role === "in" ? "Dạy thay" : "Nhờ dạy thay"}${compact ? "" : `: ${it.sub.name}`}` : "";
   return (
     <Link
       href={sessionHref(it)}
       title={`${it.section_code} · ${it.course_name}${it.session_no ? ` · Buổi ${it.session_no}` : ""}${slot ? ` · ${slot}` : ""}${it.room ? ` · ${it.room}` : ""}${subText(it)}`}
-      className={cx("block rounded-lg border px-2 py-1 text-xs", it.sub?.role === "in" ? "border-violet-300/40 bg-violet-400/[0.12] hover:bg-violet-400/[0.2]" : "border-cyan-300/25 bg-cyan-400/[0.08] hover:bg-cyan-400/[0.16]")}
+      style={{ backgroundColor: tone }}
+      className={cx("block rounded-xl text-[#fff] shadow-[0_1px_2px_rgb(0_0_0/0.12),0_4px_12px_-4px_rgb(0_0_0/0.25)] transition-[filter] hover:brightness-110", compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-2 text-xs")}
     >
-      {!compact && it.course_name && <div className="text-[13px] font-bold leading-snug text-slate-50 line-clamp-2">{it.course_name}</div>}
-      <div className="flex flex-wrap items-center justify-between gap-x-1">
-        <span className={cx("min-w-0 truncate font-mono", compact ? "font-semibold text-cyan-100" : "text-cyan-200")}>{it.section_code}</span>
-        {it.session_no != null && <span className="shrink-0 text-slate-400 tabular-nums">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
-      </div>
-      {it.makeup_of !== undefined && <div className="truncate font-medium text-emerald-200">Dạy bù{compact || !it.makeup_of ? "" : ` (nghỉ ${dm(it.makeup_of)})`}</div>}
-      {it.sub && <div className={cx("truncate font-medium", it.sub.role === "in" ? "text-violet-200" : "text-amber-200")}>{it.sub.role === "in" ? "Dạy thay" : "Nhờ dạy thay"}{compact ? "" : `: ${it.sub.name}`}</div>}
-      {!compact && (
+      {flag && <div className="mb-1 inline-block w-fit max-w-full truncate rounded-md bg-[#fff]/20 px-1.5 py-px text-[11px] font-semibold">{flag}</div>}
+      {compact ? (
+        <div className="flex items-center justify-between gap-1">
+          <span className="min-w-0 truncate font-semibold">{it.course_name || it.section_code}</span>
+          {it.session_no != null && <span className="shrink-0 tabular-nums opacity-80">B{it.session_no}</span>}
+        </div>
+      ) : (
         <>
-          {slot && <div className="text-slate-200 tabular-nums">{slot}</div>}
+          {it.course_name && <div className="line-clamp-2 text-[13.5px] leading-[1.25] font-semibold tracking-[-0.01em]">{it.course_name}</div>}
+          <div className="mt-1 flex items-center justify-between gap-1.5 text-[11px] leading-tight">
+            <span className="min-w-0 truncate font-mono opacity-85">{it.section_code}</span>
+            {it.session_no != null && <span className="shrink-0 rounded-full bg-[#fff]/20 px-1.5 py-px font-semibold tabular-nums">Buổi {it.session_no}</span>}
+          </div>
+          {(time || period) && (
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 leading-tight tabular-nums">
+              {time && <span className="text-[13px] font-semibold">{time}</span>}
+              {period && <span className="text-[11px] opacity-80">{period}</span>}
+            </div>
+          )}
           {it.room && (
-            <div className="flex items-start gap-1 text-slate-300">
-              <MapPin size={11} aria-hidden className="mt-0.5 shrink-0" /> <span className="min-w-0 line-clamp-2">{it.room}</span>
+            <div className="mt-1 flex items-start gap-1 text-[11.5px] leading-snug opacity-90">
+              <MapPin size={12} aria-hidden className="mt-px shrink-0" /> <span className="min-w-0 line-clamp-2">{it.room}</span>
             </div>
           )}
         </>
@@ -52,15 +81,16 @@ export function CancelChip({ it, compact }: { it: AgendaItem; compact?: boolean 
     <Link
       href={`/lich/nghi-bu?id=${it.assignment_id}`}
       title={`Nghỉ: ${it.section_code} · ${it.course_name}${it.session_no ? ` · Buổi ${it.session_no}` : ""}${slot ? ` · ${slot}` : ""} · ${it.makeup_date ? `dạy bù ngày ${dm(it.makeup_date)}` : "chưa có lịch bù"}${it.title ? ` · ${it.title}` : ""}`}
-      className="block rounded-lg border border-dashed border-amber-300/40 bg-amber-400/[0.05] px-2 py-1 text-xs opacity-80 hover:bg-amber-400/[0.12] hover:opacity-100"
+      className={cx("block rounded-xl border border-dashed border-amber-400/60 bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgb(245_158_11/0.07)_6px_12px)] hover:border-amber-400", compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-2 text-xs")}
     >
-      {!compact && it.course_name && <div className="text-[13px] font-semibold leading-snug text-slate-300 line-through line-clamp-2">{it.course_name}</div>}
-      <div className="flex items-center justify-between gap-1">
-        <span className="font-mono text-slate-300 line-through">{it.section_code}</span>
-        {it.session_no != null && <span className="shrink-0 text-slate-500 tabular-nums line-through">{compact ? `B${it.session_no}` : `Buổi ${it.session_no}`}</span>}
-      </div>
-      <div className="truncate font-medium text-amber-200">Nghỉ · {bu}</div>
-      {!compact && slot && <div className="text-slate-400 tabular-nums line-through">{slot}</div>}
+      <div className="mb-1 inline-block w-fit rounded-md bg-amber-400/20 px-1.5 py-px text-[11px] font-semibold text-amber-200">Nghỉ · {bu}</div>
+      {it.course_name && <div className={cx("text-[var(--ink-2)] line-through", compact ? "truncate" : "line-clamp-2 text-[13px] leading-[1.25] font-medium")}>{it.course_name}</div>}
+      {!compact && (
+        <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-[var(--ink-3)]">
+          <span className="min-w-0 truncate font-mono">{it.section_code}</span>
+          {timeText(it) && <span className="shrink-0 tabular-nums">{timeText(it)}</span>}
+        </div>
+      )}
     </Link>
   );
 }

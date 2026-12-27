@@ -115,7 +115,7 @@ export function WeekGrid<E extends GridEntry>({ days, today, byDay, render, onAd
                     {render(e as E, end - start < 50 || lanes > 2)}
                     {clash && (
                       <>
-                        <span className="pointer-events-none absolute inset-px rounded-lg ring-2 ring-inset ring-amber-400/70" aria-hidden />
+                        <span className="pointer-events-none absolute inset-px rounded-xl ring-2 ring-inset ring-amber-400/80" aria-hidden />
                         <span className="pointer-events-none absolute bottom-1 right-1 inline-flex items-center gap-0.5 rounded-md bg-amber-400/20 px-1 text-[10px] font-semibold text-amber-200">
                           <AlertTriangle size={10} aria-hidden /> Trùng giờ
                         </span>
