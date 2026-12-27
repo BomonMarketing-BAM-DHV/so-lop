@@ -116,3 +116,33 @@ export function placeDay<T extends { key: string; start: number; end: number; bl
   close();
   return out;
 }
+
+/** Một chồng lịch trên lưới tuần (27/12/2026, thầy Kiên: "chồng thành nhiều lớp, trỏ chuột vào thì nó sẽ tách ra để xem"):
+ *  các mục có giờ chồng lên nhau gom thành một chồng; `primary` là mục nằm trên cùng (khối dài nhất, rồi sớm nhất),
+ *  `keys` theo giờ bắt đầu, `start` / `end` là khoảng giờ cả chồng, `clash` = có từ 2 khối (buổi dạy / họp) trở lên. */
+export type DayStack = { keys: string[]; primary: string; start: number; end: number; clash: boolean };
+
+export function stackDay<T extends { key: string; start: number; end: number; block?: boolean }>(items: T[]): DayStack[] {
+  const span = (x: T) => Math.max(x.end, x.start + MIN_SPAN);
+  const isBlock = (x: T) => x.block ?? x.end - x.start >= BLOCK_MIN;
+  const sorted = [...items].sort((a, b) => a.start - b.start || span(b) - span(a) || a.key.localeCompare(b.key));
+  const out: DayStack[] = [];
+  let cur: T[] = [];
+  let end = -Infinity;
+  const close = () => {
+    if (!cur.length) return;
+    const primary = [...cur].sort((a, b) => Number(isBlock(b)) - Number(isBlock(a)) || span(b) - span(a) || a.start - b.start)[0];
+    out.push({ keys: cur.map((x) => x.key), primary: primary.key, start: cur[0].start, end, clash: cur.filter(isBlock).length > 1 });
+    cur = [];
+  };
+  for (const x of sorted) {
+    if (x.start >= end) {
+      close();
+      end = -Infinity;
+    }
+    cur.push(x);
+    end = Math.max(end, span(x));
+  }
+  close();
+  return out;
+}
