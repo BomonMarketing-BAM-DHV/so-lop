@@ -1,33 +1,8 @@
-// Tiến độ theo danh mục việc + chỉ tiêu đếm (0049). Danh mục nhiều cấp (0025 / 0026) làm phân cấp:
-// Nhóm lớn (vd NCS) › Hạng mục (môn học phần, bài báo, hội thảo…) › Việc con. Mỗi danh mục tính số việc xong / tổng
-// gồm cả mục con; danh mục có chỉ tiêu thì tính số việc xong / chỉ tiêu và còn thiếu bao nhiêu trước hạn.
-import { subtreeIds } from "./tree";
+// Tiến độ + chỉ tiêu đếm (0049) cho xem "Theo dự án" (components/project-board.tsx): Nhóm lớn (vd NCS) › Hạng mục › Việc con.
+// Hạng mục có chỉ tiêu thì tính số việc xong / chỉ tiêu và còn thiếu bao nhiêu trước hạn.
 import type { ItemType, TypeColor } from "./my-items";
 
 export type Tally = { total: number; done: number };
-export type TypeCountRow = { type_id: string; done: boolean };
-
-/** Đếm việc (task) theo danh mục, cộng dồn từ mục con lên mục cha. */
-export function rollup(types: Pick<ItemType, "id" | "parent_id" | "name" | "sort_order">[], rows: TypeCountRow[]): Map<string, Tally> {
-  const own = new Map<string, Tally>();
-  for (const r of rows) {
-    const t = own.get(r.type_id) ?? { total: 0, done: 0 };
-    t.total++;
-    if (r.done) t.done++;
-    own.set(r.type_id, t);
-  }
-  const out = new Map<string, Tally>();
-  for (const t of types) {
-    const ids = subtreeIds(t.id, types);
-    const sum = { total: 0, done: 0 };
-    for (const id of ids) {
-      const x = own.get(id);
-      if (x) { sum.total += x.total; sum.done += x.done; }
-    }
-    out.set(t.id, sum);
-  }
-  return out;
-}
 
 export type GoalState = {
   /** 0–100 */

@@ -2,7 +2,6 @@
 import { pathLabel, pathOf } from "./tree";
 import { postAi } from "./ai-client";
 import { sb } from "./supabase/client";
-import { fetchAllRows } from "./supabase/fetch-all";
 import { isMissingObject } from "./system-status";
 import { parseRepeat, type Repeat } from "./repeat";
 
@@ -375,27 +374,29 @@ export async function setDeptTaskReport(id: string, on: boolean) {
 }
 
 // ===== Tiến độ theo danh mục + chỉ tiêu (0049) =====
-/** Mọi việc (task) đã gắn danh mục: chỉ lấy danh mục và đã xong chưa, để đếm tiến độ (không giới hạn 7 ngày như danh sách). */
-export async function fetchTypeCounts(): Promise<{ type_id: string; done: boolean }[]> {
-  const { data, error } = await fetchAllRows<{ type_id: string; done_at: string | null }>(() =>
-    sb().from("my_items").select("type_id, done_at").eq("kind", "task").not("type_id", "is", null).order("id"));
-  if (error) throw error;
-  return data.map((r) => ({ type_id: r.type_id, done: !!r.done_at }));
-}
-
-/** Các lần đã ghi (việc đã xong) của một chỉ tiêu, mới nhất trước. */
-export async function fetchGoalEntries(typeIds: string[]): Promise<MyItem[]> {
-  if (!typeIds.length) return [];
-  return selectItems((cols) => sb().from("my_items").select(cols).eq("kind", "task").in("type_id", typeIds).not("done_at", "is", null)
-    .order("starts_at", { ascending: false, nullsFirst: false }).limit(200));
-}
-
-/** Ghi một lần cho chỉ tiêu (vd dự một hội thảo): một việc đã xong, ngày = ngày diễn ra. Trả về việc mới để gắn minh chứng. */
-export async function addGoalEntry(d: { type_id: string; title: string; day: string; notes?: string | null; in_report?: boolean }): Promise<MyItem> {
+/** Ghi một lần cho chỉ tiêu (vd một hội thảo). Ngày giờ tuỳ chọn: có ngày thì việc hiện lên Thời khoá biểu.
+ *  done = đã dự (tính vào chỉ tiêu); chưa dự (đăng ký trước) thì tick sau. Trả về việc mới để gắn minh chứng. */
+export async function addGoalEntry(d: { type_id: string; title: string; starts_at: string | null; all_day: boolean; done: boolean; notes?: string | null; in_report?: boolean }): Promise<MyItem> {
   const { data, error } = await sb().from("my_items").insert({
-    kind: "task", title: d.title.trim().slice(0, 300), notes: d.notes?.trim() || null, starts_at: new Date(`${d.day}T08:00:00+07:00`).toISOString(),
-    all_day: true, priority: "normal", source: "manual", type_id: d.type_id, status: "done", in_report: !!d.in_report,
+    kind: "task", title: d.title.trim().slice(0, 300), notes: d.notes?.trim() || null, starts_at: d.starts_at,
+    all_day: d.all_day, priority: "normal", source: "manual", type_id: d.type_id, status: d.done ? "done" : "todo", in_report: !!d.in_report,
   }).select(COLS_23).single();
   if (error) throw error;
   return { ...(data as unknown as MyItem), repeat: null };
+}
+
+/** Thêm việc ngay trong thẻ hạng mục (Theo dự án). */
+export async function addTaskIn(d: { type_id: string; title: string; starts_at: string | null; all_day: boolean; priority: MyItem["priority"]; location: string | null; in_report?: boolean }) {
+  const { error } = await sb().from("my_items").insert({
+    kind: "task", title: d.title.trim().slice(0, 300), starts_at: d.starts_at, all_day: d.all_day, priority: d.priority,
+    location: d.location, source: "manual", type_id: d.type_id, ...(d.in_report ? { in_report: true } : {}),
+  });
+  if (error) throw error;
+}
+
+/** Mọi việc (cả đã xong lâu) của các danh mục này, cho xem Theo dự án. */
+export async function fetchItemsOfTypes(typeIds: string[]): Promise<MyItem[]> {
+  if (!typeIds.length) return [];
+  return selectItems((cols) => sb().from("my_items").select(cols).eq("kind", "task").in("type_id", typeIds)
+    .order("starts_at", { ascending: true, nullsFirst: false }).limit(1000));
 }
