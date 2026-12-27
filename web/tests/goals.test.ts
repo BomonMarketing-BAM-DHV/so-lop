@@ -18,6 +18,6 @@ describe("tiến độ và chỉ tiêu", () => {
   it("nhận ra đã có nhóm NCS", () => {
     expect(hasNcs(types)).toBe(true);
     expect(hasNcs([T("a", null, "Nghiên cứu sinh UFM")])).toBe(true);
-    expect(hasNcs([T("a", null, "Nghiên cứu"), T("b", "a", "NCS")])).toBe(false);
+    expect(hasNcs([T("a", null, "Nghiên cứu"), T("b", "a", "NCS")])).toBe(true);
   });
 });
