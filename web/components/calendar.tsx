@@ -19,7 +19,10 @@ import { fetchItem } from "@/lib/my-items";
 import { peek, swr } from "@/lib/swr";
 import { Button, Card, cx, ErrorText, HoloBadge } from "./ui";
 import { DUR, EASE, useMotionLevel } from "./ui/motion";
-import { AgendaChip, chipKey, DOW, dm, EditEventContext } from "./agenda-chips";
+import { AgendaChip, chipKey, DeptEventChip, DOW, dm, EditEventContext } from "./agenda-chips";
+import { deptEventDays, fetchMyDeptEvents } from "@/lib/planner";
+import type { DeptEvent } from "@/lib/dept";
+import { useAuth } from "./auth";
 export { AgendaChip };
 
 const MONTHS = (iso: string) => {
@@ -39,7 +42,7 @@ function rangeOf(view: View, anchor: string): [string, string] {
   return [start, addDays(start, 41)];
 }
 
-type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent; start?: number; end?: number; block?: boolean };
+type Entry = { key: string; sort: string; it?: AgendaItem; ev?: OutlookEvent; dept?: DeptEvent; start?: number; end?: number; block?: boolean };
 
 const blockOf = (it: AgendaItem): boolean | undefined =>
   it.kind === "session" || it.kind === "cancel" ? true : it.kind === "mine" && it.mine_kind === "event" ? undefined : false;
@@ -140,6 +143,17 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     [from, to, key],
   );
 
+  // Lịch họp / sự kiện bộ môn có mình tham gia (27/12/2026: trước đây chỉ hiện ở trang Bộ môn và Kế hoạch, không lên Thời khoá biểu)
+  const { session } = useAuth();
+  const uid = session?.user.id ?? null;
+  const [dept, setDept] = useState<{ key: string; items: DeptEvent[] } | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    let alive = true;
+    fetchMyDeptEvents(uid, from, to).then((items) => alive && setDept({ key, items }), () => alive && setDept({ key, items: [] }));
+    return () => { alive = false; };
+  }, [uid, from, to, key]);
+
   const outlook = useOutlookLayer(from, to);
   const [openEv, setOpenEv] = useState<OutlookEvent | null>(null);
   const [eventTarget, setEventTarget] = useState<EventTarget>(null);
@@ -175,9 +189,20 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
         add(d, { key: `o${ev.id}`, sort: timed ? vnTime(ev.starts_at) : "00", ev, ...(start != null ? { start, end: end != null && end > start ? end : 24 * 60 } : {}) });
       });
     }
+    if (dept?.key === key) {
+      for (const ev of dept.items) {
+        const ds = deptEventDays(ev, from, to);
+        ds.forEach((d, i) => {
+          const timed = !ev.all_day && i === 0;
+          const start = timed ? toMin(vnTime(ev.starts_at)) : null;
+          const end = start != null && ds.length === 1 && ev.ends_at ? toMin(vnTime(ev.ends_at)) : null;
+          add(d, { key: `d${ev.id}${d}`, sort: timed ? vnTime(ev.starts_at) : "00", dept: ev, ...(start != null ? { start, end: end != null && end > start ? end : start + 60, block: true } : {}) });
+        });
+      }
+    }
     for (const list of m.values()) list.sort((a, b) => a.sort.localeCompare(b.sort));
     return m;
-  }, [data, key, outlookView]);
+  }, [data, key, outlookView, dept, from, to]);
   const loading = data?.key !== key;
 
   function shift(dir: number) {
@@ -193,7 +218,9 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
   const days = Array.from({ length: view === "week" ? 7 : 42 }, (_, i) => addDays(from, i));
   const month = anchor.slice(0, 7);
   const renderEntry = (e: Entry, compact = false) =>
-    e.it ? (
+    e.dept ? (
+      <DeptEventChip key={e.key} ev={e.dept} compact={compact} />
+    ) : e.it ? (
       <AgendaChip key={e.key} it={e.it} compact={compact} />
     ) : (
       <OutlookChip key={e.key} ev={e.ev!} color={outlook.colorOf.get(e.ev!.feed_id)?.color} compact={compact} onOpen={setOpenEv} />
@@ -365,11 +392,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
                     <div className="space-y-1">
                       {(view === "month" ? items.slice(0, 3) : items).map((e) => (
                         <div key={e.key} className={cx(clash.has(e.key) && "rounded-lg ring-2 ring-amber-400/70")} title={clash.has(e.key) ? "Trùng giờ với một lịch khác cùng ngày" : undefined}>
-                          {e.it ? (
-                            <AgendaChip it={e.it} compact={view === "month"} />
-                          ) : (
-                            <OutlookChip ev={e.ev!} color={outlook.colorOf.get(e.ev!.feed_id)?.color} compact={view === "month"} onOpen={setOpenEv} />
-                          )}
+                          {renderEntry(e, view === "month")}
                         </div>
                       ))}
                       {view === "month" && items.length > 3 && (
