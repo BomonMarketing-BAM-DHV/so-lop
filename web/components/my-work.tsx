@@ -26,6 +26,7 @@ import { linkOf, repeatLabel, shiftDue } from "@/lib/repeat";
 
 // Hộp sửa việc / sự kiện chỉ tải khi bấm "Sửa".
 const TaskEditDialog = dynamic(() => import("./task-edit").then((m) => m.TaskEditDialog), { ssr: false });
+const GoalPanel = dynamic(() => import("./goal-panel").then((m) => m.GoalPanel), { ssr: false });
 const EventDialog = dynamic(() => import("./event-dialog").then((m) => m.EventDialog), { ssr: false });
 import { QuickAdd } from "./quick-add";
 import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
@@ -200,6 +201,11 @@ export function MyWork() {
         <p className="rounded-xl bg-amber-400/10 p-3 text-xs text-amber-100 ring-1 ring-amber-300/30">
           Loại việc, trạng thái Đang làm và tick báo cáo tháng cần chạy file SQL <b>2026-12-14-viec-bao-cao.sql</b> (Quản trị → Tình trạng hệ thống).
         </p>
+      )}
+
+      {v23 && (
+        <GoalPanel types={types} reloadKey={items} evCounts={evCounts} onEvidence={setEvItem} onChanged={load}
+          onFilter={(id) => { setFilter(id); setShowTypes(true); }} />
       )}
 
       <div className={cx("grid items-start gap-4", side && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>

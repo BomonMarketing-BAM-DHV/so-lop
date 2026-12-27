@@ -2779,3 +2779,19 @@ describe("0048: việc lặp lại", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 48 }]);
   });
 });
+
+describe("0049: chỉ tiêu danh mục việc", () => {
+  beforeAll(async () => {
+    await db.exec(sql("0049_chi_tieu.sql"));
+  });
+
+  it("đặt chỉ tiêu + hạn cho danh mục của mình, chặn số sai, người khác không thấy", async () => {
+    const id = (await as<{ id: string }>(T1, `insert into my_item_types (name, color, target, target_due) values ('Hội thảo NCS', 'violet', 8, '2028-06-30') returning id`))[0].id;
+    expect(await as(T1, `select target, target_due::text d from my_item_types where id = $1`, [id])).toEqual([{ target: 8, d: "2028-06-30" }]);
+    await expect(as(T1, `update my_item_types set target = 0 where id = $1`, [id])).rejects.toThrow(/my_item_types_target_valid/);
+    await as(T1, `insert into my_items (kind, title, starts_at, type_id, status) values ('task', 'Hội thảo UFM', now(), $1, 'done')`, [id]);
+    expect(await as(T1, `select count(*)::int n from my_items where type_id = $1 and done_at is not null`, [id])).toEqual([{ n: 1 }]);
+    expect(await as(T2, `select * from my_item_types where id = $1`, [id])).toHaveLength(0);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 49 }]);
+  });
+});
