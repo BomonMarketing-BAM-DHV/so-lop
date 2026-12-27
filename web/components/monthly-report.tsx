@@ -23,7 +23,7 @@ const newKey = () => `tay:${Math.random().toString(36).slice(2, 10)}`;
 const todayVN = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10);
 
 export function MonthlyReport() {
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   const [month, setMonth] = useState(currentReportMonth);
   const [src, setSrc] = useState<ReportSources | null>(null);
   const [edits, setEdits] = useState<ReportEdits>(emptyEdits);
@@ -143,7 +143,7 @@ export function MonthlyReport() {
   }
   function exportWord() {
     if (!header) return;
-    downloadDocx(month, lines, header);
+    downloadDocx(month, lines, header, session?.user.email);
     markReminderDone(month).catch(() => {});
   }
 

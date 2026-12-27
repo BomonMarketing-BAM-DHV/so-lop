@@ -117,7 +117,11 @@ describe("báo cáo công tác tháng", () => {
     }
     expect(xml).not.toContain("Ôn tập học phần NCS"); // dòng bỏ tick không xuất
     expect(xml).not.toMatch(/<w:t[^>]*>[^<]*[<>&"][^<]*<\/w:t>/);
-    expect(reportFileName("2026-12", "ThS. Lê Nguyễn Trung Kiên")).toBe("Bao-cao-cong-tac-thang-12.2026-Le-Nguyen-Trung-Kien.docx");
+    expect(reportFileName("2026-12", "ThS. Lê Nguyễn Trung Kiên")).toBe("Báo cáo công tác - Kiên (Tháng 12.2026).docx");
+    expect(reportFileName("2027-01", "Lê Nguyễn Trung Kiên")).toBe("Báo cáo công tác - Kiên (Tháng 1.2027).docx");
+    expect(reportFileName("2027-01", "")).toBe("Báo cáo công tác (Tháng 1.2027).docx");
+    expect(reportFileName("2027-01", " ", "hai.txh@dhv.edu.vn")).toBe("Báo cáo công tác - hai.txh (Tháng 1.2027).docx");
+    expect(reportFileName("2027-02", "TS. Trần Xuân Hoàng Hải")).toBe("Báo cáo công tác - Hải (Tháng 2.2027).docx");
   });
 
   it("việc nhắc nộp: hạn 17:00 ngày 25 giờ VN", () => {
