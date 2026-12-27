@@ -170,3 +170,12 @@ export function parseCardInput(text: string, today: string) {
   const w = quickWhen(p, null, today);
   return { title: (p.title || rest || link || "").trim(), starts_at: w.starts_at, all_day: w.all_day, priority: p.priority, location: link };
 }
+
+/** Tên hạng mục kèm chỉ tiêu gõ nhanh: "Hội thảo x8", "Bài báo ×2", "Seminar 10 lần" → tên + số lần. Không có số thì target = null. */
+export function parseGoalName(text: string): { name: string; target: number | null } {
+  const t = text.trim().replace(/\s+/g, " ");
+  const m = t.match(/^(.*?)\s*(?:[x×*]\s*(\d{1,3})|(\d{1,3})\s*(?:lần|bài|buổi|cái|lượt))\s*$/i);
+  const n = m ? Number(m[2] ?? m[3]) : 0;
+  if (!m || !m[1].trim() || n < 1 || n > 999) return { name: t, target: null };
+  return { name: m[1].trim(), target: n };
+}
