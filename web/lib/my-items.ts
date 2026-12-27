@@ -3,6 +3,7 @@ import { pathLabel, pathOf } from "./tree";
 import { postAi } from "./ai-client";
 import { sb } from "./supabase/client";
 import { isMissingObject } from "./system-status";
+import { parseRepeat, type Repeat } from "./repeat";
 
 /** Trạng thái việc (0023). Trước 0023 suy ra từ done_at. */
 export type ItemStatus = "todo" | "doing" | "done";
@@ -30,6 +31,8 @@ export type MyItem = {
   type_id: string | null;
   status: ItemStatus;
   in_report: boolean;
+  /** 0048: cách lặp (null = không lặp). Database chưa chạy 0048 thì luôn null. */
+  repeat?: Repeat | null;
 };
 
 export type ItemDraft = Pick<MyItem, "kind" | "title" | "notes" | "starts_at" | "ends_at" | "all_day" | "location" | "priority"> & {
@@ -64,13 +67,26 @@ export type Inbox = { token: string; auto_create: boolean; last_received_at: str
 
 const COLS = "id, kind, title, notes, starts_at, ends_at, all_day, location, priority, done_at, source, mail_id, created_at";
 const COLS_23 = `${COLS}, type_id, status, in_report`;
+const COLS_48 = `${COLS_23}, repeat`;
 
 /** Database đã chạy file 0023 chưa (đoán từ lần đọc gần nhất). */
 let has23: boolean | null = null;
 export const hasReportColumns = () => has23 !== false;
+/** Database đã chạy file 0048 (việc lặp lại) chưa. */
+let has48: boolean | null = null;
+export const hasRepeat = () => has48 === true;
 
-/** Đọc bằng cột mới; database chưa chạy 0023 thì đọc cột cũ và suy ra trạng thái. */
+/** Đọc bằng cột mới; database chưa chạy 0048 / 0023 thì lùi dần về cột cũ và suy ra trạng thái. */
 async function selectItems(build: (cols: string) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>): Promise<MyItem[]> {
+  if (has48 !== false && has23 !== false) {
+    const r = await build(COLS_48);
+    if (!r.error) {
+      has48 = has23 = true;
+      return ((r.data ?? []) as MyItem[]).map((i) => ({ ...i, repeat: parseRepeat(i.repeat) }));
+    }
+    if (!isMissingObject(r.error)) throw r.error;
+    has48 = false;
+  }
   if (has23 !== false) {
     const r = await build(COLS_23);
     if (!r.error) {
@@ -164,6 +180,18 @@ export async function updateItem(id: string, patch: Partial<Omit<MyItem, "id">>)
 export async function fetchItem(id: string): Promise<MyItem | null> {
   const rows = await selectItems((cols) => sb().from("my_items").select(cols).eq("id", id).limit(1));
   return rows[0] ?? null;
+}
+
+/** Nhân bản một việc / sự kiện (chưa xong, cùng hạn, cùng danh mục, cách lặp). */
+export async function duplicateItem(it: MyItem) {
+  const { error } = await sb().from("my_items").insert({
+    kind: it.kind, title: `${it.title} (bản sao)`.slice(0, 300), notes: it.notes, starts_at: it.starts_at, ends_at: it.ends_at,
+    all_day: it.all_day, location: it.location, priority: it.priority, source: "manual",
+    ...(it.type_id ? { type_id: it.type_id } : {}),
+    ...(it.in_report ? { in_report: true } : {}),
+    ...(it.repeat && has48 ? { repeat: it.repeat } : {}),
+  });
+  if (error) throw error;
 }
 
 export async function deleteItem(id: string) {

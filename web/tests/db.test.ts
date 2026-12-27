@@ -2747,3 +2747,35 @@ describe("0047: chấm theo rubric", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 47 }]);
   });
 });
+
+describe("0048: việc lặp lại", () => {
+  beforeAll(async () => {
+    await db.exec(sql("0048_viec_lap_lai.sql"));
+  });
+
+  it("tick xong việc lặp → tự tạo kỳ sau, không trùng khi tick lại, dừng sau ngày kết thúc", async () => {
+    const due = "2026-12-28T08:00:00+07:00"; // thứ Hai
+    const id = (await as<{ id: string }>(T1, `insert into my_items (kind, title, starts_at, priority, notes, repeat) values ('task', 'Họp giao ban', $1, 'high', 'ghi chú', '{"freq":"week","every":1}') returning id`, [due]))[0].id;
+    await expect(as(T1, `update my_items set repeat = '{"freq":"year"}' where id = $1`, [id])).rejects.toThrow(/my_items_repeat_valid/);
+    // tick trước hạn: kỳ sau = +1 tuần
+    await as(T1, `update my_items set status = 'done', done_at = '2026-12-27T10:00:00+07:00' where id = $1`, [id]);
+    const next = await as<{ t: string; p: string; n: string; r: { freq: string } }>(T1,
+      `select to_char(starts_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') t, priority p, notes n, repeat r from my_items where title = 'Họp giao ban' and done_at is null`);
+    expect(next).toEqual([{ t: "2027-01-04 08:00", p: "high", n: "ghi chú", r: { freq: "week", every: 1 } }]);
+    // bỏ tick rồi tick lại: không tạo thêm
+    await as(T1, `update my_items set status = 'todo' where id = $1`, [id]);
+    await as(T1, `update my_items set status = 'done' where id = $1`, [id]);
+    expect(await as(T1, `select count(*)::int n from my_items where title = 'Họp giao ban'`)).toEqual([{ n: 2 }]);
+    // ngày làm việc: thứ Sáu → thứ Hai; tick trễ nhiều ngày → nhảy tới sau lúc tick
+    expect(await as(T1, `select to_char(my_items_next_due('2026-12-25T09:00:00+07:00', '{"freq":"weekday"}', '2026-12-25T09:00:00+07:00') at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') t`)).toEqual([{ t: "2026-12-28 09:00" }]);
+    expect(await as(T1, `select to_char(my_items_next_due('2026-12-01T09:00:00+07:00', '{"freq":"day","every":2}', '2026-12-10T12:00:00+07:00') at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') t`)).toEqual([{ t: "2026-12-11" }]);
+    expect(await as(T1, `select to_char(my_items_next_due('2026-01-31T09:00:00+07:00', '{"freq":"month"}', '2026-01-31T09:00:00+07:00') at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') t`)).toEqual([{ t: "2026-02-28" }]);
+    // hết hạn lặp: không tạo
+    const id2 = (await as<{ id: string }>(T1, `insert into my_items (kind, title, starts_at, repeat) values ('task', 'Nộp báo cáo', '2026-12-25T17:00:00+07:00', '{"freq":"month","until":"2027-01-10"}') returning id`))[0].id;
+    await as(T1, `update my_items set status = 'done', done_at = '2026-12-25T16:00:00+07:00' where id = $1`, [id2]);
+    expect(await as(T1, `select count(*)::int n from my_items where title = 'Nộp báo cáo'`)).toEqual([{ n: 1 }]);
+    // không lặp → không tạo; giảng viên khác không thấy
+    expect(await as(T2, `select * from my_items where title = 'Họp giao ban'`)).toHaveLength(0);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 48 }]);
+  });
+});
