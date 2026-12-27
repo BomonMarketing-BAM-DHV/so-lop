@@ -1,6 +1,6 @@
 "use client";
 // Việc của tôi (0019): việc / lịch cá nhân, email tự thành việc + hạn chót, thiết lập tự động (lịch + email).
-import { AlarmClock, CalendarClock, CalendarDays, Check, ChevronDown, Copy, CopyPlus, ExternalLink, Flame, Inbox, ListTodo, Mail, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Repeat as RepeatIcon, ShieldCheck, Sparkles, Tag, Timer, Trash2, Wand2, type LucideIcon } from "lucide-react";
+import { AlarmClock, CalendarClock, CalendarDays, Check, ChevronDown, Copy, CopyPlus, ExternalLink, Flame, FolderKanban, Inbox, ListTodo, Mail, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Repeat as RepeatIcon, ShieldCheck, Sparkles, Tag, Timer, Trash2, Wand2, type LucideIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -26,7 +26,8 @@ import { linkOf, repeatLabel, shiftDue } from "@/lib/repeat";
 
 // Hộp sửa việc / sự kiện chỉ tải khi bấm "Sửa".
 const TaskEditDialog = dynamic(() => import("./task-edit").then((m) => m.TaskEditDialog), { ssr: false });
-const GoalPanel = dynamic(() => import("./goal-panel").then((m) => m.GoalPanel), { ssr: false });
+const ProjectBoard = dynamic(() => import("./project-board").then((m) => m.ProjectBoard), { ssr: false });
+const VIEW_KEY = "so-lop:viec-view";
 const EventDialog = dynamic(() => import("./event-dialog").then((m) => m.EventDialog), { ssr: false });
 import { QuickAdd } from "./quick-add";
 import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
@@ -63,6 +64,12 @@ export function MyWork() {
   const [showTypes, setShowTypes] = useState(false);
   const [mailOpen, setMailOpen] = useState(false);
   const [editing, setEditing] = useState<MyItem | null>(null);
+  // Danh sách (theo hạn) hay Theo dự án (nhóm lớn › hạng mục), nhớ trên máy
+  const [view, setViewRaw] = useState<"list" | "board">("list");
+  useEffect(() => {
+    Promise.resolve().then(() => { if (localStorage.getItem(VIEW_KEY) === "board") setViewRaw("board"); });
+  }, []);
+  const setView = (v: "list" | "board") => { setViewRaw(v); try { localStorage.setItem(VIEW_KEY, v); } catch {} };
 
   // Quay lại Việc của tôi: hiện ngay danh sách đã xem (lib/swr.ts), tải bản mới ở nền.
   // Sau mỗi thao tác ghi, bộ nhớ đã bị xoá nên lần tải này luôn lấy số mới.
@@ -186,14 +193,24 @@ export function MyWork() {
             <Mail size={15} aria-hidden /> {pending > 0 ? `${pending} email chờ duyệt` : `${stuck} email chưa đọc được`}
           </button>
         )}
+        {v23 && (
+          <div className="ml-auto inline-flex rounded-full bg-[var(--surface)] p-0.5 ring-1 ring-[var(--line)]" role="tablist" aria-label="Cách xem việc">
+            {([["list", "Danh sách", ListTodo], ["board", "Theo dự án", FolderKanban]] as const).map(([k, label, Icon]) => (
+              <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+                className={cx("inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-sm", view === k ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent)]" : "text-[var(--ink-3)] hover:text-[var(--ink)]")}>
+                <Icon size={14} aria-hidden /> {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Ba ô số: bấm để chỉ xem nhóm đó, bấm lại để bỏ lọc */}
-      <div className="grid grid-cols-3 gap-2 sm:max-w-xl" role="group" aria-label="Lọc theo hạn">
+      {view === "list" && <div className="grid grid-cols-3 gap-2 sm:max-w-xl" role="group" aria-label="Lọc theo hạn">
         <WhenChip icon={Flame} label="Quá hạn" n={counts.late} on={when === "late"} tone="text-rose-300" onClick={() => setWhen((w) => (w === "late" ? "" : "late"))} />
         <WhenChip icon={AlarmClock} label="Hôm nay" n={counts.today} on={when === "today"} tone="text-amber-300" onClick={() => setWhen((w) => (w === "today" ? "" : "today"))} />
         <WhenChip icon={Timer} label="Đang làm" n={counts.doing} on={when === "doing"} tone="text-[var(--accent)]" onClick={() => setWhen((w) => (w === "doing" ? "" : "doing"))} />
-      </div>
+      </div>}
       <ErrorText>{err}</ErrorText>
       {v23 ? (
         (showTypes || filter) && <TypeFilter types={types} value={filter} onChange={setFilter} onManage={() => setManaging(true)} />
@@ -203,11 +220,9 @@ export function MyWork() {
         </p>
       )}
 
-      {v23 && (
-        <GoalPanel types={types} reloadKey={items} evCounts={evCounts} onEvidence={setEvItem} onChanged={load}
-          onFilter={(id) => { setFilter(id); setShowTypes(true); }} />
-      )}
-
+      {view === "board" ? (
+        <ProjectBoard types={types} items={items} evCounts={evCounts} onEvidence={setEvItem} onEdit={setEditing} onChanged={load} />
+      ) : (
       <div className={cx("grid items-start gap-4", side && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
         <Card className="rounded-3xl p-4 sm:p-5">
           <h2 className="mb-2 flex items-center gap-2 font-semibold">
@@ -249,6 +264,7 @@ export function MyWork() {
           </div>
         )}
       </div>
+      )}
 
       {/* Email + thiết lập tự động: ít dùng, gập lại ở cuối trang */}
       <details id="email-tu-dong" open={mailOpen} onToggle={(e) => setMailOpen(e.currentTarget.open)} className="group mirror scroll-mt-20 rounded-2xl">
