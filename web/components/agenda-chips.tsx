@@ -18,7 +18,9 @@ const subText = (it: AgendaItem) =>
 
 /** Màu khối buổi dạy (27/12/2026, thầy Kiên: "khối màu nổi lên"): màu đặc, chữ trắng, cùng môn cùng màu.
  *  Mã màu cố định (không dùng lớp Tailwind vì bảng màu bị đảo ở giao diện sáng), đủ tương phản với chữ trắng ở cả sáng / tối. */
-const TONES = ["#0f766e", "#1d4ed8", "#7c3aed", "#be185d", "#b45309", "#047857", "#0e7490", "#4338ca"];
+const TONES = ["#0f766e", "#1d4ed8", "#7c3aed", "#9333ea", "#b45309", "#047857", "#0e7490", "#4338ca"];
+/** Lịch họp / sự kiện bộ môn: hồng đậm, không trùng màu môn nào ở trên. */
+const DEPT_TONE = "#e11d48";
 export function toneOf(key: string) {
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
@@ -149,19 +151,23 @@ function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
   );
 }
 
-/** Lịch họp / sự kiện bộ môn (dept_events): thẻ viền trái tím, khác khối buổi dạy màu đặc; bấm mở lịch bộ môn. */
+/** Lịch họp / sự kiện bộ môn (dept_events): khối màu đặc hồng đậm, chữ trắng (27/12/2026, thầy: thẻ viền trắng "vẫn mờ nhạt quá"); bấm mở lịch bộ môn. */
 const DEPT_KIND: Record<string, string> = { meeting: "Họp bộ môn", event: "Sự kiện bộ môn", deadline: "Hạn bộ môn", other: "Lịch bộ môn" };
 export function DeptEventChip({ ev, compact }: { ev: DeptEvent; compact?: boolean }) {
   const at = ev.all_day ? "Cả ngày" : `${vnTime(ev.starts_at)}${ev.ends_at ? `–${vnTime(ev.ends_at)}` : ""}`;
+  const kind = DEPT_KIND[ev.kind] ?? "Lịch bộ môn";
   return (
-    <Link href="/bo-mon?tab=lich" title={`${DEPT_KIND[ev.kind] ?? "Lịch bộ môn"}: ${ev.title} · ${at}${ev.location ? ` · ${ev.location}` : ""}`}
-      className={cx("block rounded-xl border border-[var(--line)] border-l-4 border-l-[#7c3aed] bg-[var(--surface)] text-[var(--ink)] shadow-[0_1px_2px_rgb(0_0_0/0.08)] hover:border-l-[#6d28d9]", compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-2 text-xs")}>
-      <div className="flex items-center gap-1 text-[11px] font-semibold text-violet-300"><Users size={12} aria-hidden /> {DEPT_KIND[ev.kind] ?? "Lịch bộ môn"}</div>
-      <div className={cx("font-semibold", compact ? "truncate" : "mt-0.5 line-clamp-2 text-[13px] leading-[1.25]")}>{ev.title}</div>
-      {!compact && (
+    <Link href="/bo-mon?tab=lich" title={`${kind}: ${ev.title} · ${at}${ev.location ? ` · ${ev.location}` : ""}`}
+      style={{ backgroundColor: DEPT_TONE }}
+      className={cx("block rounded-xl text-[#fff] shadow-[0_1px_2px_rgb(0_0_0/0.12),0_4px_12px_-4px_rgb(0_0_0/0.25)] transition-[filter] hover:brightness-110", compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-2 text-xs")}>
+      {compact ? (
+        <div className="flex min-w-0 items-center gap-1 font-semibold"><Users size={11} aria-hidden className="shrink-0" /> <span className="truncate">{ev.title}</span></div>
+      ) : (
         <>
-          <div className="mt-1 text-[12.5px] font-semibold tabular-nums">{at}</div>
-          {ev.location && <div className="mt-0.5 flex items-start gap-1 text-[11.5px] text-[var(--ink-2)]"><MapPin size={12} aria-hidden className="mt-px shrink-0" /> <span className="min-w-0 line-clamp-2">{ev.location}</span></div>}
+          <div className="mb-1 inline-flex w-fit items-center gap-1 rounded-md bg-[#fff]/20 px-1.5 py-px text-[11px] font-semibold"><Users size={11} aria-hidden /> {kind}</div>
+          <div className="line-clamp-2 text-[13.5px] leading-[1.25] font-semibold tracking-[-0.01em]">{ev.title}</div>
+          <div className="mt-1.5 text-[13px] leading-tight font-semibold tabular-nums">{at}</div>
+          {ev.location && <div className="mt-1 flex items-start gap-1 text-[11.5px] leading-snug opacity-90"><MapPin size={12} aria-hidden className="mt-px shrink-0" /> <span className="min-w-0 line-clamp-2">{ev.location}</span></div>}
         </>
       )}
     </Link>

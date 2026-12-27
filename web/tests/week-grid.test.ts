@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandOf, hourRange, layoutDay, placeDay, sessionEnd, toMin } from "@/lib/week-grid";
+import { bandOf, hourRange, layoutDay, placeDay, sessionEnd, stackDay, toMin } from "@/lib/week-grid";
 
 describe("lưới giờ Thời khoá biểu", () => {
   it("đọc giờ và chia khung Sáng / Chiều / Tối", () => {
@@ -73,5 +73,25 @@ describe("xếp ô trùng giờ (placeDay)", () => {
     ]);
     expect(m.get("lop")).toMatchObject({ lanes: 1 });
     expect(m.get("su-kien-dai")).toMatchObject({ mode: "float" });
+  });
+});
+
+describe("stackDay", () => {
+  it("gom mục trùng giờ thành một chồng, khối dài nhất nằm trên", () => {
+    const s = stackDay([
+      { key: "buoi", start: 450, end: 665, block: true },
+      { key: "viec", start: 540, end: 540 },
+      { key: "chieu", start: 765, end: 980, block: true },
+    ]);
+    expect(s).toHaveLength(2);
+    expect(s[0]).toMatchObject({ keys: ["buoi", "viec"], primary: "buoi", start: 450, end: 665, clash: false });
+    expect(s[1]).toMatchObject({ keys: ["chieu"], primary: "chieu", clash: false });
+  });
+  it("hai khối trùng giờ là trùng lịch", () => {
+    const s = stackDay([
+      { key: "a", start: 480, end: 600, block: true },
+      { key: "b", start: 450, end: 665, block: true },
+    ]);
+    expect(s).toEqual([{ keys: ["b", "a"], primary: "b", start: 450, end: 665, clash: true }]);
   });
 });

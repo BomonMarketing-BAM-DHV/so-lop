@@ -3,16 +3,14 @@
 // vạch mỗi giờ; buổi dạy, lịch họp, hạn chót đặt đúng giờ bắt đầu – kết thúc. Buổi dạy / cuộc họp giữ đủ bề ngang;
 // việc, hạn chót trùng giờ nổi ở mép phải (25/12/2026); hai buổi thật sự trùng thì chia cột và viền cam "Trùng giờ".
 // Mục cả ngày / không rõ giờ nằm ở hàng "Cả ngày" trên cùng.
-import { Plus, AlertTriangle } from "lucide-react";
-import { Fragment, useState } from "react";
-import { BANDS, FLOAT_MIN, hourRange, MIN_SPAN, placeDay } from "@/lib/week-grid";
+import { AlertTriangle, Layers, Plus, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BANDS, hourRange, MIN_SPAN, stackDay } from "@/lib/week-grid";
 import { Card, cx } from "./ui";
 
 /** block: true = khối giữ bề ngang (buổi dạy, cuộc họp); false = chip nhỏ nổi ở mép khi trùng giờ; bỏ trống = theo thời lượng. */
 export type GridEntry = { key: string; start?: number; end?: number; block?: boolean };
 
-/** Nhóm chip nổi quá mức này thì gom phần còn lại thành "+N". */
-const FLOAT_SHOW = 3;
 
 const H = 56; // px mỗi giờ
 const DOW = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
@@ -33,7 +31,8 @@ export function WeekGrid<E extends GridEntry>({ days, today, byDay, render, onAd
   const height = (hi - lo) * H;
   const allDay = days.map((d) => (byDay.get(d) ?? []).filter((e) => e.start == null));
   const hasAllDay = allDay.some((l) => l.length);
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [openGroup, setOpenGroupState] = useState<string | null>(null);
+  const setOpenGroup = (v: string | null | ((g: string | null) => string | null)) => setOpenGroupState(v);
   const bands = BANDS.map((b) => ({ ...b, a: Math.max(b.from, lo * 60), z: Math.min(b.to, hi * 60) })).filter((b) => b.z > b.a);
 
   return (
@@ -84,17 +83,11 @@ export function WeekGrid<E extends GridEntry>({ days, today, byDay, render, onAd
           ))}
         </div>
 
-        {/* Cột ngày */}
-        {days.map((d) => {
+        {/* Cột ngày: mục trùng giờ gom thành một chồng (StackCell) */}
+        {days.map((d, di) => {
           const list = (byDay.get(d) ?? []).filter((e) => e.start != null).map((e) => ({ e, key: e.key, start: e.start!, end: e.end ?? e.start!, block: e.block }));
-          const place = placeDay(list);
-          const fy = (m: number) => Math.min(top(m), height - (FLOAT_MIN / 60) * H);
-          const blockKeys = list.filter((x) => place.get(x.key)?.mode === "block");
-          const floatGroups = new Map<number, typeof list>();
-          for (const x of list) {
-            const p = place.get(x.key);
-            if (p?.mode === "float") floatGroups.set(p.group, [...(floatGroups.get(p.group) ?? []), x]);
-          }
+          const byKey = new Map(list.map((x) => [x.key, x]));
+          const stacks = stackDay(list);
           return (
             <div key={d} className={cx("relative border-l border-white/10", d === today && "bg-violet-500/[0.06]")} style={{ height }}>
               {bands.map((b) => (
@@ -103,58 +96,18 @@ export function WeekGrid<E extends GridEntry>({ days, today, byDay, render, onAd
               {Array.from({ length: hi - lo }, (_, k) => lo + k).filter((h) => !BANDS.some((b) => b.from === h * 60)).map((h) => (
                 <div key={h} className="absolute inset-x-0 border-t border-white/[0.06]" style={{ top: top(h * 60) }} aria-hidden />
               ))}
-              {blockKeys.map(({ e, start, end }) => {
-                const p = place.get(e.key);
-                const { lane, lanes, clash } = p?.mode === "block" ? p : { lane: 0, lanes: 1, clash: false };
-                const span = Math.max(end - start, MIN_SPAN);
-                const y = Math.min(top(start), height - (MIN_SPAN / 60) * H);
+              {stacks.map((st) => {
+                const y = Math.min(top(st.start), height - (MIN_SPAN / 60) * H);
+                const h = Math.min(((st.end - st.start) / 60) * H, height - y);
+                const items = st.keys.map((k) => byKey.get(k)!);
+                const primary = byKey.get(st.primary)!;
+                const id = `${d}:${st.keys[0]}`;
                 return (
-                  <div key={e.key} className="absolute overflow-hidden p-px [&>*:first-child]:flex [&>*:first-child]:h-full [&>*:first-child]:flex-col [&>*:first-child]:justify-start"
-                    title={clash ? "Trùng giờ với một lịch khác cùng ngày" : undefined}
-                    style={{ top: y, height: Math.min((span / 60) * H, height - y), left: `${(lane / lanes) * 100}%`, width: `${100 / lanes}%` }}>
-                    {render(e as E, end - start < 50 || lanes > 2)}
-                    {clash && (
-                      <>
-                        <span className="pointer-events-none absolute inset-px rounded-xl ring-2 ring-inset ring-amber-400/80" aria-hidden />
-                        <span className="pointer-events-none absolute bottom-1 right-1 inline-flex items-center gap-0.5 rounded-md bg-amber-400/20 px-1 text-[10px] font-semibold text-amber-200">
-                          <AlertTriangle size={10} aria-hidden /> Trùng giờ
-                        </span>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-              {[...floatGroups].map(([g, members]) => {
-                const gid = `${d}:${g}`;
-                const many = members.length > FLOAT_SHOW;
-                const shown = many ? members.slice(0, FLOAT_SHOW - 1) : members;
-                const rest = many ? members.slice(FLOAT_SHOW - 1) : [];
-                const restTop = many ? (place.get(rest[0].key) as { top: number }).top : 0;
-                return (
-                  <Fragment key={gid}>
-                    {shown.map(({ e }) => {
-                      const p = place.get(e.key) as { top: number };
-                      return (
-                        <div key={e.key} className="absolute right-1 z-10 w-[62%] min-w-0 rounded-lg bg-slate-950 shadow-md shadow-black/20 [&>*]:truncate"
-                          style={{ top: fy(p.top) + 2 }}>
-                          {render(e as E, true)}
-                        </div>
-                      );
-                    })}
-                    {many && (
-                      <div className="absolute right-1 z-20 w-[62%]" style={{ top: fy(restTop) + 2 }}>
-                        <button type="button" onClick={() => setOpenGroup(openGroup === gid ? null : gid)} aria-expanded={openGroup === gid}
-                          className="w-full rounded-lg border border-white/15 bg-slate-950 px-2 py-1 text-left text-xs font-medium text-slate-200 shadow-md shadow-black/20 hover:bg-slate-900">
-                          +{rest.length} mục khác
-                        </button>
-                        {openGroup === gid && (
-                          <div className="mt-1 max-h-60 space-y-1 overflow-y-auto rounded-lg border border-white/15 bg-slate-950 p-1 shadow-lg shadow-black/25">
-                            {rest.map(({ e }) => <div key={e.key}>{render(e as E, false)}</div>)}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </Fragment>
+                  <StackCell key={id} top={y} height={h} open={openGroup === id} onOpen={(v) => setOpenGroup(v ? id : (g) => (g === id ? null : g))}
+                    alignRight={di >= 5} clash={st.clash}
+                    primary={render(primary.e as E, st.end - st.start < 50)}
+                    others={items.filter((x) => x.key !== st.primary).map((x) => ({ key: x.key, block: !!x.block, node: render(x.e as E, false) }))}
+                    all={items.map((x) => ({ key: x.key, node: render(x.e as E, false) }))} />
                 );
               })}
             </div>
@@ -162,5 +115,65 @@ export function WeekGrid<E extends GridEntry>({ days, today, byDay, render, onAd
         })}
       </div>
     </Card>
+  );
+}
+
+/** Một chồng lịch (27/12/2026): mục trên cùng phủ cả khoảng giờ, các mục cùng giờ là lớp ló ra phía sau + nhãn đếm.
+ *  Rê chuột (máy tính) hoặc chạm nhãn (điện thoại) thì tách ra thành danh sách đầy đủ, nổi trên lưới. */
+function StackCell({ top, height, primary, others, all, clash, open, onOpen, alignRight }: {
+  top: number; height: number; primary: ReactNode; others: { key: string; block: boolean; node: ReactNode }[]; all: { key: string; node: ReactNode }[];
+  clash: boolean; open: boolean; onOpen: (v: boolean) => void; alignRight: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const layers = Math.min(others.length, 2);
+  const canHover = typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+  useEffect(() => {
+    if (!open) return;
+    const away = (ev: PointerEvent) => { if (!ref.current?.contains(ev.target as Node)) onOpen(false); };
+    const esc = (ev: KeyboardEvent) => ev.key === "Escape" && onOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+  }, [open, onOpen]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const hover = (v: boolean) => {
+    if (!canHover || !others.length) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => onOpen(v), v ? 180 : 120);
+  };
+  const tasks = others.filter((o) => !o.block).length;
+  const label = clash ? `${others.length + 1} lịch trùng giờ` : tasks === others.length ? `+${tasks} việc` : `+${others.length} mục`;
+  return (
+    <div ref={ref} className={cx("absolute inset-x-0", open ? "z-40" : "z-10")} style={{ top, height }}
+      onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}>
+      {/* Lớp ló ra phía sau: mỗi lớp lệch 4px sang phải / xuống dưới */}
+      {Array.from({ length: layers }, (_, i) => (
+        <div key={i} aria-hidden className="absolute rounded-xl border border-[var(--line)] bg-[var(--surface-2)] shadow-sm"
+          style={{ top: 1 + (layers - i) * 4, left: 1 + (layers - i) * 4, right: 1, bottom: 1 }} />
+      ))}
+      <div className="absolute overflow-hidden [&>*:first-child]:flex [&>*:first-child]:h-full [&>*:first-child]:flex-col [&>*:first-child]:justify-start"
+        style={{ top: 1, left: 1, right: 1 + layers * 4, bottom: 1 + layers * 4 }}>
+        {primary}
+      </div>
+      {clash && <span className="pointer-events-none absolute rounded-xl ring-2 ring-inset ring-amber-400/90" style={{ top: 1, left: 1, right: 1 + layers * 4, bottom: 1 + layers * 4 }} aria-hidden />}
+      {others.length > 0 && (
+        <button type="button" onClick={() => onOpen(!open)} aria-expanded={open} aria-label={`${label}: bấm để xem tất cả`}
+          className={cx("absolute right-1 bottom-1 z-10 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow-md",
+            clash ? "bg-[#f59e0b] text-[#1f1300]" : "bg-[var(--ink)] text-[var(--surface)]")}>
+          {clash ? <AlertTriangle size={11} aria-hidden /> : <Layers size={11} aria-hidden />} {label}
+        </button>
+      )}
+      {open && others.length > 0 && (
+        <div role="dialog" aria-label="Các lịch cùng giờ"
+          className={cx("absolute top-0 w-[max(100%,17rem)] space-y-1.5 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.35)] motion-safe:animate-[fade-up_0.18s_ease-out]", alignRight ? "right-0" : "left-0")}>
+          <div className="flex items-center justify-between px-1 text-[11px] font-semibold text-[var(--ink-2)]">
+            <span>{all.length} mục cùng giờ{clash ? " · trùng lịch" : ""}</span>
+            <button type="button" onClick={() => onOpen(false)} aria-label="Thu gọn" className="grid h-6 w-6 place-items-center rounded-md hover:bg-white/10"><X size={13} aria-hidden /></button>
+          </div>
+          {all.map((x) => <div key={x.key}>{x.node}</div>)}
+        </div>
+      )}
+    </div>
   );
 }
