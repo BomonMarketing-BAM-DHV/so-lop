@@ -3,6 +3,7 @@
 import { m as motion } from "framer-motion";
 import { BookOpen, CalendarCheck, CalendarPlus, Clock, FlaskConical, Inbox, LayoutGrid, ListChecks, Plus, Presentation, School as SchoolIcon, Users } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { fetchPrefills } from "@/lib/class-setup";
@@ -13,14 +14,17 @@ import { peek, swr } from "@/lib/swr";
 import { sb, viError } from "@/lib/supabase/client";
 import type { AcademicYear, ScheduleRow, Semester } from "@/lib/types";
 import { UpcomingPanel } from "./upcoming-panel";
-import { CreateClassDialog, type ClassPrefill } from "./create-class-dialog";
+import type { ClassPrefill } from "./create-class-dialog";
 import { HubGreeting } from "./hub-greeting";
 import { TodayPanel } from "./today-panel";
-import { SemesterDialog } from "./semester-dialog";
-import { TermProgressDialog } from "./term-progress";
 import { Button, Card, cx, ErrorText, LoadError, Select } from "./ui";
 import { CoverArt, CoverButton } from "./ui/cover";
 import { CountUp, DUR, EASE, rise, useMotionLevel } from "./ui/motion";
+
+// Hộp thoại chỉ tải khi bấm (tạo lớp kéo theo nhập danh sách, đọc file bằng AI, chọn môn: ≈ 38 KB gzip), trang Lớp học mở nhanh hơn
+const CreateClassDialog = dynamic(() => import("./create-class-dialog").then((m) => m.CreateClassDialog));
+const SemesterDialog = dynamic(() => import("./semester-dialog").then((m) => m.SemesterDialog));
+const TermProgressDialog = dynamic(() => import("./term-progress").then((m) => m.TermProgressDialog));
 
 type HubClass = {
   id: string;
