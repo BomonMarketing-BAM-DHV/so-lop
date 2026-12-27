@@ -2717,3 +2717,33 @@ describe("0046: thư mục môn, lớp tích chọn thư mục", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 46 }]);
   });
 });
+
+describe("0047: chấm theo rubric", () => {
+  let C = "";
+  let A = "";
+  beforeAll(async () => {
+    await db.exec(sql("0047_rubric.sql"));
+    const SEM = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK47') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'RB470', 'Chấm rubric', 'RB4701', null, null, 5::smallint) id`, [SEM]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "RB47001", ho_ten: "Phạm Rubric" }])]);
+    await as(null, `select activate_student($1, $2, 'matkhau1')`, ["RB47001", "Phạm Rubric"]);
+    A = (await as<{ id: string }>(T1, `insert into assignments (class_id, no, title, mode, published) values ($1, 1, 'Tiểu luận', 'file', true) returning id`, [C]))[0].id;
+  });
+
+  it("lưu rubric hợp lệ, chặn rubric rỗng; điểm tiêu chí theo quyền submissions; phiên bản 47", async () => {
+    const rubric = { criteria: [{ id: "c1", name: "Nội dung", max: 6 }, { id: "c2", name: "Hình thức", max: 4 }], levels: [{ label: "Tốt", pct: 100 }], show: true };
+    await as(T1, `update assignments set rubric = $2::jsonb where id = $1`, [A, JSON.stringify(rubric)]);
+    await expect(as(T1, `update assignments set rubric = '{"criteria": []}'::jsonb where id = $1`, [A])).rejects.toThrow(/assignments_rubric_valid/);
+    await expect(as(T1, `update assignments set rubric = '[1]'::jsonb where id = $1`, [A])).rejects.toThrow(/assignments_rubric_valid/);
+    const E = (await as<{ id: string }>(T1, `select e.id from enrollments e where e.class_id = $1`, [C]))[0].id;
+    await as(T1, `insert into submissions (assignment_id, enrollment_id, score, rubric_marks) values ($1, $2, 8.5, '{"c1": 5, "c2": 3.5}')`, [A, E]);
+    await expect(as(T1, `update submissions set rubric_marks = '[1]'::jsonb where assignment_id = $1`, [A])).rejects.toThrow(/submissions_rubric_marks_valid/);
+    const SV = (await db.query<{ id: string }>(`select id from profiles where student_code = 'RB47001'`)).rows[0].id;
+    expect(await as(SV, `select rubric_marks->>'c1' c1 from submissions where assignment_id = $1`, [A])).toEqual([{ c1: "5" }]);
+    expect(await as(SV, `select rubric->'criteria'->0->>'name' n from assignments where id = $1`, [A])).toEqual([{ n: "Nội dung" }]);
+    await expect(as(SV, `update submissions set rubric_marks = '{"c1": 6}' where assignment_id = $1 returning 1`, [A])).resolves.toHaveLength(0);
+    expect(await as(T2, `select * from submissions where assignment_id = $1`, [A])).toHaveLength(0);
+    expect(await as(T1, `select score from v_submissions where assignment_id = $1`, [A])).toEqual([{ score: "8.50" }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 47 }]);
+  });
+});
