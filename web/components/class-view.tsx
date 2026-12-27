@@ -24,6 +24,8 @@ import { applyTabs, useTabPrefs } from "@/lib/class-layout";
 import { CLASS_TABS, firstTabOf, groupOf } from "@/lib/class-nav";
 import { ClassNav } from "./class-nav";
 import { ClassToday } from "./class-today";
+import { nextLabel, SessionProgressBar } from "./session-progress";
+import { sessionProgress } from "@/lib/session-progress";
 import { ClassGroupsTab } from "./class-groups-tab";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
@@ -39,6 +41,8 @@ import { coverHint } from "@/lib/covers";
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
   class_schedules: ScheduleRow[];
+  sessions?: { id: string; no: number; date: string | null }[];
+  session_moves?: { session_id: string; kind: string }[] | null;
 };
 const TABS = CLASS_TABS;
 const TAB_ICONS: Record<string, typeof Users> = {
@@ -153,7 +157,7 @@ export function ClassView({ classId }: { classId: string }) {
       const g = memoGen();
       const { data, error } = await sb()
         .from("classes")
-        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, exam_date, exam_form, grade_due_override, dept_section_id, library_id, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
+        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, exam_date, exam_form, grade_due_override, dept_section_id, library_id, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room), sessions(id, no, date), session_moves(session_id, kind)")
         .eq("id", classId)
         .maybeSingle();
       if (error) setErr(viError(error));
@@ -426,6 +430,8 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
     { label: "Thời gian", value: [range || "Chưa có ngày bắt đầu", `${cls.session_total} buổi`].join(" · ") },
   ];
   const [open, setOpen] = useState(false);
+  const prog = cls.sessions ? sessionProgress(cls.sessions, cls.session_moves, cls.session_total, todayVN()) : null;
+  const next = prog && nextLabel(prog);
   return (
     <Card className="group relative overflow-hidden">
       {/* Dải ảnh bìa cùng tông với thẻ lớp ở Trung tâm lớp học (bấm thẻ thì ảnh bìa bay lên thành dải này) */}
@@ -468,6 +474,13 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
           <Stat value={cls.session_total} label="buổi" />
         </div>
       </div>
+
+      {prog && (
+        <div className="mt-3">
+          <SessionProgressBar p={prog} />
+          <div className="mt-1 text-xs text-[var(--ink-3)]">{next ? <>Kế tiếp: <span className="font-medium text-[var(--accent)]">{next}</span></> : prog.taught >= prog.total ? "Đã dạy hết các buổi" : "Chưa có buổi sắp tới trên lịch"}</div>
+        </div>
+      )}
 
       <dl className={cx("grid-cols-1 gap-x-6 gap-y-2.5 border-white/10 sm:mt-3 sm:grid sm:grid-cols-2 sm:border-t sm:pt-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,1fr)]", open ? "grid" : "hidden")}>
         {facts.map((f) => (

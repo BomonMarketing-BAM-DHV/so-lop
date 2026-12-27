@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { fetchPrefills } from "@/lib/class-setup";
 import { hintCover } from "@/lib/covers";
-import { scheduleSummary, shortDate, todayVN } from "@/lib/schedule";
+import { scheduleSummary, todayVN } from "@/lib/schedule";
+import { sessionProgress } from "@/lib/session-progress";
 import { fetchYearsAndSemesters } from "@/lib/semesters";
 import { peek, swr } from "@/lib/swr";
 import { sb, viError } from "@/lib/supabase/client";
@@ -16,6 +17,7 @@ import type { AcademicYear, ScheduleRow, Semester } from "@/lib/types";
 import { UpcomingPanel } from "./upcoming-panel";
 import type { ClassPrefill } from "./create-class-dialog";
 import { HubGreeting } from "./hub-greeting";
+import { nextLabel, SessionProgressBar } from "./session-progress";
 import { TodayPanel } from "./today-panel";
 import { Button, Card, cx, ErrorText, LoadError, Select } from "./ui";
 import { CoverArt, CoverButton } from "./ui/cover";
@@ -35,7 +37,8 @@ type HubClass = {
   courses: { code: string; name: string } | null;
   enrollments: { count: number }[];
   requests: { count: number }[];
-  sessions: { no: number; date: string | null }[];
+  sessions: { id: string; no: number; date: string | null }[];
+  session_moves: { session_id: string; kind: string }[] | null;
   class_schedules: ScheduleRow[];
 };
 
@@ -46,7 +49,7 @@ const OTHER = "__other__";
 async function fetchClasses(semesterId: string) {
   const { data, error } = await sb()
     .from("classes")
-    .select("id, section_code, label, school, session_total, courses(code, name), enrollments(count), requests(count), sessions(no, date), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
+    .select("id, section_code, label, school, session_total, courses(code, name), enrollments(count), requests(count), sessions(id, no, date), session_moves(session_id, kind), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
     .eq("semester_id", semesterId)
     .eq("requests.status", "pending")
     .order("section_code");
@@ -259,11 +262,10 @@ export function ClassHub() {
                 </h2>
                 <div className="reveal-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
                   {list.map((c, ci) => {
-                    const next = c.sessions.filter((s) => s.date && s.date >= today).sort((a, b) => (a.date! < b.date! ? -1 : 1))[0];
                     const pending = c.requests[0]?.count ?? 0;
                     const sched = scheduleSummary(c.class_schedules ?? []);
-                    const taught = c.sessions.filter((s) => s.date && s.date < today).length;
-                    const total = Math.max(c.session_total || 0, c.sessions.length, 1);
+                    const prog = sessionProgress(c.sessions, c.session_moves, c.session_total, today);
+                    const next = nextLabel(prog);
                     return (
                       <motion.div key={c.id} {...rise(si * 2 + ci, still)} className="group rounded-2xl focus-within:ring-2 focus-within:ring-[var(--accent-ring)]">
                         <Card tilt sheen className="relative flex h-full flex-col overflow-hidden">
@@ -297,24 +299,10 @@ export function ClassHub() {
                             <span className="inline-flex items-center gap-1"><Users size={14} aria-hidden /> {c.enrollments[0]?.count ?? 0} sinh viên</span>
                             <span className="inline-flex items-center gap-1"><BookOpen size={14} aria-hidden /> {c.session_total} buổi</span>
                           </div>
-                          <div className="mt-3" title={`Đã dạy ${taught} / ${total} buổi`}>
-                            <div className="flex items-center justify-between text-[11px] text-[var(--ink-3)]">
-                              <span>Tiến độ</span>
-                              <span className="font-medium tabular-nums text-[var(--ink-2)]">{taught}/{total} buổi</span>
-                            </div>
-                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/[0.07]">
-                              <motion.div
-                                className="h-full rounded-full bg-[linear-gradient(90deg,var(--accent),#5eead4)]"
-                                style={{ width: `${Math.min(100, (taught / total) * 100)}%`, originX: 0 }}
-                                initial={still ? false : { scaleX: 0 }}
-                                animate={{ scaleX: 1 }}
-                                transition={{ duration: DUR.slow, delay: 0.1 + Math.min(ci, 5) * 0.04, ease: EASE }}
-                              />
-                            </div>
-                          </div>
+                          <SessionProgressBar p={prog} compact className="mt-3" />
                           <div className={cx("mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs", next ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]" : "bg-white/[0.04] text-slate-400")}>
                             {next && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden />}
-                            <span className="truncate">{next ? `Buổi kế tiếp: B${next.no} · ${shortDate(next.date)}` : sched ? "Đã dạy hết các buổi theo lịch" : "Chưa có lịch học nên chưa có buổi sắp tới"}</span>
+                            <span className="truncate">{next ? `Kế tiếp: ${next}` : sched ? "Đã dạy hết các buổi theo lịch" : "Chưa có lịch học nên chưa có buổi sắp tới"}</span>
                           </div>
                           {(!sched || !c.enrollments[0]?.count) && (
                             <div className="relative z-[3] mt-2 flex flex-wrap gap-2">
@@ -405,8 +393,9 @@ function HubStats({ classes, today, still }: { classes: HubClass[] | null; today
   const n = classes?.length ?? 0;
   const students = classes?.reduce((a, c) => a + (c.enrollments[0]?.count ?? 0), 0) ?? 0;
   const pending = classes?.reduce((a, c) => a + (c.requests[0]?.count ?? 0), 0) ?? 0;
-  const total = classes?.reduce((a, c) => a + Math.max(c.session_total || 0, c.sessions.length), 0) ?? 0;
-  const taught = classes?.reduce((a, c) => a + c.sessions.filter((s) => s.date && s.date < today).length, 0) ?? 0;
+  const progs = classes?.map((c) => sessionProgress(c.sessions, c.session_moves, c.session_total, today)) ?? [];
+  const total = progs.reduce((a, p) => a + p.total, 0);
+  const taught = progs.reduce((a, p) => a + p.taught, 0);
   const pct = total ? Math.round((taught / total) * 100) : 0;
   const tiles = [
     { icon: LayoutGrid, label: "Lớp đang dạy", value: n, unit: "lớp", tone: "bg-[#0f766e]/10 text-[#0f766e]" },
