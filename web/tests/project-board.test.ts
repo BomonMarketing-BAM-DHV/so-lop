@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardOf, crumbsOf, deleteOps, entryNoun, entryWhen, goalLists, goalVerb, groupsOf, heightOf, mergeOps, mergeTargets, moveTargets, ncsDuplicate, ncsMove, parseCardInput, uniqueName } from "@/lib/project-board";
+import { boardOf, crumbsOf, deleteOps, entryNoun, entryWhen, goalLists, goalVerb, groupsOf, heightOf, mergeOps, mergeTargets, moveTargets, ncsDuplicate, ncsMove, parseCardInput, parseGoalName, uniqueName } from "@/lib/project-board";
 import type { ItemType, MyItem } from "@/lib/my-items";
 
 const T = (id: string, parent_id: string | null, name = id, sort_order = 0, target?: number): ItemType => ({ id, parent_id, name, sort_order, color: "violet", in_report: false, target });
@@ -85,5 +85,17 @@ describe("sửa cây danh mục trên bảng", () => {
     expect(a).toMatchObject({ title: "Bài 2 hồi quy", location: "https://lms.ufm.edu.vn/nop?id=3", all_day: false, starts_at: "2027-01-01T02:00:00.000Z" });
     expect(parseCardInput("Đọc chương 3", "2026-12-27")).toMatchObject({ starts_at: null, location: null });
     expect([goalVerb("Hội thảo"), goalVerb("Bài báo khoa học")]).toEqual(["dự", "xong"]);
+  });
+});
+
+describe("gõ nhanh hạng mục đếm số lần", () => {
+  it("tách tên và số lần", () => {
+    expect(parseGoalName("Hội thảo x8")).toEqual({ name: "Hội thảo", target: 8 });
+    expect(parseGoalName(" Bài báo  ×2 ")).toEqual({ name: "Bài báo", target: 2 });
+    expect(parseGoalName("Seminar 10 lần")).toEqual({ name: "Seminar", target: 10 });
+    expect(parseGoalName("Bài báo khoa học x 3")).toEqual({ name: "Bài báo khoa học", target: 3 });
+    expect(parseGoalName("Kinh tế định lượng")).toEqual({ name: "Kinh tế định lượng", target: null });
+    expect(parseGoalName("Chương 2")).toEqual({ name: "Chương 2", target: null });
+    expect(parseGoalName("x8")).toEqual({ name: "x8", target: null });
   });
 });

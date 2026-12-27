@@ -12,7 +12,7 @@ import * as real from "@/lib/my-items";
 import type { ItemType, MyItem } from "@/lib/my-items";
 import {
   boardOf, crumbsOf, deleteOps, entryNoun, entryWhen, goalLists, goalVerb, groupsOf, isNcs, kidsOf, mergeOps, mergeTargets, moveTargets,
-  ncsDuplicate, ncsMove, parseCardInput, studyGroup, uniqueName, type BoardCard, type TypeOp,
+  ncsDuplicate, ncsMove, parseCardInput, parseGoalName, studyGroup, uniqueName, type BoardCard, type TypeOp,
 } from "@/lib/project-board";
 import { parseHint, parseQuick } from "@/lib/quick-todo";
 import { linkOf } from "@/lib/repeat";
@@ -169,11 +169,36 @@ export function ProjectBoard({ types, items, evCounts, onEvidence, onEdit, onCha
     if (it && it.type_id !== typeId) run(() => api.updateItem(id, { type_id: typeId }));
   };
 
+  const same = (a: string, b: string) => a.trim().toLocaleLowerCase("vi") === b.trim().toLocaleLowerCase("vi");
+  const siblingsOf = (pid: string | null, except?: string) => types.filter((x) => (x.parent_id ?? null) === pid && x.id !== except);
+  /** Thêm danh mục / hạng mục. "Hội thảo x8" = hạng mục đếm 8 lần. Trả về lỗi (chuỗi) hoặc null khi xong. */
+  async function addType(parent: ItemType | null, raw: string, goal?: { target: number; due: string | null } | null): Promise<string | null> {
+    const g = parseGoalName(raw);
+    const name = g.name.slice(0, 60);
+    if (!name) return "Gõ tên trước đã.";
+    const sibs = siblingsOf(parent?.id ?? null);
+    if (sibs.some((x) => same(x.name, name))) return `Đã có “${name}” ở đây. Đặt tên khác, hoặc dùng “Gộp vào…”.`;
+    const target = goal?.target ?? (api.hasTargets() && parent ? g.target : null);
+    const ok = await run(() => api.saveType({
+      name, color: parent?.color ?? "cyan", in_report: parent?.in_report ?? false, sort_order: sibs.length,
+      ...(parent ? { parent_id: parent.id } : {}), ...(target ? { target, target_due: goal?.due ?? null } : {}),
+    }));
+    if (!ok) return "";
+    if (!parent) {
+      const made = (await api.fetchTypes()).find((x) => !x.parent_id && x.name === name);
+      if (made) open(made.id);
+    }
+    return null;
+  }
+
   const cards = node && list ? boardOf(node.id, types, list) : [];
   const mine = node && list ? list.filter((i) => i.type_id && subtreeIds(node.id, types).has(i.type_id)) : [];
   const done = mine.filter((i) => i.done_at).length;
   const study = studyGroup(types);
-  const menuFor = (t: ItemType) => <TypeMenu type={t} onPick={(k) => setModal(k === "name" ? { k, parent: null, type: t } : k === "child" ? { k: "name", parent: t } : { k, type: t })} canGoal={api.hasTargets() && !kidsOf(t.id, types).length} />;
+  const menuFor = (t: ItemType) => (
+    <TypeMenu type={t} canGoal={api.hasTargets() && !kidsOf(t.id, types).length}
+      onPick={(k) => (k === "unGoal" ? run(() => api.saveType({ ...t, target: null, target_due: null })) : setModal(k === "name" ? { k, parent: null, type: t } : k === "child" ? { k: "name", parent: t } : { k, type: t }))} />
+  );
   const cardProps = { today, evCounts, onEvidence, onEdit, run, api, onItemMenu: (k: "moveItem" | "deleteItem", item: MyItem) => setModal({ k, item }) };
 
   return (
@@ -268,10 +293,7 @@ export function ProjectBoard({ types, items, evCounts, onEvidence, onEdit, onCha
               {cards.length === 0 && (
                 <TaskCard card={{ type: node, kind: "tasks", items: [] }} typeId={node.id} title={`Việc trong ${node.name}`} onDrop={dropTo(node.id)} {...cardProps} />
               )}
-              <button type="button" onClick={() => setModal({ k: "name", parent: node })}
-                className="flex min-h-24 w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-white/20 p-4 text-sm text-slate-300 hover:border-[#0f766e]/60 hover:text-[var(--accent)]">
-                <Plus size={16} aria-hidden /> Thêm hạng mục trong {node.name}
-              </button>
+              <AddTypeCell key={node.id} nodeName={node.name} canGoal={api.hasTargets()} onAdd={(text) => addType(node, text)} />
             </div>
           )}
         </>
@@ -281,25 +303,14 @@ export function ProjectBoard({ types, items, evCounts, onEvidence, onEdit, onCha
         <NameDialog parent={modal.parent} type={modal.type} canGoal={api.hasTargets()} onClose={() => setModal(null)}
           onSave={async (name, goal) => {
             const t = modal.type;
-            const siblings = types.filter((x) => (x.parent_id ?? null) === (t ? t.parent_id ?? null : modal.parent?.id ?? null) && x.id !== t?.id);
-            if (siblings.some((s) => s.name.trim().toLocaleLowerCase("vi") === name.trim().toLocaleLowerCase("vi"))) return `Đã có “${name}” ở đây. Đặt tên khác, hoặc dùng “Gộp vào…”.`;
-            const p = modal.parent;
-            const ok = await run(async () => {
-              if (t) await api.saveType({ ...t, name });
-              else await api.saveType({ name, color: p?.color ?? "cyan", in_report: p?.in_report ?? false, sort_order: siblings.length, ...(p ? { parent_id: p.id } : {}) });
-              if (!t && goal) {
-                const made = (await api.fetchTypes()).find((x) => (x.parent_id ?? null) === (p?.id ?? null) && x.name === name.trim());
-                if (made) await api.saveType({ ...made, target: goal.target, target_due: goal.due });
-              }
-            });
-            if (ok) {
-              setModal(null);
-              if (!t && !p) {
-                const made = (await api.fetchTypes()).find((x) => !x.parent_id && x.name === name.trim());
-                if (made) open(made.id);
-              }
+            if (t) {
+              if (siblingsOf(t.parent_id ?? null, t.id).some((x) => same(x.name, name))) return `Đã có “${name}” ở đây. Đặt tên khác, hoặc dùng “Gộp vào…”.`;
+              if (await run(() => api.saveType({ ...t, name }))) setModal(null);
+              return null;
             }
-            return ok ? null : "";
+            const r = await addType(modal.parent, name, goal);
+            if (r === null) setModal(null);
+            return r;
           }} />
       )}
       {modal?.k === "goal" && (
@@ -401,12 +412,16 @@ function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   );
 }
 
-function TypeMenu({ type, onPick, canGoal }: { type: ItemType; onPick: (k: "name" | "child" | "goal" | "move" | "merge" | "delete") => void; canGoal: boolean }) {
+function TypeMenu({ type, onPick, canGoal }: { type: ItemType; onPick: (k: "name" | "child" | "goal" | "unGoal" | "move" | "merge" | "delete") => void; canGoal: boolean }) {
   return (
     <Menu label={`Sửa “${type.name}”`} items={[
       { label: "Đổi tên", onClick: () => onPick("name") },
       ...(type.target ? [] : [{ label: "Thêm hạng mục con", onClick: () => onPick("child") }]),
-      ...(canGoal ? [{ label: type.target ? "Sửa chỉ tiêu (số lần cần đạt)" : "Đổi thành đếm số lần (chỉ tiêu)", hint: type.target ? undefined : "vd cần dự 8 hội thảo", onClick: () => onPick("goal") }] : []),
+      ...(canGoal && !type.target ? [{ label: "Đổi sang đếm số lần", hint: "vd cần dự 8 hội thảo: thẻ hiện 0/8", onClick: () => onPick("goal") }] : []),
+      ...(type.target ? [
+        { label: "Sửa số lần cần đạt", onClick: () => onPick("goal") },
+        { label: "Đổi về danh sách việc", hint: "bỏ đếm, giữ nguyên các dòng đã ghi", onClick: () => onPick("unGoal") },
+      ] : []),
       { label: "Chuyển vào…", hint: "đặt vào danh mục khác", onClick: () => onPick("move") },
       { label: "Gộp vào…", hint: "nhập chung với danh mục khác", onClick: () => onPick("merge") },
       { label: "Xoá danh mục", danger: true, onClick: () => onPick("delete") },
@@ -579,6 +594,15 @@ function GoalCard({ card, menu, onDrop, onGoal, today, evCounts, onEvidence, onE
   const noun = entryNoun(t.name);
   const verb = goalVerb(t.name);
   const [adding, setAdding] = useState(false);
+  const [bump, setBump] = useState(false);
+  const [last, setLast] = useState<MyItem | null>(null);
+  async function plusOne() {
+    setBump(true);
+    let made: MyItem | null = null;
+    await run(async () => { made = await api.addGoalEntry({ type_id: t.id, in_report: t.in_report, title: `${t.name} lần ${card.items.length + 1}`, starts_at: null, all_day: false, done: true }); });
+    setLast(made);
+    setBump(false);
+  }
 
   const row = (it: MyItem) => {
     const ev = evCounts?.get(it.id) ?? 0;
@@ -613,15 +637,24 @@ function GoalCard({ card, menu, onDrop, onGoal, today, evCounts, onEvidence, onE
           <h3 className="min-w-0 flex-1 truncate font-semibold text-slate-50">{t.name}</h3>
           {menu}
         </div>
-        <p className="mt-1 text-sm text-slate-200">
-          Đã {verb} <b className="tabular-nums text-slate-50">{s.done.length}/{target}</b> lần
-          <button type="button" onClick={onGoal} className="ml-2 text-xs text-slate-400 hover:text-[var(--accent)] hover:underline">Sửa chỉ tiêu</button>
-        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="text-sm text-slate-200">Đã {verb} <b className="tabular-nums text-slate-50">{s.done.length}/{target}</b> lần</p>
+          <Button className="px-2.5 py-1 text-sm" disabled={bump} onClick={plusOne} title={`Ghi ngay một lần đã ${verb}; tên, ngày, minh chứng điền sau`} aria-label={`Cộng một lần đã ${verb} ${noun}`}>
+            +1
+          </Button>
+          <button type="button" onClick={onGoal} className="text-xs text-slate-400 hover:text-[var(--accent)] hover:underline">Sửa số lần cần đạt</button>
+        </div>
+        {last && (
+          <p className="mt-1 text-xs text-emerald-300" role="status">
+            Đã ghi “{last.title}”. Bấm vào tên bên dưới để thêm tên thật, ngày, minh chứng.{" "}
+            <button type="button" className="text-slate-300 underline" onClick={async () => { const id = last.id; setLast(null); await run(() => api.deleteItem(id)); }}>Hoàn tác</button>
+          </p>
+        )}
         <Progress done={s.done.length} total={target} tone={g.tone} label={`Đã ${verb} ${s.done.length} trên ${target}`} />
         <p className={cx("mt-1 text-xs", TXT[g.tone])}>{g.text}</p>
 
         {card.items.length === 0 ? (
-          <p className="mt-2 text-xs text-slate-400">Chưa ghi {noun} nào. Mỗi khi đăng ký hoặc đã {verb} một {noun}, bấm nút bên dưới để ghi lại.</p>
+          <p className="mt-2 text-xs text-slate-400">Chưa ghi {noun} nào. Đã {verb} xong thì bấm +1; muốn ghi tên, ngày (để hiện trên lịch) thì bấm “Ghi chi tiết”.</p>
         ) : (
           <>
             {s.planned.length > 0 && (
@@ -639,7 +672,7 @@ function GoalCard({ card, menu, onDrop, onGoal, today, evCounts, onEvidence, onE
           </>
         )}
         <Button variant="secondary" className="mt-2 px-3 py-1.5 text-sm" onClick={() => setAdding(true)}>
-          <Plus size={15} aria-hidden /> Ghi một {noun}
+          <Plus size={15} aria-hidden /> Ghi chi tiết một {noun}
         </Button>
         {adding && (
           <EntryDialog noun={noun} verb={verb} today={today} canEvidence={!!evCounts} onClose={() => setAdding(false)}
@@ -654,6 +687,39 @@ function GoalCard({ card, menu, onDrop, onGoal, today, evCounts, onEvidence, onE
         )}
       </Card>
     </DropCard>
+  );
+}
+
+/** Ô thêm hạng mục ngay trên bảng: gõ tên rồi Enter; "Hội thảo x8" = thẻ đếm 8 lần. */
+function AddTypeCell({ nodeName, canGoal, onAdd }: { nodeName: string; canGoal: boolean; onAdd: (text: string) => Promise<string | null> }) {
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const g = canGoal ? parseGoalName(text) : { name: text.trim(), target: null };
+  async function add() {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    const r = await onAdd(text);
+    setBusy(false);
+    if (r === null) setText("");
+    else setErr(r);
+  }
+  return (
+    <div className="rounded-2xl border border-dashed border-white/20 p-3.5 focus-within:border-[#0f766e]/60">
+      <label className="flex items-center gap-1.5">
+        <Plus size={16} className="shrink-0 text-[var(--accent)]" aria-hidden />
+        <input value={text} onChange={(e) => { setText(e.target.value); setErr(""); }} disabled={busy}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); add(); } if (e.key === "Escape") setText(""); }}
+          placeholder={`Thêm hạng mục trong ${nodeName}`} aria-label={`Thêm hạng mục trong ${nodeName}`}
+          className="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none placeholder:text-slate-300" />
+        {text.trim() && <Button className="px-2 py-1 text-xs" disabled={busy} onClick={add}>Thêm</Button>}
+      </label>
+      <p className={cx("mt-1 pl-6 text-[11px]", err ? "text-rose-300" : "text-slate-400")}>
+        {err || (text.trim()
+          ? g.target ? `Thẻ đếm số lần: “${g.name}”, cần ${g.target} lần · Enter để thêm` : `Thẻ danh sách việc: “${g.name}” · Enter để thêm`
+          : canGoal ? "Gõ tên rồi Enter. Thêm “x8” ở cuối (vd “Hội thảo x8”) để có thẻ đếm số lần." : "Gõ tên rồi Enter.")}
+      </p>
+    </div>
   );
 }
 
@@ -694,8 +760,13 @@ function NameDialog({ parent, type, canGoal, onSave, onClose }: {
       <div className="space-y-3">
         <Field label="Tên">
           <Input value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && save()}
-            placeholder={parent ? "vd Kinh tế định lượng, Hội thảo" : "vd Học cá nhân"} autoFocus />
+            placeholder={parent ? "vd Kinh tế định lượng, Hội thảo x8" : "vd Học cá nhân"} autoFocus />
         </Field>
+        {!type && parent && canGoal && kind === "tasks" && (
+          <p className="-mt-1 text-[11px] text-slate-400">
+            {parseGoalName(name).target ? `Sẽ tạo thẻ đếm: “${parseGoalName(name).name}”, cần ${parseGoalName(name).target} lần.` : "Mẹo: gõ “Hội thảo x8” là tạo luôn thẻ đếm 8 lần, khỏi chọn bên dưới."}
+          </p>
+        )}
         {!type && parent && canGoal && (
           <>
             <div className="grid grid-cols-2 gap-2" role="group" aria-label="Kiểu hạng mục">
