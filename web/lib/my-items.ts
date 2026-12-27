@@ -2,6 +2,7 @@
 import { pathLabel, pathOf } from "./tree";
 import { postAi } from "./ai-client";
 import { sb } from "./supabase/client";
+import { fetchAllRows } from "./supabase/fetch-all";
 import { isMissingObject } from "./system-status";
 import { parseRepeat, type Repeat } from "./repeat";
 
@@ -42,7 +43,11 @@ export type ItemDraft = Pick<MyItem, "kind" | "title" | "notes" | "starts_at" | 
 };
 
 /** Loại việc riêng của giảng viên (0023). 0025: parent_id = mục con. 0026: nhiều cấp (tối đa 5), hidden = ẩn khỏi bộ lọc / ô chọn. */
-export type ItemType = { id: string; name: string; color: TypeColor; in_report: boolean; sort_order: number; parent_id: string | null; hidden?: boolean };
+export type ItemType = {
+  id: string; name: string; color: TypeColor; in_report: boolean; sort_order: number; parent_id: string | null; hidden?: boolean;
+  /** 0049: chỉ tiêu số việc xong (vd 8 hội thảo) và hạn đạt chỉ tiêu (yyyy-mm-dd). */
+  target?: number | null; target_due?: string | null;
+};
 export type TypeColor = "cyan" | "violet" | "emerald" | "amber" | "rose" | "fuchsia" | "sky" | "lime";
 
 export type MailItem = {
@@ -259,7 +264,7 @@ export async function calendarCronOn(): Promise<boolean> {
 export async function fetchTypes(): Promise<ItemType[]> {
   const cols = "id, name, color, in_report, sort_order";
   // 0026 (hidden) → 0025 (parent_id) → 0023: thử lần lượt, database chưa chạy file mới vẫn dùng được.
-  for (const [extra, v] of [[", parent_id, hidden", 26], [", parent_id", 25], ["", 23]] as const) {
+  for (const [extra, v] of [[", parent_id, hidden, target, target_due", 49], [", parent_id, hidden", 26], [", parent_id", 25], ["", 23]] as const) {
     const r = await sb().from("my_item_types").select(`${cols}${extra}`).order("sort_order").order("name");
     if (r.error && isMissingObject(r.error)) continue;
     if (r.error) throw r.error;
@@ -274,6 +279,8 @@ export async function saveType(t: Partial<ItemType> & { name: string }) {
   const row: Record<string, unknown> = { name: t.name.trim().slice(0, 60), color: t.color ?? "cyan", in_report: !!t.in_report, sort_order: t.sort_order ?? 0 };
   if (t.parent_id !== undefined) row.parent_id = t.parent_id;
   if (t.hidden !== undefined && typesVersion >= 26) row.hidden = t.hidden;
+  if (t.target !== undefined && typesVersion >= 49) row.target = t.target;
+  if (t.target_due !== undefined && typesVersion >= 49) row.target_due = t.target_due;
   const q = t.id ? sb().from("my_item_types").update(row).eq("id", t.id) : sb().from("my_item_types").insert(row);
   const { error } = await q;
   if (error) throw error;
@@ -307,6 +314,7 @@ export async function deleteType(id: string) {
 /** Phiên bản bảng danh mục: 25 trở lên mới có mục con, 26 mới có nhiều cấp và ẩn. */
 let typesVersion = -1;
 export const hasSubtypes = () => typesVersion === -1 || typesVersion >= 25;
+export const hasTargets = () => typesVersion === -1 || typesVersion >= 49;
 export const hasDeepTypes = () => typesVersion === -1 || typesVersion >= 26;
 
 /** Tên đầy đủ: "Nghiên cứu › Bài báo › Hội thảo". */
@@ -364,4 +372,30 @@ export async function setDeptTaskStatus(id: string, status: MyDeptTask["status"]
 export async function setDeptTaskReport(id: string, on: boolean) {
   const { error } = await sb().rpc("dept_task_set_report", { p_task: id, p_on: on });
   if (error) throw error;
+}
+
+// ===== Tiến độ theo danh mục + chỉ tiêu (0049) =====
+/** Mọi việc (task) đã gắn danh mục: chỉ lấy danh mục và đã xong chưa, để đếm tiến độ (không giới hạn 7 ngày như danh sách). */
+export async function fetchTypeCounts(): Promise<{ type_id: string; done: boolean }[]> {
+  const { data, error } = await fetchAllRows<{ type_id: string; done_at: string | null }>(() =>
+    sb().from("my_items").select("type_id, done_at").eq("kind", "task").not("type_id", "is", null).order("id"));
+  if (error) throw error;
+  return data.map((r) => ({ type_id: r.type_id, done: !!r.done_at }));
+}
+
+/** Các lần đã ghi (việc đã xong) của một chỉ tiêu, mới nhất trước. */
+export async function fetchGoalEntries(typeIds: string[]): Promise<MyItem[]> {
+  if (!typeIds.length) return [];
+  return selectItems((cols) => sb().from("my_items").select(cols).eq("kind", "task").in("type_id", typeIds).not("done_at", "is", null)
+    .order("starts_at", { ascending: false, nullsFirst: false }).limit(200));
+}
+
+/** Ghi một lần cho chỉ tiêu (vd dự một hội thảo): một việc đã xong, ngày = ngày diễn ra. Trả về việc mới để gắn minh chứng. */
+export async function addGoalEntry(d: { type_id: string; title: string; day: string; notes?: string | null; in_report?: boolean }): Promise<MyItem> {
+  const { data, error } = await sb().from("my_items").insert({
+    kind: "task", title: d.title.trim().slice(0, 300), notes: d.notes?.trim() || null, starts_at: new Date(`${d.day}T08:00:00+07:00`).toISOString(),
+    all_day: true, priority: "normal", source: "manual", type_id: d.type_id, status: "done", in_report: !!d.in_report,
+  }).select(COLS_23).single();
+  if (error) throw error;
+  return { ...(data as unknown as MyItem), repeat: null };
 }
