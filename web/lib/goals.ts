@@ -1,4 +1,4 @@
-// Tiến độ + chỉ tiêu đếm (0049) cho xem "Theo dự án" (components/project-board.tsx): Nhóm lớn (vd NCS) › Hạng mục › Việc con.
+// Tiến độ + chỉ tiêu đếm (0049) cho xem "Theo dự án" (components/project-board.tsx): Học cá nhân › NCS › Hạng mục › Việc.
 // Hạng mục có chỉ tiêu thì tính số việc xong / chỉ tiêu và còn thiếu bao nhiêu trước hạn.
 import type { ItemType, TypeColor } from "./my-items";
 
@@ -50,5 +50,5 @@ export const NCS_STARTER: { name: string; color: TypeColor; children: { name: st
   ],
 };
 
-export const hasNcs = (types: Pick<ItemType, "name" | "parent_id">[]) =>
-  types.some((t) => !t.parent_id && /^ncs\b|nghiên cứu sinh/i.test(t.name.trim()));
+/** Đã có danh mục NCS (ở bất kỳ cấp nào, vd Học cá nhân › NCS). */
+export const hasNcs = (types: Pick<ItemType, "name">[]) => types.some((t) => /^ncs\b|nghiên cứu sinh/i.test(t.name.trim()));
