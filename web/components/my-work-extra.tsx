@@ -15,14 +15,14 @@ import { viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, cx, Dialog, ErrorText } from "./ui";
 
 /** Nút tick "đưa vào báo cáo tháng". */
-export function ReportToggle({ on, title, onChange, disabled }: { on: boolean; title: string; onChange: (on: boolean) => void; disabled?: boolean }) {
+export function ReportToggle({ on, title, onChange, disabled, text }: { on: boolean; title: string; onChange: (on: boolean) => void; disabled?: boolean; text?: boolean }) {
   return (
     <button type="button" disabled={disabled} aria-pressed={on} onClick={() => onChange(!on)}
       title={on ? "Đang đưa vào báo cáo tháng (bấm để bỏ)" : "Đưa vào báo cáo tháng"}
       aria-label={`${on ? "Bỏ khỏi" : "Đưa vào"} báo cáo tháng: ${title}`}
-      className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-lg disabled:opacity-40",
-        on ? "bg-cyan-400/15 text-cyan-200 ring-1 ring-cyan-300/40" : "text-slate-500 hover:bg-white/10 hover:text-slate-200")}>
-      <FileText size={16} aria-hidden />
+      className={cx("h-8 shrink-0 items-center justify-center gap-1 rounded-lg disabled:opacity-40", text ? "inline-flex px-2 text-xs" : "grid w-8 place-items-center",
+        on ? "bg-cyan-400/15 text-cyan-200 ring-1 ring-cyan-300/40" : text ? "text-slate-300 hover:bg-white/10" : "text-slate-500 hover:bg-white/10 hover:text-slate-200")}>
+      <FileText size={16} aria-hidden />{text && (on ? "Có trong báo cáo tháng" : "Đưa vào báo cáo tháng")}
     </button>
   );
 }
@@ -193,9 +193,9 @@ export function DeptTasksCard({ tasks, canReport, onChange }: { tasks: MyDeptTas
   return (
     <Card className="p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="flex items-center gap-2 font-semibold"><Building2 size={18} className="text-sky-300" aria-hidden /> Việc bộ môn giao cho tôi <Badge tone="blue">{open.length}</Badge></h2>
+        <h2 className="flex items-center gap-2 font-semibold"><Building2 size={18} className="text-sky-300" aria-hidden /> Việc bộ môn giao <Badge tone="blue">{open.length}</Badge></h2>
         <span className="flex-1" />
-        <Link href="/bo-mon?tab=cong-viec" className="rounded-xl px-3 py-1.5 text-sm text-cyan-300 hover:bg-white/5">Giao việc trong bộ môn →</Link>
+        <Link href="/bo-mon?tab=cong-viec" className="rounded-xl px-3 py-1.5 text-sm text-cyan-300 hover:bg-white/5">Bộ môn →</Link>
       </div>
       {tasks.length === 0 ? (
         <p className="text-sm text-slate-400">Chưa có việc bộ môn nào giao cho thầy/cô. Giao việc cho giảng viên khác ở trang Bộ môn → Công việc.</p>
