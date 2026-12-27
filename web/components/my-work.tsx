@@ -1,6 +1,7 @@
 "use client";
 // Việc của tôi (0019): việc / lịch cá nhân, email tự thành việc + hạn chót, thiết lập tự động (lịch + email).
-import { AlarmClock, CalendarClock, CalendarDays, Check, ChevronDown, Copy, Flame, Inbox, ListTodo, Mail, MapPin, MoreHorizontal, Plus, RefreshCw, ShieldCheck, Sparkles, Tag, Timer, Trash2, Wand2, type LucideIcon } from "lucide-react";
+import { AlarmClock, CalendarClock, CalendarDays, Check, ChevronDown, Copy, CopyPlus, ExternalLink, Flame, Inbox, ListTodo, Mail, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Repeat as RepeatIcon, ShieldCheck, Sparkles, Tag, Timer, Trash2, Wand2, type LucideIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiEnabled, prepareFile } from "@/lib/ai-client";
@@ -10,7 +11,7 @@ import { fetchItemCounts } from "@/lib/evidence";
 import { DEFAULT_QUERY, gmailScript } from "@/lib/mail-script";
 import {
   acceptMail, addItems, calendarCronOn, deleteItem, deleteMail, disableInbox, enableInbox, fetchInbox, fetchMails, fetchMyDeptTasks, fetchMyItems,
-  fetchTypes, hasReportColumns, matchType, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
+  duplicateItem, fetchTypes, hasReportColumns, matchType, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
   type Inbox as InboxRow, type ItemDraft, type ItemStatus, type ItemType, type MailItem, type MyDeptTask, type MyItem,
 } from "@/lib/my-items";
 import { viError } from "@/lib/supabase/client";
@@ -21,6 +22,11 @@ import { copyText } from "@/lib/zalo";
 import { useAuth } from "./auth";
 import { treeOptions } from "@/lib/tree";
 import { EvidencePanel } from "./evidence";
+import { linkOf, repeatLabel, shiftDue } from "@/lib/repeat";
+
+// Hộp sửa việc / sự kiện chỉ tải khi bấm "Sửa".
+const TaskEditDialog = dynamic(() => import("./task-edit").then((m) => m.TaskEditDialog), { ssr: false });
+const EventDialog = dynamic(() => import("./event-dialog").then((m) => m.EventDialog), { ssr: false });
 import { QuickAdd } from "./quick-add";
 import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
@@ -55,6 +61,7 @@ export function MyWork() {
   const [evItem, setEvItem] = useState<MyItem | null>(null);
   const [showTypes, setShowTypes] = useState(false);
   const [mailOpen, setMailOpen] = useState(false);
+  const [editing, setEditing] = useState<MyItem | null>(null);
 
   // Quay lại Việc của tôi: hiện ngay danh sách đã xem (lib/swr.ts), tải bản mới ở nền.
   // Sau mỗi thao tác ghi, bộ nhớ đã bị xoá nên lần tải này luôn lấy số mới.
@@ -136,7 +143,7 @@ export function MyWork() {
     act(() => updateItem(it.id, { in_report: on }));
   }
 
-  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, onType: setType, typeOf, types, v23, evCounts, onEvidence: setEvItem };
+  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, onType: setType, typeOf, types, v23, evCounts, onEvidence: setEvItem, onEdit: setEditing };
 
   const stuck = mails.filter(isStuck).length;
   const filterName = filter ? types.find((t) => t.id === filter)?.name : "";
@@ -265,6 +272,12 @@ export function MyWork() {
         {evItem && uid && <EvidencePanel uid={uid} target={{ itemId: evItem.id }} />}
       </Dialog>
       <ReadMailDialog open={reading} onClose={() => setReading(false)} onSaved={async () => { setReading(false); await load(); }} />
+      {editing?.kind === "task" && (
+        <TaskEditDialog key={editing.id} item={editing} types={types} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />
+      )}
+      {editing?.kind === "event" && (
+        <EventDialog target={{ item: editing }} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />
+      )}
     </div>
   );
 }
@@ -284,6 +297,18 @@ function WhenChip({ icon: Icon, label, n, on, tone, onClick }: { icon: LucideIco
   );
 }
 
+/** Link dài → "docs.google.com/…" cho gọn. */
+function linkLabel(s: string) {
+  const u = linkOf(s);
+  if (!u) return s;
+  try {
+    const x = new URL(u);
+    return `${x.hostname.replace(/^www\./, "")}${x.pathname.length > 1 ? "/…" : ""}`;
+  } catch {
+    return u;
+  }
+}
+
 const blank = (kind: "task" | "event"): ItemDraft => ({ kind, title: "", notes: null, starts_at: null, ends_at: null, all_day: false, location: null, priority: "normal" });
 
 type RowProps = {
@@ -300,9 +325,11 @@ type RowProps = {
   onEvidence?: (it: MyItem) => void;
   /** Việc quá hạn: vạch đỏ bên trái */
   late?: boolean;
+  /** Mở hộp sửa (việc: TaskEditDialog, sự kiện: EventDialog). */
+  onEdit?: (it: MyItem) => void;
 };
 
-export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, typeOf, types, v23, evCounts, onEvidence, late }: RowProps) {
+export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, typeOf, types, v23, evCounts, onEvidence, late, onEdit }: RowProps) {
   const ev = evCounts?.get(it.id) ?? 0;
   const due = it.kind === "task" && !it.done_at ? dueIn(it.starts_at) : null;
   const [more, setMore] = useState(false);
@@ -334,6 +361,7 @@ export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, type
           <span className="tabular-nums">{whenText(it)}</span>
           {PRIO[it.priority] && <Badge tone={it.priority === "urgent" ? "rose" : "amber"}>{PRIO[it.priority]}</Badge>}
           {it.kind === "task" && it.status === "doing" && !it.done_at && <Badge tone="cyan">Đang làm</Badge>}
+          {it.repeat && <span className="inline-flex items-center gap-1 text-xs text-cyan-300" title="Việc lặp lại"><RepeatIcon size={12} aria-hidden /> {repeatLabel(it.repeat)}</span>}
           {type && <span className="truncate text-xs">{type.name}</span>}
           {it.kind === "event" && it.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin size={12} className="shrink-0" aria-hidden /> <span className="break-words">{it.location}</span></span>}
         </div>
@@ -345,10 +373,39 @@ export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, type
                 <TypePill value={it.type_id} types={types} typeOf={typeOf} title={it.title} onChange={(v) => onType(it, v)} />
               ) : type && <TypeBadge type={type} typeOf={typeOf} />}
               {it.source !== "manual" && <Badge tone="slate"><Mail size={11} aria-hidden /> {it.source === "ics" ? "Lời mời" : "Từ email"}</Badge>}
-              {it.kind === "task" && it.location && <span className="inline-flex items-center gap-1"><MapPin size={11} aria-hidden /> {it.location}</span>}
+              {it.kind === "task" && it.location && !linkOf(it.location) && <span className="inline-flex items-center gap-1 break-all"><MapPin size={11} aria-hidden /> {it.location}</span>}
             </div>
+            {linkOf(it.location) && (
+              <a href={linkOf(it.location)!} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 text-cyan-300 hover:underline" title={it.location ?? ""}>
+                <ExternalLink size={12} className="shrink-0" aria-hidden /> <span className="truncate">{linkLabel(it.location!)}</span>
+              </a>
+            )}
             {it.notes && <p className="whitespace-pre-wrap text-slate-300">{it.notes}</p>}
+            {it.kind === "task" && !it.done_at && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-slate-400">Dời hạn:</span>
+                {([["mai", "Mai"], ["+1d", "+1 ngày"], ["+7d", "+1 tuần"]] as const).map(([k, label]) => (
+                  <button key={k} type="button" className="inline-flex h-8 items-center rounded-lg px-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10"
+                    onClick={() => onChange(() => updateItem(it.id, { starts_at: shiftDue(it.starts_at, k) }))} aria-label={`Dời hạn ${it.title}: ${label}`}>
+                    {label}
+                  </button>
+                ))}
+                {it.starts_at && !it.repeat && (
+                  <button type="button" className="inline-flex h-8 items-center rounded-lg px-2 text-slate-400 hover:bg-white/10" onClick={() => onChange(() => updateItem(it.id, { starts_at: null, all_day: false }))}>
+                    Bỏ hạn
+                  </button>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-1">
+              {onEdit && (
+                <button type="button" onClick={() => onEdit(it)} aria-label={`Sửa ${it.title}`} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-slate-200 hover:bg-white/10">
+                  <Pencil size={15} aria-hidden /> Sửa{it.kind === "task" ? " / lặp lại" : ""}
+                </button>
+              )}
+              <button type="button" onClick={() => onChange(() => duplicateItem(it))} aria-label={`Nhân bản ${it.title}`} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-slate-300 hover:bg-white/10">
+                <CopyPlus size={15} aria-hidden /> Nhân bản
+              </button>
               {v23 && <ReportToggle text on={it.in_report} title={it.title} onChange={(on) => onReport(it, on)} />}
               {evCounts && onEvidence && (
                 <button type="button" onClick={() => onEvidence(it)} aria-label={`Minh chứng của ${it.title}${ev ? `: ${ev}` : ""}`}
