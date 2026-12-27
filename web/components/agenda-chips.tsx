@@ -2,11 +2,12 @@
 // Thẻ nhỏ của một mục lịch (buổi dạy, nghỉ, hạn chót, điểm, việc). Tách khỏi calendar.tsx (26/12/2026) để Tổng quan và Lớp học
 // không phải tải cả thời khoá biểu.
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
-import { CalendarClock, FileCheck2, ListTodo, MapPin } from "lucide-react";
+import { CalendarClock, FileCheck2, ListTodo, MapPin, Users } from "lucide-react";
 import Link from "next/link";
 import { createContext, useContext } from "react";
 import { sessionHref, vnTime, type AgendaItem } from "@/lib/agenda";
 import { slotText } from "@/lib/schedule";
+import type { DeptEvent } from "@/lib/dept";
 import { cx } from "./ui";
 
 export const DOW = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
@@ -144,6 +145,25 @@ function TaskChip({ it, compact }: { it: AgendaItem; compact?: boolean }) {
         <span className={cx("truncate font-medium", done && "line-through")}>Việc: {it.title}</span>
       </div>
       {!compact && <div className="text-slate-300 tabular-nums">{vnTime(it.due_at)} · {it.department}{done ? " · Hoàn thành" : ""}</div>}
+    </Link>
+  );
+}
+
+/** Lịch họp / sự kiện bộ môn (dept_events): thẻ viền trái tím, khác khối buổi dạy màu đặc; bấm mở lịch bộ môn. */
+const DEPT_KIND: Record<string, string> = { meeting: "Họp bộ môn", event: "Sự kiện bộ môn", deadline: "Hạn bộ môn", other: "Lịch bộ môn" };
+export function DeptEventChip({ ev, compact }: { ev: DeptEvent; compact?: boolean }) {
+  const at = ev.all_day ? "Cả ngày" : `${vnTime(ev.starts_at)}${ev.ends_at ? `–${vnTime(ev.ends_at)}` : ""}`;
+  return (
+    <Link href="/bo-mon?tab=lich" title={`${DEPT_KIND[ev.kind] ?? "Lịch bộ môn"}: ${ev.title} · ${at}${ev.location ? ` · ${ev.location}` : ""}`}
+      className={cx("block rounded-xl border border-[var(--line)] border-l-4 border-l-[#7c3aed] bg-[var(--surface)] text-[var(--ink)] shadow-[0_1px_2px_rgb(0_0_0/0.08)] hover:border-l-[#6d28d9]", compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-2 text-xs")}>
+      <div className="flex items-center gap-1 text-[11px] font-semibold text-violet-300"><Users size={12} aria-hidden /> {DEPT_KIND[ev.kind] ?? "Lịch bộ môn"}</div>
+      <div className={cx("font-semibold", compact ? "truncate" : "mt-0.5 line-clamp-2 text-[13px] leading-[1.25]")}>{ev.title}</div>
+      {!compact && (
+        <>
+          <div className="mt-1 text-[12.5px] font-semibold tabular-nums">{at}</div>
+          {ev.location && <div className="mt-0.5 flex items-start gap-1 text-[11.5px] text-[var(--ink-2)]"><MapPin size={12} aria-hidden className="mt-px shrink-0" /> <span className="min-w-0 line-clamp-2">{ev.location}</span></div>}
+        </>
+      )}
     </Link>
   );
 }
