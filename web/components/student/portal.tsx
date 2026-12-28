@@ -1,16 +1,16 @@
 "use client";
 // Cổng sinh viên (mobile-first): nút Quét mã điểm danh (lớp bật QR) · chọn lớp → Bảng tin · Lịch học · Bài tập · Học liệu · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
 import { BookOpen, CalendarCheck, Library, CalendarDays, ClipboardList, FileSignature, ListChecks, Megaphone, Users } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
 import { Card, cx, ErrorText, Spinner } from "../ui";
 import { QrScanButton } from "./qr-scan";
+import { StudentTodo } from "./student-todo";
 import { StudentAssignments } from "./student-assignments";
 import { StudentMaterials } from "./student-materials";
 import { StudentNews, StudentSchedule } from "./student-news";
 import { StudentAttendance, StudentConfirm, StudentGrades, StudentGroups, StudentRequests } from "./student-sections";
-import { StudentTodo } from "./student-todo";
 
 export type MyClass = {
   class_id: string;
@@ -109,30 +109,10 @@ const SECTIONS = [
   { k: "xn", label: "Xác nhận điểm", icon: ListChecks },
 ] as const;
 
-const TAB_KEY = "solop.sv.tab.";
-
 function ClassPanel({ cls, mssv, hostClass }: { cls: MyClass; mssv: string; hostClass?: MyClass }) {
+  const [tab, setTab] = useState<string>("tin");
   const open = cls.portal?.open === true;
   const sections = SECTIONS.filter((s) => s.k !== "xn" || (cls.portal?.confirm === true && cls.portal?.show_grades === true));
-  // Nhớ mục đang xem của từng lớp trong phiên (quay lại từ trang quét QR, tải lại trang… không bị đưa về Bảng tin).
-  const [tab, setTabState] = useState<string>(() => {
-    if (typeof window === "undefined") return "tin";
-    const saved = sessionStorage.getItem(TAB_KEY + cls.class_id);
-    return saved && sections.some((s) => s.k === saved) ? saved : "tin";
-  });
-  const setTab = (k: string) => {
-    setTabState(k);
-    try {
-      sessionStorage.setItem(TAB_KEY + cls.class_id, k);
-    } catch {
-      /* trình duyệt chặn lưu tạm: vẫn đổi mục bình thường */
-    }
-  };
-  const nav = useRef<HTMLElement>(null);
-  const jump = (k: string) => {
-    setTab(k);
-    nav.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
 
   return (
     <div className="space-y-3">
@@ -160,8 +140,8 @@ function ClassPanel({ cls, mssv, hostClass }: { cls: MyClass; mssv: string; host
       ) : (
         <>
           {cls.portal?.qr === true && <QrScanButton />}
-          <StudentTodo cls={cls} onOpen={jump} />
-          <nav ref={nav} className="mirror scroll-mt-20 grid grid-cols-4 gap-1 rounded-2xl p-1 sm:flex" aria-label="Mục của lớp">
+          <StudentTodo cls={cls} onOpen={setTab} />
+          <nav className="mirror grid grid-cols-4 gap-1 rounded-2xl p-1 sm:flex" aria-label="Mục của lớp">
             {sections.map(({ k, label, icon: Icon }) => (
               <button
                 key={k}

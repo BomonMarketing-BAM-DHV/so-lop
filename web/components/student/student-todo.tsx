@@ -39,7 +39,12 @@ export function todoItems(p: { asgs: Asg[]; submitted: Set<string>; needGroup: b
   return out;
 }
 
-export function StudentTodo({ cls, onOpen }: { cls: MyClass; onOpen: (tab: "bt" | "nhom") => void }) {
+export function StudentTodo({ cls, onOpen: openTab }: { cls: MyClass; onOpen: (tab: "bt" | "nhom") => void }) {
+  // Mở mục rồi cuộn tới thanh mục của lớp (điện thoại: thẻ này đẩy thanh mục xuống dưới).
+  const onOpen = (tab: "bt" | "nhom") => {
+    openTab(tab);
+    requestAnimationFrame(() => document.querySelector('nav[aria-label="Mục của lớp"]')?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   const [items, setItems] = useState<TodoItem[] | null>(null);
   const picking = cls.portal?.self_register === true;
   const pickCK = cls.portal?.pick_kind === "CK";
