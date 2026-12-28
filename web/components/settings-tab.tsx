@@ -18,7 +18,7 @@ type Cls = ClassRow & { class_schedules: ScheduleRow[] };
 
 const PORTAL: { k: string; label: string; hint: string }[] = [
   { k: "open", label: "Mở Cổng sinh viên cho lớp này", hint: "Sinh viên đăng nhập thấy lớp, bài tập đã công bố, điểm danh, gửi đơn." },
-  { k: "show_grades", label: "Cho sinh viên xem điểm", hint: "Xem TX, BT, TT, GK, CK, tình trạng chuyên cần của chính mình." },
+  { k: "show_grades", label: "Cho sinh viên xem điểm", hint: "Xem TX, BT, TT, điểm quá trình, điểm cuối kỳ, tình trạng chuyên cần của chính mình." },
   { k: "qr", label: "Điểm danh bằng mã QR", hint: "Thầy/cô chiếu mã ở tab Điểm danh, sinh viên bấm “Quét mã điểm danh” trong Cổng sinh viên để tự điểm danh." },
   { k: "self_register", label: "Cho sinh viên tự chọn nhóm", hint: "Đặt số nhóm, nhóm trưởng, số bạn tối đa ở Bảng điểm → Quản lý nhóm → “Sinh viên tự chọn nhóm”." },
   { k: "peer_tt", label: "Mở đánh giá % đóng góp nhóm giữa kỳ (TT)", hint: "Sinh viên chấm % đóng góp cho bạn cùng nhóm." },
@@ -35,10 +35,10 @@ const GRADING_FIELDS: { k: keyof GradingConfig; label: string; kind?: "bool" | "
   { k: "tru_som", label: "Trừ mỗi lần về sớm" },
   { k: "hs_cong", label: "1 điểm cộng = … điểm TX" },
   { k: "hs_tru", label: "1 điểm trừ = … điểm TX" },
-  { k: "gk_tx", label: "Hệ số TX trong GK" },
-  { k: "gk_bt", label: "Hệ số BT trong GK" },
-  { k: "gk_tt", label: "Hệ số TT trong GK" },
-  { k: "gk_max", label: "GK tối đa" },
+  { k: "gk_tx", label: "Hệ số TX trong điểm quá trình" },
+  { k: "gk_bt", label: "Hệ số BT trong điểm quá trình" },
+  { k: "gk_tt", label: "Hệ số TT trong điểm quá trình" },
+  { k: "gk_max", label: "Điểm quá trình tối đa" },
   { k: "rot", label: "Ngưỡng Rớt môn (tỉ lệ vắng, vd 0.3)" },
   { k: "ct", label: "Ngưỡng Cải thiện chuyên cần (vd 0.05)" },
   { k: "lech_pct", label: "Cảnh báo lệch % đóng góp (điểm %)" },

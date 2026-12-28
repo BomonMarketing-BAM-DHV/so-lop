@@ -24,7 +24,7 @@ describe("đưa điểm sang cổng trường", () => {
   it("nhiều cột, dấu chấm, kèm MSSV, cấm thi để trống", () => {
     const m = matchPasted("2205MK0003\n2205MK0002", list);
     const o: OutOpts = { cols: ["gk", "ck"], digits: 2, sep: ".", banned: "empty" };
-    expect(outputText(m, o, true)).toBe("MSSV\tGK\tCK\n2205MK0003\t6.25\t\n2205MK0002\t7\t");
+    expect(outputText(m, o, true)).toBe("MSSV\tQT\tCK\n2205MK0003\t6.25\t\n2205MK0002\t7\t");
     expect(outputText(m, { ...o, banned: "zero" })).toBe("6.25\t0\n7\t");
   });
 

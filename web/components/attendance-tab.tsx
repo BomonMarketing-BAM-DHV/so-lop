@@ -201,7 +201,7 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
                   <span className="font-medium">Buổi {s.no}</span>
                   <span className="ml-2 text-xs text-slate-400">{s.date ? `${weekdayLabel(s.date)} ${dmy(s.date)}` : "chưa có ngày"}</span>
                 </span>
-                {n > 0 ? <span className="text-xs tabular-nums text-emerald-300">{n}</span> : !s.counted && <span className="text-[10px] text-slate-500">không tính</span>}
+                {n > 0 ? <span className="text-xs tabular-nums text-blue-300">{n}</span> : !s.counted && <span className="text-[10px] text-slate-500">không tính</span>}
               </button>
             );
           })}
@@ -272,12 +272,12 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
                 <li key={e.id} className="flex items-stretch gap-1.5">
                   <button onClick={() => mark([e], m?.present ? null : true)} aria-pressed={m?.present === true}
                     className={cx("flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left ring-1 ring-inset",
-                      m?.present ? "bg-emerald-500/20 ring-emerald-300/50" : m ? "bg-rose-500/15 ring-rose-300/40" : "bg-white/[0.04] ring-white/10")}>
+                      m?.present ? "bg-blue-500/20 ring-blue-300/50" : m ? "bg-rose-500/15 ring-rose-300/40" : "bg-white/[0.04] ring-white/10")}>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{e.students.full_name}</span>
                       <span className="block font-mono text-xs text-slate-400">{e.students.student_code}{abs ? <span className="ml-2 text-amber-200">vắng {abs}</span> : null}</span>
                     </span>
-                    <span className={cx("shrink-0 text-xs font-medium", m?.present ? "text-emerald-200" : m ? "text-rose-200" : "text-slate-500")}>
+                    <span className={cx("shrink-0 text-xs font-medium", m?.present ? "text-blue-200" : m ? "text-rose-200" : "text-slate-500")}>
                       {m?.present ? (m.source === "qr" ? "Có mặt · QR" : "Có mặt") : m ? "Vắng" : "Chạm = có mặt"}
                     </span>
                   </button>
@@ -319,7 +319,7 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
                               aria-pressed={m?.present === true}
                               className={cx(
                                 "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors",
-                                m?.present ? "bg-emerald-500/25 text-emerald-100 ring-emerald-300/50" : "text-slate-300 ring-white/15 hover:bg-white/[0.06]",
+                                m?.present ? "bg-blue-500/25 text-blue-100 ring-blue-300/50" : "text-slate-300 ring-white/15 hover:bg-white/[0.06]",
                               )}
                             >
                               <UserCheck size={14} /> Có mặt

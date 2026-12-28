@@ -2,7 +2,7 @@
 // Tab Bài tập / Form: tạo bài (nộp file, điền form, hoặc nộp giấy), hạn chót, trừ điểm trễ,
 // công bố cho sinh viên; xem bài nộp (Đúng hạn / Nộp trễ), mở file bằng link ký tạm thời,
 // chấm điểm + nhận xét ngay trong bảng.
-import { ClipboardCheck, Eye, EyeOff, FileText, ListChecks, Paperclip, Pencil, Plus, Scale, Trash2, Upload, X } from "lucide-react";
+import { ClipboardCheck, Eye, EyeOff, FileText, ListChecks, Paperclip, Pencil, Plus, Scale, Sparkles, Trash2, Upload, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dueIn, fromVNInput, lateDays, toVNInput, vnDateTime } from "@/lib/datetime";
@@ -19,11 +19,15 @@ import { CellInput, parseNum } from "./grade-cells";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "./ui";
 import { parseMarks, parseRubric, type Marks, type Rubric } from "@/lib/rubric";
 import { isMissingObject } from "@/lib/system-status";
+import { LEVELS, PARTICIPATION_SQL } from "@/lib/participation";
+import { COLOR_CLS } from "@/lib/tracker";
 import type { GradeTarget } from "./rubric";
 
 // Rubric (0047): hộp thiết lập và hộp chấm lần lượt chỉ tải khi bấm.
 const RubricEditorDialog = dynamic(() => import("./rubric").then((m) => m.RubricEditorDialog), { ssr: false });
 const GradeOneDialog = dynamic(() => import("./rubric").then((m) => m.GradeOneDialog), { ssr: false });
+// Hoạt động chấm mức tham gia (0050): bảng chấm mức chỉ tải khi mở hoạt động.
+const ParticipationPanel = dynamic(() => import("./participation-panel").then((m) => m.ParticipationPanel), { ssr: false });
 
 export type AsgMode = "file" | "form" | "offline";
 export type AsgKind = "individual" | "group_mid" | "group_final";
@@ -48,7 +52,10 @@ export type Assignment = {
   published: boolean;
   /** File đề / tài liệu giảng viên đính kèm (0038); sinh viên tải được khi bài đã công bố. */
   attachments: FileRef[] | null;
+  /** Hoạt động không cần nộp bài, chấm mức tham gia (0050; đọc riêng, chưa chạy file SQL thì luôn false). */
+  participation?: boolean;
 };
+type SqlState = "loading" | "ok" | "missing";
 export type FileRef = { path: string; name: string; size: number; type?: string; store?: Store; added_at?: string };
 type Sub = {
   assignment_id: string;
@@ -115,11 +122,18 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
   const [edit, setEdit] = useState<Assignment | "new" | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
+  const [partSql, setPartSql] = useState<SqlState>("loading");
+  // số bạn đã chấm mức của từng hoạt động
+  const [rated, setRated] = useState<Map<string, number>>(new Map());
 
   const load = useCallback(async () => {
     const { data, error } = await sb().from("assignments").select(ASG_COLS).eq("class_id", cls.id).order("no");
     if (error) return setErr(viError(error));
-    const l = (data as Assignment[]).map((a) => ({ ...a, max_score: Number(a.max_score), late_penalty_per_day: Number(a.late_penalty_per_day), late_penalty_max: n(a.late_penalty_max) }));
+    // Hoạt động chấm mức tham gia (0050): đọc riêng để lớp chưa chạy file SQL vẫn mở tab như cũ.
+    const pr = await sb().from("assignments").select("id, participation").eq("class_id", cls.id);
+    const part = new Set(pr.error ? [] : (pr.data as { id: string; participation: boolean }[]).filter((x) => x.participation).map((x) => x.id));
+    setPartSql(pr.error ? "missing" : "ok");
+    const l = (data as Assignment[]).map((a) => ({ ...a, max_score: Number(a.max_score), late_penalty_per_day: Number(a.late_penalty_per_day), late_penalty_max: n(a.late_penalty_max), participation: part.has(a.id) }));
     setList(l);
     if (l.length) {
       // lớp đông nhiều bài có thể quá 1000 dòng: đọc theo trang để số "đã nộp" đúng
@@ -130,6 +144,14 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
       const m = new Map<string, number>();
       for (const s of sd) m.set(s.assignment_id, (m.get(s.assignment_id) ?? 0) + 1);
       setCounts(m);
+      if (part.size) {
+        const { data: ld } = await fetchAllRows<{ assignment_id: string }>(() =>
+          sb().from("submissions").select("assignment_id, enrollment_id").not("level", "is", null).in("assignment_id", [...part]).order("assignment_id").order("enrollment_id"),
+        );
+        const lm = new Map<string, number>();
+        for (const s of ld ?? []) lm.set(s.assignment_id, (lm.get(s.assignment_id) ?? 0) + 1);
+        setRated(lm);
+      }
     }
     setSel((cur) => (cur && l.some((a) => a.id === cur) ? cur : l.at(-1)?.id ?? ""));
   }, [cls.id]);
@@ -167,16 +189,16 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-lg font-semibold">Bài tập & Form</h2>
+        <h2 className="mr-auto text-lg font-semibold">Bài tập & Hoạt động</h2>
         <Button onClick={() => setEdit("new")}>
-          <Plus size={16} /> Bài tập / form mới
+          <Plus size={16} /> Bài tập / hoạt động mới
         </Button>
       </div>
       <ErrorText>{err}</ErrorText>
 
       {list.length === 0 ? (
         <Card className="p-6 text-sm text-slate-300">
-          Lớp chưa có bài tập nào. Bấm <b>Bài tập / form mới</b> để tạo: sinh viên nộp file (PDF, Word…), điền form, hoặc nộp giấy trên lớp (thầy/cô chỉ nhập điểm).
+          Lớp chưa có bài tập / hoạt động nào. Bấm <b>Bài tập / hoạt động mới</b> để tạo: sinh viên nộp file (PDF, Word…), điền form, nộp giấy trên lớp (thầy/cô chỉ nhập điểm), hoặc hoạt động không cần nộp bài (thầy/cô chấm mức tham gia).
         </Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -187,20 +209,24 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
               <Card key={a.id} sheen className={cx("cursor-pointer p-4 transition-colors", a.id === sel && "ring-2 ring-violet-400/60")} onClick={() => setSel(a.id)} role="button" tabIndex={0} aria-pressed={a.id === sel} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), setSel(a.id))}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-xs text-slate-400">Bài {a.no} · {KIND_LABEL[a.kind]}</div>
+                    <div className="text-xs text-slate-400">{a.participation ? `Hoạt động ${a.no}` : `Bài ${a.no} · ${KIND_LABEL[a.kind]}`}</div>
                     <div className="truncate font-semibold text-slate-50">{a.title}</div>
                   </div>
                   <Badge tone={a.published ? "green" : "slate"}>{a.published ? "Đã công bố" : "Nháp"}</Badge>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                  <Badge tone="cyan">{a.mode === "file" ? <Paperclip size={12} /> : a.mode === "form" ? <ListChecks size={12} /> : <FileText size={12} />} {MODE_LABEL[a.mode]}</Badge>
+                  {a.participation ? (
+                    <Badge tone="cyan"><Sparkles size={12} /> Không cần nộp · mức tham gia</Badge>
+                  ) : (
+                    <Badge tone="cyan">{a.mode === "file" ? <Paperclip size={12} /> : a.mode === "form" ? <ListChecks size={12} /> : <FileText size={12} />} {MODE_LABEL[a.mode]}</Badge>
+                  )}
                   {a.due_at && <Badge tone={d?.late ? "amber" : "slate"}>Hạn {vnDateTime(a.due_at)}</Badge>}
-                  {!a.is_graded && <Badge>Không tính điểm</Badge>}
+                  {!a.is_graded && !a.participation && <Badge>Không tính điểm</Badge>}
                   {!!a.attachments?.length && <Badge tone="slate"><Paperclip size={12} /> {a.attachments.length} file đề</Badge>}
                 </div>
                 <div className="mt-3 flex items-center gap-1">
                   <span className="mr-auto text-sm tabular-nums text-slate-200">
-                    {a.mode === "offline" ? "Nhập điểm trên bảng" : <><b className="text-emerald-300">{c}</b> / {enrollments.length} đã nộp</>}
+                    {a.participation ? <><b className="text-emerald-300">{rated.get(a.id) ?? 0}</b> / {enrollments.length} đã chấm mức</> : a.mode === "offline" ? "Nhập điểm trên bảng" : <><b className="text-emerald-300">{c}</b> / {enrollments.length} đã nộp</>}
                   </span>
                   <Button variant="ghost" className="px-2 py-1" aria-label={a.published ? `Ẩn ${a.title}` : `Công bố ${a.title}`} title={a.published ? "Ẩn khỏi sinh viên" : "Công bố cho sinh viên"} onClick={(e) => { e.stopPropagation(); togglePublish(a); }}>
                     {a.published ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -218,11 +244,14 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
         </div>
       )}
 
-      {cur && <SubmissionsPanel key={cur.id} a={cur} enrollments={enrollments} onChanged={() => { load(); onChanged(); }} />}
+      {cur && (cur.participation
+        ? <ParticipationPanel key={cur.id} a={cur} enrollments={enrollments} onChanged={() => load()} />
+        : <SubmissionsPanel key={cur.id} a={cur} enrollments={enrollments} onChanged={() => { load(); onChanged(); }} />)}
 
       {edit && (
         <AssignmentEditor
           classId={cls.id}
+          partSql={partSql}
           initial={edit === "new" ? null : edit}
           nextNo={list.length + 1}
           all={list}
@@ -241,8 +270,9 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
 
 /* ------------------------------------------------------------------ */
 
-function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
+function AssignmentEditor({ classId, partSql, initial, nextNo, all, onClose, onSaved }: {
   classId: string;
+  partSql: SqlState;
   initial: Assignment | null;
   nextNo: number;
   all: Numbered[];
@@ -265,7 +295,9 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
     is_graded: initial?.is_graded ?? true,
     published: initial?.published ?? false,
     schema: initial?.form_schema ?? ([{ id: "q1", type: "textarea", label: "", required: true }] as Question[]),
+    participation: initial?.participation ?? false,
   }));
+  const part = f.participation;
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
@@ -291,12 +323,12 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
     setErr("");
     const perDay = parseNum(f.per_day);
     const maxPen = parseNum(f.max_pen);
-    if (!f.title.trim()) return setErr("Thầy/cô nhập tên bài.");
+    if (!f.title.trim()) return setErr(part ? "Thầy/cô nhập tiêu đề hoạt động." : "Thầy/cô nhập tên bài.");
     const wantNo = Number(f.no);
     if (!Number.isInteger(wantNo) || wantNo < 1) return setErr("Số bài phải là số nguyên từ 1 trở lên.");
     if (perDay === "bad" || (perDay ?? 0) < 0 || maxPen === "bad" || (maxPen ?? 0) < 0) return setErr("Điểm trừ trễ phải là số không âm.");
     const schema = f.schema.map((q) => ({ ...q, label: q.label.trim(), options: q.options?.map((o) => o.trim()).filter(Boolean) }));
-    if (f.mode === "form") {
+    if (f.mode === "form" && !part) {
       if (!schema.length) return setErr("Form cần ít nhất 1 câu hỏi.");
       if (schema.some((q) => !q.label)) return setErr("Còn câu hỏi chưa có nội dung.");
       if (schema.some((q) => (q.type === "choice" || q.type === "multi") && !q.options?.length)) return setErr("Câu chọn một / chọn nhiều cần có lựa chọn.");
@@ -318,6 +350,10 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
       is_graded: f.is_graded,
       published: f.published,
       form_schema: f.mode === "form" ? schema : initial?.form_schema ?? null,
+      // Hoạt động không cần nộp bài: sinh viên không nộp online, không hạn chót, không tính điểm; chấm mức từng bạn.
+      ...(part ? { kind: "individual" as AsgKind, mode: "offline" as AsgMode, due_at: null, allow_late: true, late_penalty_per_day: 0, late_penalty_max: null, accept: null, is_graded: false } : {}),
+      // Chỉ gửi cột participation khi database đã có (đã chạy file SQL 0050), để lớp chưa nâng cấp vẫn lưu bài như cũ.
+      ...(partSql === "ok" ? { participation: part } : {}),
     };
     setBusy(true);
     // bài mới thêm vào cuối trước, rồi mới chuyển tới số thầy/cô chọn
@@ -369,16 +405,43 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
   }
 
   return (
-    <Dialog open onClose={onClose} title={initial ? `Sửa bài ${initial.no}` : `Bài tập / form mới (Bài ${nextNo})`} wide>
+    <Dialog open onClose={onClose} title={initial ? `Sửa ${initial.participation ? "hoạt động" : "bài"} ${initial.no}` : `Bài tập / hoạt động mới (số ${nextNo})`} wide>
       <form onSubmit={save} className="space-y-4">
+        <div className="space-y-1.5">
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Sinh viên có cần nộp bài không">
+            {([
+              [false, "Sinh viên nộp bài", "Nộp file, điền form hoặc nộp giấy; chấm điểm."],
+              [true, "Không cần nộp bài", "Hoạt động trên lớp; thầy/cô chấm mức tham gia từng bạn."],
+            ] as const).map(([v, label, hint]) => {
+              const off = v && partSql === "missing";
+              return (
+                <button key={label} type="button" role="radio" aria-checked={part === v} disabled={off} onClick={() => set("participation", v)}
+                  title={off ? `Cần chạy file SQL ${PARTICIPATION_SQL} trên Supabase` : undefined}
+                  className={cx("rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                    part === v ? "border-violet-300/60 bg-violet-500/15 ring-1 ring-violet-300/40" : "border-white/15 hover:border-cyan-300/50")}>
+                  <span className="block text-sm font-medium text-slate-50">{label}</span>
+                  <span className="block text-xs text-slate-400">{off ? `Cần chạy file SQL ${PARTICIPATION_SQL} trên Supabase.` : hint}</span>
+                </button>
+              );
+            })}
+          </div>
+          {part && (
+            <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
+              Mức tham gia:
+              {LEVELS.map((l) => <span key={l.v} className={cx("rounded px-1.5 py-0.5 font-medium", COLOR_CLS[l.color])}>{l.label}</span>)}
+              <span>· chỉ để theo dõi, không đổi thành điểm.</span>
+            </p>
+          )}
+        </div>
         <div className="grid gap-3 sm:grid-cols-[7rem_1fr]">
-          <Field label="Số bài" hint={`1 – ${initial ? all.length : all.length + 1}`}>
+          <Field label="Số thứ tự" hint={`1 – ${initial ? all.length : all.length + 1}`}>
             <Input type="number" min={1} max={initial ? all.length : all.length + 1} value={f.no} onChange={(e) => set("no", e.target.value)} />
           </Field>
-          <Field label="Tên bài">
-            <Input value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="Vd: Bài tập 1 – Phân tích SWOT" autoFocus />
+          <Field label={part ? "Tiêu đề hoạt động" : "Tên bài tập"}>
+            <Input value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={part ? "Vd: Hoạt động 1 – Thảo luận nhóm về định vị thương hiệu" : "Vd: Bài tập 1 – Phân tích SWOT"} autoFocus />
           </Field>
         </div>
+        {!part && (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Cách nộp">
             <Select value={f.mode} onChange={(e) => set("mode", e.target.value as AsgMode)}>
@@ -395,8 +458,9 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
             </Select>
           </Field>
         </div>
-        <Field label="Hướng dẫn cho sinh viên (không bắt buộc)">
-          <Textarea value={f.description} onChange={(e) => set("description", e.target.value)} placeholder="Yêu cầu, độ dài, cách đặt tên file…" />
+        )}
+        <Field label={part ? "Đề bài / nội dung hoạt động (không bắt buộc)" : "Đề bài / hướng dẫn cho sinh viên (không bắt buộc)"}>
+          <Textarea value={f.description} onChange={(e) => set("description", e.target.value)} placeholder={part ? "Câu hỏi thảo luận, tình huống, cách làm trên lớp…" : "Yêu cầu, độ dài, cách đặt tên file…"} />
         </Field>
 
         <fieldset className="space-y-2 rounded-xl border border-white/10 p-3">
@@ -428,6 +492,7 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
           </label>
         </fieldset>
 
+        {!part && (
         <fieldset className="grid gap-3 rounded-xl border border-white/10 p-3 sm:grid-cols-3">
           <legend className="px-1 text-sm font-medium text-slate-200">Hạn chót & trễ hạn</legend>
           <Field label="Hạn chót (giờ VN)" hint="Để trống = không có hạn.">
@@ -444,8 +509,9 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
             Cho nộp sau hạn (bị ghi “Nộp trễ” và trừ điểm như trên). Bỏ chọn = khoá nộp khi hết hạn.
           </label>
         </fieldset>
+        )}
 
-        {f.mode === "file" && (
+        {f.mode === "file" && !part && (
           <fieldset className="grid gap-3 rounded-xl border border-white/10 p-3 sm:grid-cols-3">
             <legend className="px-1 text-sm font-medium text-slate-200">File nộp</legend>
             <Field label="Loại file cho phép" hint="Vd: pdf, docx. Để trống = mọi loại.">
@@ -460,7 +526,7 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
           </fieldset>
         )}
 
-        {f.mode === "form" && (
+        {f.mode === "form" && !part && (
           <fieldset className="space-y-2 rounded-xl border border-white/10 p-3">
             <legend className="px-1 text-sm font-medium text-slate-200">Câu hỏi</legend>
             <FormBuilder value={f.schema} onChange={(v) => set("schema", v)} />
@@ -468,10 +534,12 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
         )}
 
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-200">
+          {!part && (
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={f.is_graded} onChange={(e) => set("is_graded", e.target.checked)} className="h-4 w-4 accent-cyan-400" />
-            Tính vào điểm BT (giữa kỳ)
+            Tính vào điểm BT (điểm quá trình)
           </label>
+          )}
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={f.published} onChange={(e) => set("published", e.target.checked)} className="h-4 w-4 accent-cyan-400" />
             Công bố ngay cho sinh viên
@@ -482,7 +550,7 @@ function AssignmentEditor({ classId, initial, nextNo, all, onClose, onSaved }: {
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Huỷ</Button>
           {progress && <span className="mr-auto self-center text-xs text-slate-300" role="status">{progress}</span>}
-          <Button type="submit" disabled={busy}>{busy ? "Đang lưu…" : "Lưu bài"}</Button>
+          <Button type="submit" disabled={busy}>{busy ? "Đang lưu…" : part ? "Lưu hoạt động" : "Lưu bài"}</Button>
         </div>
       </form>
     </Dialog>
@@ -724,7 +792,7 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
       <p className="border-t border-white/10 px-4 py-2 text-xs text-slate-400">
         <Upload size={12} className="mr-1 inline" aria-hidden />
         Bấm tên file để mở (link có hiệu lực 5 phút). {groupKey && "Bài nhóm: điểm và nhận xét nhập cho một bạn sẽ áp cho cả nhóm. "}
-        “Sau trừ trễ” là điểm được tính vào BT giữa kỳ{a.is_graded ? "" : " (bài này đang không tính điểm)"}.
+        “Sau trừ trễ” là điểm được tính vào BT của điểm quá trình{a.is_graded ? "" : " (bài này đang không tính điểm)"}.
       </p>
 
       {editRubric && (

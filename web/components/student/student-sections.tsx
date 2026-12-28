@@ -43,8 +43,8 @@ export function StudentGrades({ cls }: { cls: MyClass }) {
     ["Chuyên cần (TX)", n(g.tx), 2],
     ["Bài tập (BT)", n(g.bt), 2],
     ["Thuyết trình (TT)", n(g.tt), 2],
-    ["Giữa kỳ (GK)", n(g.gk), 1, "text-cyan-200"],
-    ["Cuối kỳ (CK)", n(g.ck), 1, "text-cyan-200"],
+    ["Điểm quá trình (QT)", n(g.gk), 1, "text-cyan-200"],
+    ["Điểm cuối kỳ (CK)", n(g.ck), 1, "text-cyan-200"],
   ];
   return (
     <div className="space-y-3">

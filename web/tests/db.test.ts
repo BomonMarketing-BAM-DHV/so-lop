@@ -2795,3 +2795,35 @@ describe("0049: chỉ tiêu danh mục việc", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 49 }]);
   });
 });
+
+describe("0050: hoạt động chấm mức tham gia", () => {
+  let C = "";
+  let A = "";
+  beforeAll(async () => {
+    await db.exec(sql("0050_muc_tham_gia.sql"));
+    const SEM = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK50') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'MT500', 'Mức tham gia', 'MT5001', null, null, 5::smallint) id`, [SEM]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "MT50001", ho_ten: "Lê Tham Gia" }])]);
+    await as(null, `select activate_student($1, $2, 'matkhau1')`, ["MT50001", "Lê Tham Gia"]);
+    A = (await as<{ id: string }>(T1, `insert into assignments (class_id, no, title, description, mode, is_graded, participation, published)
+      values ($1, 1, 'Hoạt động 1 – Brainstorm', 'Chia nhóm thảo luận', 'offline', false, true, true) returning id`, [C]))[0].id;
+  });
+
+  it("giảng viên chấm mức 1..3, chặn mức sai; sinh viên chỉ đọc mức của mình; không vào điểm; phiên bản 50", async () => {
+    const E = (await as<{ id: string }>(T1, `select e.id from enrollments e where e.class_id = $1`, [C]))[0].id;
+    await as(T1, `insert into submissions (assignment_id, enrollment_id, level) values ($1, $2, 2)
+      on conflict (assignment_id, enrollment_id) do update set level = excluded.level`, [A, E]);
+    await as(T1, `insert into submissions (assignment_id, enrollment_id, level) values ($1, $2, 3)
+      on conflict (assignment_id, enrollment_id) do update set level = excluded.level`, [A, E]);
+    await expect(as(T1, `update submissions set level = 4 where assignment_id = $1`, [A])).rejects.toThrow(/submissions_level_valid/);
+    expect(await as(T1, `select level, submitted, score from submissions where assignment_id = $1`, [A])).toEqual([{ level: 3, submitted: false, score: null }]);
+    const SV = (await db.query<{ id: string }>(`select id from profiles where student_code = 'MT50001'`)).rows[0].id;
+    expect(await as(SV, `select level from submissions where assignment_id = $1`, [A])).toEqual([{ level: 3 }]);
+    expect(await as(SV, `select participation from assignments where id = $1`, [A])).toEqual([{ participation: true }]);
+    await expect(as(SV, `update submissions set level = 1 where assignment_id = $1 returning 1`, [A])).resolves.toHaveLength(0);
+    expect(await as(T2, `select * from submissions where assignment_id = $1`, [A])).toHaveLength(0);
+    // bài không tính điểm: BT của bạn này vẫn trống
+    expect(await as(T1, `select bt from v_grades where enrollment_id = $1`, [E])).toEqual([{ bt: null }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 50 }]);
+  });
+});

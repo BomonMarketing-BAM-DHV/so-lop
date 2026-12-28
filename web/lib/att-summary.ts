@@ -12,6 +12,8 @@ export const DOT_HEX: Record<TrackerColor, string> = {
   blue: "#2563eb",
   violet: "#7c3aed",
   amber: "#f59e0b",
+  orange: "#ea580c",
+  yellow: "#facc15",
   rose: "#e11d48",
   slate: "#64748b",
 };
@@ -75,7 +77,7 @@ export function summarize(att: ClassAtt, enrollmentId: string, today: string): A
         : opts[0]!.label;
     } else if (isPresent) {
       kind = "present";
-      colors = [DOT_HEX.emerald];
+      colors = [DOT_HEX.blue];
       label = "Có mặt";
     } else if (isHeld) {
       kind = "absent";

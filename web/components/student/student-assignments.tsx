@@ -15,6 +15,8 @@ import { Badge, Button, Card, cx, ErrorText, GlowDropzone, Spinner } from "../ui
 import type { MyClass } from "./portal";
 import { RubricView } from "../rubric-view";
 import { parseMarks, parseRubric, type Marks, type Rubric } from "@/lib/rubric";
+import { levelInfo, type Level, asLevel } from "@/lib/participation";
+import { COLOR_CLS } from "@/lib/tracker";
 
 type MySub = {
   assignment_id: string;
@@ -38,6 +40,9 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
   // Rubric (0047): đọc riêng, lớp chưa chạy file SQL thì bỏ qua.
   const [rubrics, setRubrics] = useState<Map<string, Rubric>>(new Map());
   const [marks, setMarks] = useState<Map<string, Marks>>(new Map());
+  // Hoạt động chấm mức tham gia (0050): đọc riêng, lớp chưa chạy file SQL thì bỏ qua.
+  const [part, setPart] = useState<Set<string>>(new Set());
+  const [levels, setLevels] = useState<Map<string, Level>>(new Map());
   const [err, setErr] = useState("");
   // Thứ tự xếp một lần khi mở (chưa nộp lên đầu); nộp xong thẻ đứng yên để sinh viên thấy ngay dòng "Đã nộp lúc…".
   const [order, setOrder] = useState<Map<string, number> | null>(null);
@@ -61,6 +66,20 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
         setRubrics(out);
       }
       if (!m.error) setMarks(new Map((m.data as { assignment_id: string; rubric_marks: unknown }[]).map((x) => [x.assignment_id, parseMarks(x.rubric_marks)])));
+    });
+    Promise.all([
+      sb().from("assignments").select("id").eq("class_id", cls.class_id).eq("participation", true),
+      sb().from("submissions").select("assignment_id, level").eq("enrollment_id", cls.enrollment_id).not("level", "is", null),
+    ]).then(([p, l]) => {
+      if (!p.error) setPart(new Set((p.data as { id: string }[]).map((x) => x.id)));
+      if (!l.error) {
+        const out = new Map<string, Level>();
+        for (const x of l.data as { assignment_id: string; level: unknown }[]) {
+          const v = asLevel(x.level);
+          if (v) out.set(x.assignment_id, v);
+        }
+        setLevels(out);
+      }
     });
     setList((a.data as Assignment[]).map((x) => ({ ...x, late_penalty_per_day: Number(x.late_penalty_per_day), late_penalty_max: n(x.late_penalty_max) })));
     const sm = new Map((s.data as MySub[]).map((x) => [x.assignment_id, { ...x, score: n(x.score), final_score: n(x.final_score) }]));
@@ -87,13 +106,13 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
   return (
     <div className="space-y-3">
       {sorted.map((a) => (
-        <AssignmentCard key={a.id} a={a} sub={subs.get(a.id)} cls={cls} mssv={mssv} showScore={cls.portal?.show_grades === true} onDone={load} rubric={rubrics.get(a.id)} marks={marks.get(a.id)} />
+        <AssignmentCard key={a.id} a={part.has(a.id) ? { ...a, participation: true } : a} level={levels.get(a.id) ?? null} sub={subs.get(a.id)} cls={cls} mssv={mssv} showScore={cls.portal?.show_grades === true} onDone={load} rubric={rubrics.get(a.id)} marks={marks.get(a.id)} />
       ))}
     </div>
   );
 }
 
-function AssignmentCard({ a, sub, cls, mssv, showScore, onDone, rubric, marks }: { a: Assignment; sub?: MySub; cls: MyClass; mssv: string; showScore: boolean; onDone: () => Promise<void>; rubric?: Rubric; marks?: Marks }) {
+function AssignmentCard({ a, level, sub, cls, mssv, showScore, onDone, rubric, marks }: { a: Assignment; level: Level | null; sub?: MySub; cls: MyClass; mssv: string; showScore: boolean; onDone: () => Promise<void>; rubric?: Rubric; marks?: Marks }) {
   const [open, setOpen] = useState(!sub?.submitted);
   // "replace" = Nộp bài / Nộp lại (thay bài cũ); "append" = Nộp bổ sung (0044, giữ file cũ, không đổi giờ nộp).
   const [how, setHow] = useState<"replace" | "append">("replace");
@@ -164,10 +183,15 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone, rubric, marks }:
     <Card className={cx("p-4", !done && !locked && "ring-1 ring-cyan-300/25")}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-xs text-slate-400">Bài {a.no}{group && ` · ${KIND_LABEL[a.kind]}`}{!a.is_graded && " · không tính điểm"}</div>
+          <div className="text-xs text-slate-400">{a.participation ? `Hoạt động ${a.no} · không cần nộp bài` : <>Bài {a.no}{group && ` · ${KIND_LABEL[a.kind]}`}{!a.is_graded && " · không tính điểm"}</>}</div>
           <h3 className="font-semibold text-slate-50">{a.title}</h3>
         </div>
-        {done ? (
+        {a.participation ? (
+          (() => {
+            const li = levelInfo(level);
+            return li ? <span className={cx("rounded-md px-2 py-0.5 text-xs font-medium", COLOR_CLS[li.color])}>{li.label}</span> : <Badge>Hoạt động trên lớp</Badge>;
+          })()
+        ) : done ? (
           <Badge tone={sub?.timeliness === "Nộp trễ" ? "amber" : "green"}>
             <CheckCircle2 size={12} /> {sub?.timeliness ?? "Đã nộp"}
           </Badge>
@@ -178,6 +202,7 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone, rubric, marks }:
         )}
       </div>
 
+      {!a.participation && (
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-300">
         {a.due_at ? (
           <span className={cx("inline-flex items-center gap-1", d?.late ? "text-amber-200" : "")}>
@@ -191,6 +216,7 @@ function AssignmentCard({ a, sub, cls, mssv, showScore, onDone, rubric, marks }:
         )}
         {a.due_at && !a.allow_late && <span className="text-rose-200">Hết hạn là khoá nộp</span>}
       </div>
+      )}
       {a.description && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-200">{a.description}</p>}
       {!!a.attachments?.length && (
         <div className="mt-2 rounded-xl border border-cyan-400/20 bg-cyan-500/5 p-2.5">

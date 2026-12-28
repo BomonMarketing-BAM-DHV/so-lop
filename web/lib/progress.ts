@@ -34,8 +34,8 @@ export type CloseStep = { k: "gk" | "he_thong" | "de_thi" | "cham_thi" | "ck"; l
 
 /** Thứ tự theo thầy (11/12): bảng điểm GK + sổ lên lớp → nhập điểm hệ thống trường → nộp đề thi; sau thi: chấm bài → nộp điểm CK. */
 export const CLOSE_STEPS: CloseStep[] = [
-  { k: "gk", label: "Nộp bảng điểm giữa kỳ + sổ lên lớp", hint: "Xuất phiếu điểm và sổ lên lớp (điểm danh, điểm, nhóm…) bên dưới, in / ký rồi nộp văn phòng khoa." },
-  { k: "he_thong", label: "Nhập điểm lên hệ thống của trường", hint: "Mở phiếu điểm đã xuất, nhập điểm giữa kỳ vào hệ thống đào tạo của trường." },
+  { k: "gk", label: "Nộp bảng điểm quá trình + sổ lên lớp", hint: "Xuất phiếu điểm và sổ lên lớp (điểm danh, điểm, nhóm…) bên dưới, in / ký rồi nộp văn phòng khoa." },
+  { k: "he_thong", label: "Nhập điểm lên hệ thống của trường", hint: "Mở phiếu điểm đã xuất, nhập điểm quá trình vào hệ thống đào tạo của trường." },
   { k: "de_thi", label: "Nộp đề thi", hint: "Đề thi, đáp án, biên bản, phiếu thẩm định." },
   { k: "cham_thi", label: "Chấm bài thi", hint: "Sau ngày thi." },
   { k: "ck", label: "Nộp điểm cuối kỳ", hint: "Trước hạn nộp điểm của lớp." },
