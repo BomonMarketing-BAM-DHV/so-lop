@@ -44,6 +44,7 @@ export const SQL_STEPS: SqlStep[] = [
   { v: 48, file: "2026-12-27-viec-lap-lai.sql", label: "Việc lặp lại (hằng ngày / tuần / tháng) trong Việc của tôi", probe: () => sb().from("my_items").select("repeat").limit(0) },
   { v: 49, file: "2026-12-27-chi-tieu.sql", label: "Chỉ tiêu cho danh mục việc (vd 8 hội thảo NCS)", probe: () => sb().from("my_item_types").select("target").limit(0) },
   { v: 50, file: "2026-12-28-muc-tham-gia.sql", label: "Hoạt động không cần nộp bài, chấm mức tham gia", probe: () => sb().from("assignments").select("participation").limit(0) },
+  { v: 51, file: "2026-12-28-nhom-tu-khop-si-so.sql", label: "Tự chọn nhóm: tối đa mỗi nhóm tự khớp sĩ số", probe: () => atLeast(51) },
 ];
 
 /** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */

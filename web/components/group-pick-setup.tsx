@@ -2,9 +2,12 @@
 // "Sinh viên tự chọn nhóm" trong Quản lý nhóm (24/12/2026, thầy Kiên yêu cầu; SQL 0039).
 // Giảng viên: đặt số nhóm (tạo đủ "Nhóm 1" … "Nhóm N"), sĩ số tối đa mỗi nhóm, chọn nhóm trưởng từng nhóm,
 // rồi Mở / Khoá cho sinh viên chọn ở Cổng sinh viên → Nhóm. Cấu hình lưu trong classes.portal:
-// self_register (đang mở), pick_kind (TT / CK), pick_max, pick_both (vào nhóm TT nào thì nhóm CK cùng tên).
+// self_register (đang mở), pick_kind (TT / CK), pick_max, pick_both (vào nhóm TT nào thì nhóm CK cùng tên),
+// pick_fit (28/12/2026, SQL 0051): tối đa mỗi nhóm tự khớp sĩ số, vd 60 SV ÷ 8 nhóm → 4 nhóm 8 bạn, 4 nhóm 7 bạn.
 import { ChevronDown, ClipboardCopy, Lock, Unlock, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { fitCaps, fitPlan, fitText } from "@/lib/group-fit";
+import { byVnName } from "@/lib/vn-name";
 import { publicOrigin } from "@/lib/brand";
 import { groupPickText } from "@/lib/portal-invite";
 import { sb, viError } from "@/lib/supabase/client";
@@ -35,6 +38,16 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
   const openOther = portal.self_register === true && pickKind !== kind;
   const savedMax = typeof portal.pick_max === "number" ? portal.pick_max : Number(portal.pick_max) || null;
   const [count, setCount] = useState(() => teams.length || Math.max(1, Math.ceil(enrollments.length / 5)));
+  // Sĩ số thực tế: không tính bạn học ghép ở lớp khác (0041). Database chưa có cột thì dùng cả danh sách.
+  const [realN, setRealN] = useState<number | null>(null);
+  useEffect(() => {
+    sb().from("enrollments").select("id", { count: "exact", head: true }).eq("class_id", classId).is("host_enrollment_id", null)
+      .then(({ count: c, error }) => setRealN(error || c == null ? null : c));
+  }, [classId, enrollments.length]);
+  const n = realN ?? enrollments.length;
+  // Tự khớp sĩ số (mặc định): đã bật, chưa đặt số, hoặc số đã lưu chính là số gợi ý cũ (làm tròn lên) → coi như chưa tự đặt.
+  const [fit, setFit] = useState(() =>
+    portal.pick_fit === true || !savedMax || savedMax === Math.ceil(enrollments.length / Math.max(1, teams.length || 1)));
   const [maxText, setMaxText] = useState(savedMax ? String(savedMax) : "");
   const [both, setBoth] = useState(portal.pick_both === true);
   const [busy, setBusy] = useState(false);
@@ -42,13 +55,18 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
   const [info, setInfo] = useState("");
   const [show, setShow] = useState(portal.self_register === true);
 
-  const suggest = count > 0 ? Math.ceil(enrollments.length / count) : 0;
-  const max = /^\d+$/.test(maxText.trim()) && Number(maxText) > 0 ? Number(maxText) : null;
+  const plan = fitPlan(n, count);
+  const suggest = plan?.big ?? 0;
+  const typed = /^\d+$/.test(maxText.trim()) && Number(maxText) > 0 ? Number(maxText) : null;
+  // Số chặn chung: tự khớp thì là số lớn (ceil), để Cổng sinh viên / database bản cũ vẫn chặn đúng mức trên.
+  const max = fit ? plan?.big ?? null : typed;
   const members = (g: Group) => enrollments.filter((e) => e[key] === g.id).length;
-  const byName = useMemo(
-    () => [...enrollments].sort((a, b) => lastName(a).localeCompare(lastName(b), "vi") || a.students.full_name.localeCompare(b.students.full_name, "vi")),
-    [enrollments],
-  );
+  const caps = useMemo(() => {
+    const p = fitPlan(n, teams.length);
+    if (!fit || !p) return null;
+    return new Map(fitCaps(p, teams.map((g) => enrollments.filter((e) => e[key] === g.id).length)).map((c, i) => [teams[i].id, c]));
+  }, [fit, n, teams, enrollments, key]);
+  const byName = useMemo(() => [...enrollments].sort(byVnName), [enrollments]);
   const noLeader = teams.filter((g) => !g.leader_id).length;
   const missing = Math.max(0, count - teams.filter((g) => teamNo(g.name) <= count).length);
   const peerOpen = portal[kind === "TT" ? "peer_tt" : "peer_ck"] === true;
@@ -83,9 +101,9 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
 
   const toggleOpen = (open: boolean) =>
     run(async () => {
-      if (open && maxText.trim() && !max) throw new Error("Số bạn tối đa mỗi nhóm phải là số nguyên dương (hoặc để trống).");
+      if (open && !fit && maxText.trim() && !typed) throw new Error("Số bạn tối đa mỗi nhóm phải là số nguyên dương (hoặc để trống).");
       const patch: Record<string, unknown> = open
-        ? { open: true, self_register: true, pick_kind: kind, pick_max: max, pick_both: kind === "TT" && both }
+        ? { open: true, self_register: true, pick_kind: kind, pick_max: max, pick_fit: fit, pick_both: kind === "TT" && both }
         : { self_register: false };
       if (!(await onPortal(patch))) throw new Error("Chưa lưu được, thầy/cô thử lại.");
       setInfo(open ? "Đã mở. Sinh viên vào Cổng sinh viên → Nhóm để chọn. Bấm “Chép tin gửi lớp” để báo cả lớp." : "Đã khoá. Sinh viên chỉ xem được nhóm của mình.");
@@ -96,6 +114,7 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
       className: classLabel,
       kindLabel: KIND_TEXT[kind],
       max,
+      fit: fit && plan ? fitText(plan) : null,
       groups: teams.map((g) => ({ name: g.name, leader: enrollments.find((e) => e.id === g.leader_id)?.students.full_name ?? null })),
     });
     setInfo((await copyText(text)) ? "Đã chép tin, dán vào nhóm Zalo của lớp." : "Chưa chép được, thầy/cô thử lại.");
@@ -122,14 +141,23 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
         <Button variant="secondary" disabled={busy || missing === 0} onClick={createTeams}>
           {missing ? `Tạo thêm ${missing} nhóm` : `Đã có đủ ${count} nhóm`}
         </Button>
-        <label className="text-xs text-slate-300">
-          Tối đa mỗi nhóm
-          <Input inputMode="numeric" value={maxText} placeholder={suggest ? `vd ${suggest}` : "—"} onChange={(e) => setMaxText(e.target.value)} className="w-24" aria-describedby="pick-max-hint" />
-        </label>
-        <span id="pick-max-hint" className="pb-2 text-xs text-slate-400">
-          {enrollments.length} SV ÷ {count} nhóm ≈ {suggest} bạn/nhóm. Để trống = không giới hạn.
-        </span>
+        <fieldset className="text-xs text-slate-300">
+          <legend>Tối đa mỗi nhóm</legend>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <label className={cx("flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-sm ring-1 ring-inset", fit ? "bg-violet-500/15 text-slate-50 ring-violet-300/40" : "text-slate-300 ring-white/15")}>
+              <input type="radio" name={`pick-fit-${kind}`} checked={fit} onChange={() => setFit(true)} className="accent-cyan-400" /> Tự khớp sĩ số
+            </label>
+            <label className={cx("flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-sm ring-1 ring-inset", !fit ? "bg-violet-500/15 text-slate-50 ring-violet-300/40" : "text-slate-300 ring-white/15")}>
+              <input type="radio" name={`pick-fit-${kind}`} checked={!fit} onChange={() => { setFit(false); if (!maxText.trim() && suggest) setMaxText(String(suggest)); }} className="accent-cyan-400" /> Tự đặt
+            </label>
+            {!fit && <Input inputMode="numeric" value={maxText} placeholder={suggest ? `vd ${suggest}` : "—"} onChange={(e) => setMaxText(e.target.value)} className="w-20" aria-label="Số bạn tối đa mỗi nhóm" aria-describedby="pick-max-hint" />}
+          </div>
+        </fieldset>
       </div>
+      <p id="pick-max-hint" className="text-xs text-slate-300">
+        {plan ? <><b className="text-slate-50">{fitText(plan)}</b>{realN != null && realN !== enrollments.length && ` (không tính ${enrollments.length - realN} bạn học ghép ở lớp khác)`}.</> : "Chưa có sinh viên."}
+        {fit ? " Sĩ số hoặc số nhóm đổi thì tự chia lại; ai đã vào nhóm vẫn giữ nguyên." : maxText.trim() ? ` Đang tự đặt ${maxText.trim()} bạn/nhóm cho mọi nhóm.` : " Để trống = không giới hạn."}
+      </p>
       {kind === "TT" && (
         <label className="flex items-start gap-2 text-sm text-slate-200">
           <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} className="mt-0.5 accent-cyan-400" />
@@ -161,9 +189,14 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
                         ))}
                       </Select>
                     </td>
-                    <td className={`px-2 py-1.5 text-right tabular-nums ${max && m >= max ? "text-amber-200" : "text-slate-200"}`}>
-                      {m}{max ? `/${max}` : ""}
-                    </td>
+                    {(() => {
+                      const cap = caps?.get(g.id) ?? max;
+                      return (
+                        <td className={`px-2 py-1.5 text-right tabular-nums ${cap && m >= cap ? "text-amber-200" : "text-slate-200"}`}>
+                          {m}{cap ? `/${cap}` : ""}
+                        </td>
+                      );
+                    })()}
                   </tr>
                 );
               })}
@@ -180,7 +213,9 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
       <div className="flex flex-wrap gap-2">
         {openHere ? (
           <>
-            <Button variant="secondary" disabled={busy} onClick={() => toggleOpen(true)}>Lưu số bạn tối đa</Button>
+            <Button variant={fit !== (portal.pick_fit === true) || max !== savedMax ? "primary" : "secondary"} disabled={busy} onClick={() => toggleOpen(true)}>
+              {fit !== (portal.pick_fit === true) || max !== savedMax ? "Lưu cách chia mới" : "Lưu số bạn tối đa"}
+            </Button>
             <Button variant="danger" disabled={busy} onClick={() => toggleOpen(false)}><Lock size={16} aria-hidden /> Khoá chọn nhóm</Button>
           </>
         ) : (
@@ -193,8 +228,4 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
       </>)}
     </section>
   );
-}
-
-function lastName(e: Enrollment) {
-  return e.students.full_name.trim().split(/\s+/).at(-1) ?? "";
 }

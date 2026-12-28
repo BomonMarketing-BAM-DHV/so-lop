@@ -2827,3 +2827,37 @@ describe("0050: hoạt động chấm mức tham gia", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 50 }]);
   });
 });
+
+describe("0051: tối đa mỗi nhóm tự khớp sĩ số", () => {
+  let C = "";
+  const G: string[] = [];
+  const uid = async (mssv: string) => (await db.query<{ id: string }>(`select id from profiles where student_code = $1`, [mssv])).rows[0].id;
+  // 7 bạn chia 3 nhóm → 1 nhóm 3 bạn, 2 nhóm 2 bạn
+  const roster = Array.from({ length: 7 }, (_, i) => ({ mssv: `FT5100${i + 1}`, ho_ten: `Bạn Số ${i + 1}` }));
+  beforeAll(async () => {
+    await db.exec(sql("0051_nhom_tu_khop_si_so.sql"));
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK51') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'FT510', 'Tự khớp nhóm', 'FT5101', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify(roster)]);
+    for (const r of roster) await as(null, `select activate_student($1, $2, 'matkhau1')`, [r.mssv, r.ho_ten]);
+    await as(T1, `insert into class_groups (class_id, kind, name) values ($1, 'TT', 'Nhóm 1'), ($1, 'TT', 'Nhóm 2'), ($1, 'TT', 'Nhóm 3')`, [C]);
+    G.push(...(await as<{ id: string }>(T1, `select id from class_groups where class_id = $1 order by name`, [C])).map((r) => r.id));
+    await as(T1, `update classes set portal = portal || '{"open":true,"self_register":true,"pick_kind":"TT","pick_fit":true,"pick_max":3}' where id = $1`, [C]);
+  });
+
+  it("đủ suất nhóm lớn thì nhóm khác dừng ở số nhỏ; sinh viên xem được cách chia; phiên bản 51", async () => {
+    const pick = async (i: number, g: number) => as(await uid(roster[i].mssv), `select pick_my_group($1, $2) n`, [C, G[g]]);
+    expect(await as(await uid(roster[0].mssv), `select * from group_pick_fit($1)`, [C])).toEqual([{ n: 7, k: 3, big: 3, small: 2, n_big: 1 }]);
+    expect(await as(T2, `select * from group_pick_fit($1)`, [C])).toHaveLength(0);
+    await pick(0, 0); await pick(1, 0); await pick(2, 0); // Nhóm 1 lên 3 bạn (dùng suất nhóm lớn duy nhất)
+    await expect(pick(3, 0)).rejects.toThrow(/đủ 3 bạn/);
+    await pick(3, 1); await pick(4, 1);
+    await expect(pick(5, 1)).rejects.toThrow(/đủ 2 bạn \(lớp 7 bạn chia 3 nhóm\)/);
+    await pick(5, 2); await pick(6, 2);
+    expect(await as(T1, `select count(*)::int n from enrollments where class_id = $1 and tt_group_id is not null`, [C])).toEqual([{ n: 7 }]);
+    // tắt tự khớp: về pick_max chung như cũ
+    await as(T1, `update classes set portal = portal || '{"pick_fit":false}' where id = $1`, [C]);
+    await as(await uid(roster[6].mssv), `select pick_my_group($1, $2)`, [C, G[1]]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 51 }]);
+  });
+});
