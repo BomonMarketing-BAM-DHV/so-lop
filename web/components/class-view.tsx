@@ -37,6 +37,7 @@ import { withDefaults } from "@/lib/grading/config";
 import { Badge, Button, Card, cx, ErrorText, Spinner } from "./ui";
 import { CoverArt, CoverButton } from "./ui/cover";
 import { coverHint } from "@/lib/covers";
+import { byVnName } from "@/lib/vn-name";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
@@ -105,13 +106,15 @@ export function ClassView({ classId }: { classId: string }) {
     }
     return m;
   }, [classAtt.map, enrollments, attSource]);
-  const [svSort, setSvSort] = useState<"code" | "att-asc" | "att-desc">("code");
+  // Mặc định ABC theo tên (danh sách lớp đã xếp sẵn theo byVnName); bấm MSSV để xếp theo mã.
+  const [svSort, setSvSort] = useState<"name" | "code" | "att-asc" | "att-desc">("name");
   const svRows = useMemo(() => {
-    if (svSort === "code") return enrollments;
+    if (svSort === "name") return enrollments;
+    if (svSort === "code") return [...enrollments].sort(byCode);
     const dir = svSort === "att-asc" ? 1 : -1;
     return [...enrollments].sort((a, b) => {
       const x = attSortValue(attSummary.get(a.id)), y = attSortValue(attSummary.get(b.id));
-      if (x === y) return byCode(a, b);
+      if (x === y) return byVnName(a, b);
       if (!Number.isFinite(x)) return 1; // chưa có buổi nào: luôn ở cuối
       if (!Number.isFinite(y)) return -1;
       return (x - y) * dir;
@@ -142,7 +145,8 @@ export function ClassView({ classId }: { classId: string }) {
       .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, phone)")
       .eq("class_id", classId);
     if (error) return setErr(viError(error));
-    const list = (data as unknown as Enrollment[]).sort(byCode);
+    // Mọi tab của lớp (Sinh viên, Điểm danh, Bảng điểm…) dùng chung thứ tự này: ABC theo tên kiểu Việt Nam.
+    const list = (data as unknown as Enrollment[]).sort(byVnName);
     setEnrollments(list);
     return list;
   }, [classId]);
@@ -315,6 +319,7 @@ export function ClassView({ classId }: { classId: string }) {
                   <span className="text-slate-400">Sắp xếp</span>
                   <select value={svSort} onChange={(ev) => setSvSort(ev.target.value as typeof svSort)}
                     className="min-h-9 rounded-lg bg-white/[0.04] px-2 text-xs text-slate-100 ring-1 ring-inset ring-white/10">
+                    <option value="name">Tên (ABC)</option>
                     <option value="code">MSSV</option>
                     <option value="att-asc">Chuyên cần thấp trước</option>
                     <option value="att-desc">Chuyên cần cao trước</option>
@@ -358,11 +363,13 @@ export function ClassView({ classId }: { classId: string }) {
                     <th className="px-3 py-2">
                       <button type="button" onClick={() => setSvSort("code")} className={cx("inline-flex items-center gap-1", svSort === "code" && "text-slate-50")}>MSSV</button>
                     </th>
-                    <th className="px-3 py-2">Họ tên</th>
+                    <th className="px-3 py-2">
+                      <button type="button" onClick={() => setSvSort("name")} title="Xếp ABC theo tên" className={cx("inline-flex items-center gap-1", svSort === "name" && "text-slate-50")}>Họ tên</button>
+                    </th>
                     <th className="px-3 py-2">
                       <button type="button" title="Bấm để sắp xếp theo tỉ lệ có mặt"
-                        onClick={() => setSvSort((v) => (v === "att-asc" ? "att-desc" : v === "att-desc" ? "code" : "att-asc"))}
-                        className={cx("inline-flex items-center gap-1", svSort !== "code" && "text-slate-50")}>
+                        onClick={() => setSvSort((v) => (v === "att-asc" ? "att-desc" : v === "att-desc" ? "name" : "att-asc"))}
+                        className={cx("inline-flex items-center gap-1", svSort.startsWith("att") && "text-slate-50")}>
                         Chuyên cần
                         {svSort === "att-asc" ? <ArrowUp size={12} aria-label="thấp trước" /> : svSort === "att-desc" ? <ArrowDown size={12} aria-label="cao trước" /> : <ArrowUpDown size={12} className="opacity-60" aria-hidden />}
                       </button>
