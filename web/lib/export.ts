@@ -1,4 +1,4 @@
-// Xuất "Phiếu điểm GK–CK" ra Excel (LEGACY_LOGIC §8, bản rút gọn).
+// Xuất "Phiếu điểm quá trình – cuối kỳ" (28/12/2026: GK đổi tên thành điểm quá trình) ra Excel (LEGACY_LOGIC §8, bản rút gọn).
 // xlsx (~400 KB) chỉ tải khi bấm xuất, không nằm sẵn trong trang lớp.
 import { scoreInWords } from "./grading/words";
 import { todayVN } from "./schedule";
@@ -8,12 +8,12 @@ export type ExportRow = { mssv: string; name: string; ckGroup: string; gk: numbe
 export async function exportGradeSheet(opts: { courseName: string; sectionCode: string; semester: string; school: string; lecturer?: string; rows: ExportRow[] }) {
   const aoa: (string | number | null)[][] = [
     [opts.school.toUpperCase()],
-    ["PHIẾU ĐIỂM GIỮA KỲ – CUỐI KỲ"],
+    ["PHIẾU ĐIỂM QUÁ TRÌNH – CUỐI KỲ"],
     [`Học phần: ${opts.courseName}`],
     [`Mã lớp: ${opts.sectionCode}`, "", "", `Học kỳ: ${opts.semester}`],
     [`Giảng viên: ${opts.lecturer ?? ""}`],
     [],
-    ["STT", "MSSV", "Họ tên", "Nhóm tiểu luận", "GK (số)", "GK (chữ)", "CK (số)", "CK (chữ)", "Ghi chú"],
+    ["STT", "MSSV", "Họ tên", "Nhóm tiểu luận", "Điểm QT (số)", "Điểm QT (chữ)", "Điểm CK (số)", "Điểm CK (chữ)", "Ghi chú"],
     ...opts.rows.map((r, i) => [
       i + 1,
       r.mssv,

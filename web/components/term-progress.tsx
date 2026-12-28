@@ -34,7 +34,7 @@ export function TermProgressDialog({ semesterId, semesterName, onClose }: { seme
           ))}
         </div>
         <p className="text-xs text-slate-400">
-          {view === "start" ? "Mỗi lớp cần đủ các bước trước buổi học đầu tiên. Bấm ô chưa xong để làm ngay." : "Thứ tự: bảng điểm giữa kỳ + sổ lên lớp → nhập điểm hệ thống trường → nộp đề thi → chấm thi → nộp điểm cuối kỳ. Đánh dấu ở tab Tiến trình của từng lớp."}
+          {view === "start" ? "Mỗi lớp cần đủ các bước trước buổi học đầu tiên. Bấm ô chưa xong để làm ngay." : "Thứ tự: bảng điểm quá trình + sổ lên lớp → nhập điểm hệ thống trường → nộp đề thi → chấm thi → nộp điểm cuối kỳ. Đánh dấu ở tab Tiến trình của từng lớp."}
         </p>
         {view === "start" && (
           <p className="text-xs text-slate-300">Lớp chưa có trong Sổ lớp? <Link href="/bo-mon?tab=hoc-ky" className="text-cyan-300 hover:underline">Tạo hàng loạt từ phân công bộ môn →</Link></p>

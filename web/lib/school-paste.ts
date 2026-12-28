@@ -8,10 +8,10 @@ export const SCORE_LABEL: Record<ScoreKey, string> = {
   tx: "TX (chuyên cần)",
   tt: "TT (thuyết trình)",
   bt: "BT (bài tập)",
-  gk: "Giữa kỳ (GK)",
-  ck: "Cuối kỳ (CK)",
+  gk: "Điểm quá trình (QT)",
+  ck: "Điểm cuối kỳ (CK)",
 };
-export const SCORE_SHORT: Record<ScoreKey, string> = { tx: "TX", tt: "TT", bt: "BT", gk: "GK", ck: "CK" };
+export const SCORE_SHORT: Record<ScoreKey, string> = { tx: "TX", tt: "TT", bt: "BT", gk: "QT", ck: "CK" };
 
 /** Số liệu của một sinh viên trong lớp, lấy từ Bảng điểm. */
 export type ClassScore = {

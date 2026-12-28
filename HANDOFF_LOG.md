@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-28 · Claude B — Màu điểm danh, hoạt động chấm mức tham gia, điểm quá trình (0050)
+- Thầy Kiên: điểm danh Nghỉ không phép đỏ, Nghỉ có phép cam, Đi trễ/về sớm vàng, Có mặt xanh dương; tab Bài tập tạo "Bài tập / Hoạt động" có đề bài, chọn "Không cần nộp bài" thì chấm mức Có tham gia / Tích cực / Đỉnh (áp cho lớp thầy Hải); đổi "điểm giữa kỳ" thành "điểm quá trình".
+- Màu chuẩn áp khi đọc mẫu (không sửa dữ liệu). Mẫu lớp thầy Hải (2 điểm danh + 2 hoạt động) tự hiện mức "Có tham gia / Tích cực / Đỉnh". Thêm màu Cam, Vàng.
+- `0050_muc_tham_gia.sql` + `nang-cap/2026-12-28-muc-tham-gia.sql`: **chưa chạy trên Supabase thật**, chờ thầy.
+- Kiểm thử: `tests/participation.test.ts`, khối 0050 trong `tests/db.test.ts`, cập nhật `tracker` / `att-requests` / `school-paste`. Chưa bấm thử trên trình duyệt (xem bản xem trước Vercel).
+
 ## 2026-12-24 · Claude B — Điểm danh nhiều cột canh thẳng hàng (không có SQL)
 - Thầy Kiên (lớp Quản trị thương hiệu của thầy Hải, mẫu 2 điểm danh + 2 hoạt động + ghi chú): màn 1 buổi rối, các nút không thẳng hàng. Thầy chốt: giữ nút chữ, Điểm danh 1 / 2 xếp 2 dòng, Hoạt động 1 / 2 xếp 2 dòng ở khối kế bên, Ghi chú bên phải.
 - `components/att-session.tsx`: mẫu nhiều cột gom cột theo loại (trạng thái / mức / ghi chú) thành khối xếp chồng; từ màn hình sm nhãn rộng 4.5rem, nút trạng thái 7rem, nút mức 6.25rem, mỗi dòng của khối rộng = nhãn + số lựa chọn nhiều nhất trong khối → nút thẳng hàng tuyệt đối giữa các bạn. Mẫu 1 cột giữ như cũ; điện thoại giữ như cũ.

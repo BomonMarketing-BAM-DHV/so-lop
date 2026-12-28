@@ -115,7 +115,7 @@ export function ProgressTab({ cls, enrollments, grades, go, onPortalOpen }: {
 
         <div className="mb-3 space-y-1 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm">
           <div className="font-medium text-slate-100">Kiểm tra trước khi nộp</div>
-          <div className={noGk ? "text-amber-200" : "text-emerald-300"}>{noGk ? `${noGk} sinh viên chưa có điểm giữa kỳ` : "Đủ điểm giữa kỳ"}</div>
+          <div className={noGk ? "text-amber-200" : "text-emerald-300"}>{noGk ? `${noGk} sinh viên chưa có điểm quá trình` : "Đủ điểm quá trình"}</div>
           {disputed > 0 && <div className="text-amber-200">{disputed} khiếu nại điểm chưa trả lời (tab Xác nhận điểm)</div>}
           {cls.portal?.confirm !== true && <div className="text-slate-400">Có thể mở cho sinh viên xác nhận điểm trước khi nộp (Cài đặt → Cổng sinh viên).</div>}
           <div className="flex flex-wrap gap-2 pt-1">
