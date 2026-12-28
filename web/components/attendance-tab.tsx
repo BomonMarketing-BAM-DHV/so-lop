@@ -249,8 +249,8 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
           </Card>
 
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone="green">{present} có mặt</Badge>
             <Badge tone={marked - present ? "rose" : "slate"}>{marked - present} vắng</Badge>
+            <Badge tone="blue">{present} có mặt</Badge>
             {enrollments.length - marked > 0 && <Badge tone="amber">{enrollments.length - marked} chưa điểm danh</Badge>}
             <label className="flex items-center gap-1.5 text-slate-300">
               <input type="checkbox" checked={onlyUnmarked} onChange={(e) => setOnlyUnmarked(e.target.checked)} className="h-4 w-4 accent-amber-400" /> Chỉ bạn chưa điểm danh
@@ -315,16 +315,6 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
                         <td className="px-2 py-1">
                           <div className="flex items-center justify-center gap-1">
                             <button
-                              onClick={() => mark([e], m?.present ? null : true)}
-                              aria-pressed={m?.present === true}
-                              className={cx(
-                                "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors",
-                                m?.present ? "bg-blue-500/25 text-blue-100 ring-blue-300/50" : "text-slate-300 ring-white/15 hover:bg-white/[0.06]",
-                              )}
-                            >
-                              <UserCheck size={14} /> Có mặt
-                            </button>
-                            <button
                               onClick={() => mark([e], m && !m.present ? null : false)}
                               aria-pressed={m?.present === false}
                               className={cx(
@@ -333,6 +323,16 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
                               )}
                             >
                               <UserX size={14} /> Vắng
+                            </button>
+                            <button
+                              onClick={() => mark([e], m?.present ? null : true)}
+                              aria-pressed={m?.present === true}
+                              className={cx(
+                                "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors",
+                                m?.present ? "bg-blue-500/25 text-blue-100 ring-blue-300/50" : "text-slate-300 ring-white/15 hover:bg-white/[0.06]",
+                              )}
+                            >
+                              <UserCheck size={14} /> Có mặt
                             </button>
                             {m?.source === "qr" && m.present && <Badge tone="cyan">QR</Badge>}
                           </div>

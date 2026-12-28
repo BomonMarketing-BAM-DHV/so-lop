@@ -98,7 +98,7 @@ export function StudentAttendance({ cls }: { cls: MyClass }) {
               {!r.counted && <span className="ml-2 text-xs text-slate-500">(không tính)</span>}
             </span>
             {r.present ? (
-              <Badge tone="green">Có mặt{r.source === "qr" && " (QR)"}</Badge>
+              <Badge tone="blue">Có mặt{r.source === "qr" && " (QR)"}</Badge>
             ) : r.present === false ? (
               <Badge tone="rose">Vắng</Badge>
             ) : r.date && r.date < today ? (

@@ -10,7 +10,7 @@ import { dmy, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import {
-  attCols, attendanceToMark, cleanTracker, COLOR_CLS, standardAttColor, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf, setAttCount, shortLabel,
+  attCols, attendanceToMark, cleanTracker, COLOR_CLS, presentOption, standardAttColor, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf, setAttCount, shortLabel,
   TRACKER_COLORS, TRACKER_PRESETS, trackerSheet, type MarkMap, type TrackerCol, type TrackerColor, type TrackerConfig, type TrackerKind,
 } from "@/lib/tracker";
 import type { ClassRow, Enrollment } from "@/lib/types";
@@ -220,7 +220,7 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
 
   const shownSessions = sel === "all" ? sessions : sessions.filter((s) => s.id === sel);
   const hasReqOpt = att.some((c) => c.options?.some((o) => reqKindOfLabel(o.label)));
-  const firstPresent = (c: TrackerCol) => c.options!.find((o) => o.present) ?? c.options![0];
+  const firstPresent = (c: TrackerCol) => presentOption(c) ?? c.options![0];
 
   return (
     <div className="space-y-3">

@@ -8,7 +8,7 @@
 // nên từ màn hình sm trở lên các nút thẳng hàng tuyệt đối giữa các bạn.
 import { CheckCheck, Search } from "lucide-react";
 import { useMemo, useState, type CSSProperties } from "react";
-import { attCols, COLOR_CLS, markKey, NOTE_MAX, optionOf, shortLabel as short, type MarkMap, type TrackerCol, type TrackerConfig } from "@/lib/tracker";
+import { attCols, COLOR_CLS, markKey, NOTE_MAX, optionOf, presentOption, shortLabel as short, type MarkMap, type TrackerCol, type TrackerConfig } from "@/lib/tracker";
 import type { Enrollment } from "@/lib/types";
 import type { SessionRow } from "./attendance-tab";
 import { Button, Card, cx, Input } from "./ui";
@@ -70,7 +70,7 @@ export function SessionSheet({ cfg, session, enrollments, marks, qrSrc, reqs, ab
     return out;
   }, [cfg.cols]);
 
-  const firstPresent = (c: TrackerCol) => c.options!.find((o) => o.present) ?? c.options![0];
+  const firstPresent = (c: TrackerCol) => presentOption(c) ?? c.options![0];
   const rest = (c: TrackerCol) => enrollments.filter((e) => !marks.has(markKey(sid, e.id, c.id)));
 
   return (
