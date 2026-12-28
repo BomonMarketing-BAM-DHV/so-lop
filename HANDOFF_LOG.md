@@ -2,6 +2,14 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-28 · Claude B — Đi thử GV + SV, Cổng SV có "Việc cần làm" (không có SQL)
+- Thầy Kiên: "đóng vai cả giảng viên + sinh viên, tối ưu hoá các hoạt động trên sổ lớp". Bấm thử bằng Chromium trên Supabase local với lớp mẫu (không có dữ liệu thật).
+- Cổng SV (`student-todo.tsx`): thẻ Việc cần làm đầu lớp (chưa chọn nhóm khi lớp mở tự chọn; bài chưa nộp còn nộp được, gần hạn trước, trong 2 ngày tô cam), bấm là nhảy tới mục. Bấm là mở mục và cuộn tới thanh mục.
+- Điểm danh SV (`attLabel`): Nghỉ không phép đỏ / Nghỉ có phép cam / Đi trễ, về sớm vàng / Có mặt xanh dương (có phép, trễ, sớm lấy từ đơn đã duyệt vì SV không đọc được `tracker_marks`), dải đếm 4 ô.
+- Bài nhóm mà SV chưa có nhóm: báo trước, ẩn nút nộp (trước đây bấm nộp mới báo lỗi). Mục Nhóm: không hiện thẻ nhóm trống thừa.
+- `/sv/qr`: mã hết hạn (thường do đăng nhập / kích hoạt lâu hơn 1 phút) thì có nút quét lại ngay.
+- Bài nhóm phía GV và nút "Còn lại nghỉ không phép" ở PR riêng (xem mô tả PR).
+
 ## 2026-12-28 · Claude B — Màu điểm danh, hoạt động chấm mức tham gia, điểm quá trình (0050)
 - Thầy Kiên: điểm danh Nghỉ không phép đỏ, Nghỉ có phép cam, Đi trễ/về sớm vàng, Có mặt xanh dương; tab Bài tập tạo "Bài tập / Hoạt động" có đề bài, chọn "Không cần nộp bài" thì chấm mức Có tham gia / Tích cực / Đỉnh (áp cho lớp thầy Hải); đổi "điểm giữa kỳ" thành "điểm quá trình".
 - Màu chuẩn áp khi đọc mẫu (không sửa dữ liệu). Mẫu lớp thầy Hải (2 điểm danh + 2 hoạt động) tự hiện mức "Có tham gia / Tích cực / Đỉnh". Thêm màu Cam, Vàng.

@@ -6,6 +6,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
 import { Card, cx, ErrorText, Spinner } from "../ui";
 import { QrScanButton } from "./qr-scan";
+import { StudentTodo } from "./student-todo";
 import { StudentAssignments } from "./student-assignments";
 import { StudentMaterials } from "./student-materials";
 import { StudentNews, StudentSchedule } from "./student-news";
@@ -139,6 +140,7 @@ function ClassPanel({ cls, mssv, hostClass }: { cls: MyClass; mssv: string; host
       ) : (
         <>
           {cls.portal?.qr === true && <QrScanButton />}
+          <StudentTodo cls={cls} onOpen={setTab} />
           <nav className="mirror grid grid-cols-4 gap-1 rounded-2xl p-1 sm:flex" aria-label="Mục của lớp">
             {sections.map(({ k, label, icon: Icon }) => (
               <button
