@@ -20,6 +20,7 @@ import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Spinn
 import { parseMarks, parseRubric, type Marks, type Rubric } from "@/lib/rubric";
 import { isMissingObject } from "@/lib/system-status";
 import { LEVELS, PARTICIPATION_SQL } from "@/lib/participation";
+import { groupKeyOf, groupProgress } from "@/lib/group-progress";
 import { COLOR_CLS } from "@/lib/tracker";
 import type { GradeTarget } from "./rubric";
 
@@ -118,6 +119,8 @@ export function AttachmentList({ files, onError, className }: { files: FileRef[]
 export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow; enrollments: Enrollment[]; onChanged: () => void }) {
   const [list, setList] = useState<Assignment[]>([]);
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
+  // Ai đã nộp từng bài (để bài nhóm đếm theo nhóm)
+  const [subIds, setSubIds] = useState<Map<string, Set<string>>>(new Map());
   const [sel, setSel] = useState<string>("");
   const [edit, setEdit] = useState<Assignment | "new" | null>(null);
   const [err, setErr] = useState("");
@@ -137,13 +140,18 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
     setList(l);
     if (l.length) {
       // lớp đông nhiều bài có thể quá 1000 dòng: đọc theo trang để số "đã nộp" đúng
-      const { data: sd, error: e2 } = await fetchAllRows<{ assignment_id: string }>(() =>
+      const { data: sd, error: e2 } = await fetchAllRows<{ assignment_id: string; enrollment_id: string }>(() =>
         sb().from("submissions").select("assignment_id, enrollment_id").eq("submitted", true).in("assignment_id", l.map((a) => a.id)).order("assignment_id").order("enrollment_id"),
       );
       if (e2) setErr(viError(e2));
       const m = new Map<string, number>();
-      for (const s of sd) m.set(s.assignment_id, (m.get(s.assignment_id) ?? 0) + 1);
+      const who = new Map<string, Set<string>>();
+      for (const s of sd) {
+        m.set(s.assignment_id, (m.get(s.assignment_id) ?? 0) + 1);
+        who.set(s.assignment_id, (who.get(s.assignment_id) ?? new Set()).add(s.enrollment_id));
+      }
       setCounts(m);
+      setSubIds(who);
       if (part.size) {
         const { data: ld } = await fetchAllRows<{ assignment_id: string }>(() =>
           sb().from("submissions").select("assignment_id, enrollment_id").not("level", "is", null).in("assignment_id", [...part]).order("assignment_id").order("enrollment_id"),
@@ -226,7 +234,10 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
                 </div>
                 <div className="mt-3 flex items-center gap-1">
                   <span className="mr-auto text-sm tabular-nums text-slate-200">
-                    {a.participation ? <><b className="text-emerald-300">{rated.get(a.id) ?? 0}</b> / {enrollments.length} đã chấm mức</> : a.mode === "offline" ? "Nhập điểm trên bảng" : <><b className="text-emerald-300">{c}</b> / {enrollments.length} đã nộp</>}
+                    {a.participation ? <><b className="text-emerald-300">{rated.get(a.id) ?? 0}</b> / {enrollments.length} đã chấm mức</> : a.mode === "offline" ? "Nhập điểm trên bảng" : (() => {
+                      const gp = groupProgress(a.kind, enrollments, subIds.get(a.id) ?? new Set());
+                      return gp ? <><b className="text-emerald-300">{gp.done}</b> / {gp.total} nhóm đã nộp</> : <><b className="text-emerald-300">{c}</b> / {enrollments.length} đã nộp</>;
+                    })()}
                   </span>
                   <Button variant="ghost" className="px-2 py-1" aria-label={a.published ? `Ẩn ${a.title}` : `Công bố ${a.title}`} title={a.published ? "Ẩn khỏi sinh viên" : "Công bố cho sinh viên"} onClick={(e) => { e.stopPropagation(); togglePublish(a); }}>
                     {a.published ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -564,7 +575,10 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
   const [view, setView] = useState<{ e: Enrollment; s: Sub } | null>(null);
   const [filter, setFilter] = useState<"all" | "done" | "missing" | "late">("all");
   const [err, setErr] = useState("");
-  const groupKey = a.kind === "group_mid" ? "tt_group_id" : a.kind === "group_final" ? "ck_group_id" : null;
+  const groupKey = groupKeyOf(a.kind);
+  // Bài nhóm: mặc định xem mỗi nhóm một dòng (tên nhóm, thành viên, bài / câu trả lời của nhóm), bấm để xem từng bạn.
+  const [byGroup, setByGroup] = useState(!!groupKey);
+  const [gnames, setGnames] = useState<Map<string, string>>(new Map());
   // Rubric (0047): đọc riêng để lớp chưa chạy file SQL vẫn mở được bài như cũ.
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [rubricSql, setRubricSql] = useState<"loading" | "ok" | "missing">("loading");
@@ -573,6 +587,10 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
   const [grading, setGrading] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (groupKey) {
+      sb().from("class_groups").select("id, name").eq("class_id", a.class_id).eq("kind", groupKey === "tt_group_id" ? "TT" : "CK")
+        .then(({ data }) => setGnames(new Map(((data ?? []) as { id: string; name: string }[]).map((g) => [g.id, g.name]))));
+    }
     const [v, rb, mk] = await Promise.all([
       sb().from("v_submissions").select("*").eq("assignment_id", a.id),
       sb().from("assignments").select("rubric").eq("id", a.id).maybeSingle(),
@@ -586,7 +604,7 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
       setRubric(parseRubric((rb.data as { rubric: unknown } | null)?.rubric));
     }
     if (!mk.error) setMarks(new Map((mk.data as { enrollment_id: string; rubric_marks: unknown }[]).map((x) => [x.enrollment_id, parseMarks(x.rubric_marks)])));
-  }, [a.id]);
+  }, [a.id, a.class_id, groupKey]);
   useEffect(() => {
     Promise.resolve().then(load);
   }, [load]);
@@ -643,6 +661,30 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
     });
   }, [enrollments, subs, filter]);
 
+  // Mỗi nhóm một dòng; bạn chưa có nhóm đứng riêng ở cuối. Dòng nhóm lấy bài của bạn đã nộp (cả nhóm như nhau).
+  const groupRows = useMemo(() => {
+    if (!groupKey) return [];
+    const m = new Map<string, Enrollment[]>();
+    const loose: Enrollment[] = [];
+    for (const e of enrollments) {
+      const g = e[groupKey];
+      if (g) m.set(g, [...(m.get(g) ?? []), e]);
+      else loose.push(e);
+    }
+    const out = [...m.entries()].map(([gid, members]) => {
+      const rep = members.find((x) => subs.get(x.id)?.submitted) ?? members[0];
+      return { key: gid, name: gnames.get(gid) ?? "Nhóm", members, rep, sub: subs.get(rep.id) };
+    }).sort((x, y) => x.name.localeCompare(y.name, "vi", { numeric: true }));
+    for (const e of loose) out.push({ key: e.id, name: "Chưa có nhóm", members: [e], rep: e, sub: subs.get(e.id) });
+    return out.filter((g) => {
+      if (filter === "done") return g.sub?.submitted;
+      if (filter === "missing") return !g.sub?.submitted;
+      if (filter === "late") return g.sub?.timeliness === "Nộp trễ";
+      return true;
+    });
+  }, [groupKey, enrollments, subs, gnames, filter]);
+  const gp = groupProgress(a.kind, enrollments, new Set(enrollments.filter((e) => subs.get(e.id)?.submitted).map((e) => e.id)));
+
   const gradeList: GradeTarget[] = rows.map((e) => {
     const s = subs.get(e.id);
     return {
@@ -688,12 +730,22 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
           </Button>
         </div>
         <div className="flex flex-wrap gap-1" role="tablist" aria-label="Lọc bài nộp">
-          {([
+          {groupKey && (
+            <button type="button" onClick={() => setByGroup((v) => !v)} className="mr-1 rounded-lg px-2.5 py-1 text-xs text-cyan-300 ring-1 ring-inset ring-cyan-300/30 hover:bg-white/[0.06]">
+              {byGroup ? "Xem từng bạn" : "Xem theo nhóm"}
+            </button>
+          )}
+          {(byGroup && gp ? ([
+            ["all", `Tất cả ${gp.total} nhóm`],
+            ["done", `Đã nộp ${gp.done}`],
+            ["missing", `Chưa nộp ${gp.total - gp.done}`],
+            ["late", `Nộp trễ ${new Set(enrollments.filter((e) => subs.get(e.id)?.timeliness === "Nộp trễ").map((e) => e[groupKey!])).size}`],
+          ] as const) : ([
             ["all", `Tất cả ${enrollments.length}`],
             ["done", `Đã nộp ${done}`],
             ["missing", `Chưa nộp ${enrollments.length - done}`],
             ["late", `Nộp trễ ${late}`],
-          ] as const).map(([k, label]) => (
+          ] as const)).map(([k, label]) => (
             <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} className={cx("rounded-lg px-2.5 py-1 text-xs", filter === k ? "bg-violet-500/30 text-violet-50 ring-1 ring-violet-300/40" : "text-slate-200 hover:bg-white/[0.06]")}>
               {label}
             </button>
@@ -701,6 +753,80 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
         </div>
       </div>
       {err && <div className="px-4 pt-3"><ErrorText>{err}</ErrorText></div>}
+      {byGroup && groupKey ? (
+        <div className="max-h-[65dvh] overflow-auto">
+          {gp && gp.noGroup > 0 && (
+            <p className="border-b border-white/10 bg-amber-500/[0.06] px-4 py-2 text-xs text-amber-200">
+              {gp.noGroup} bạn chưa có nhóm nên chưa nộp được bài này (xếp nhóm ở Sinh viên &amp; nhóm → Nhóm).
+            </p>
+          )}
+          <table className="w-full min-w-[44rem] text-sm">
+            <thead className="sticky top-0 z-10 bg-galaxy-panel text-left text-xs text-slate-300">
+              <tr>
+                <th className="px-3 py-2">Nhóm</th>
+                <th className="px-3 py-2">{online ? "Trạng thái" : "Đã nộp"}</th>
+                {online && <th className="px-3 py-2">{a.mode === "form" ? "Câu trả lời" : "Bài nộp"}</th>}
+                <th className="w-20 px-3 py-2 text-right">Điểm ✎</th>
+                <th className="min-w-48 px-3 py-2">Nhận xét ✎</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groupRows.map((g, i) => {
+                const s = g.sub;
+                return (
+                  <tr key={g.key} className="border-t border-white/[0.06] align-top">
+                    <td className="px-3 py-2">
+                      <button className="text-left font-medium text-slate-50 hover:text-cyan-200 hover:underline" onClick={() => setGrading(g.rep.id)} title="Mở hộp chấm bài của nhóm">
+                        {g.name}
+                      </button>
+                      <div className="mt-0.5 max-w-64 text-xs leading-snug text-slate-400">{g.members.map((m) => m.students.full_name).join(", ")}</div>
+                    </td>
+                    <td className="px-3 py-2">
+                      {online ? (
+                        s?.submitted && s.submitted_at ? (
+                          <div className="flex flex-col items-start gap-0.5">
+                            <Badge tone={s.timeliness === "Nộp trễ" ? "amber" : "green"}>{s.timeliness}{s.timeliness === "Nộp trễ" && ` ${s.days_late} ngày`}</Badge>
+                            <span className="text-[11px] tabular-nums text-slate-400">{vnDateTime(s.submitted_at)}{s.submit_count > 1 && ` · ${s.submit_count} lần`}</span>
+                          </div>
+                        ) : g.name === "Chưa có nhóm" ? <Badge tone="amber">Chưa có nhóm</Badge> : <Badge tone="rose">Chưa nộp</Badge>
+                      ) : (
+                        <label className="flex items-center gap-2 text-xs text-slate-300">
+                          <input type="checkbox" checked={!!s?.submitted} onChange={(ev) => save(g.rep, { submitted: ev.target.checked })} className="h-4 w-4 accent-cyan-400" aria-label={`Đã nộp: ${g.name}`} />
+                          {s?.submitted ? "Đã nộp" : "Chưa"}
+                        </label>
+                      )}
+                    </td>
+                    {online && (
+                      <td className="px-3 py-2">
+                        {a.mode === "file" ? (
+                          <div className="flex flex-col gap-0.5">
+                            {(s?.files ?? []).map((f) => (
+                              <button key={f.path} onClick={() => openFile(f).catch((x) => setErr(viError(x)))} className="inline-flex max-w-64 items-center gap-1 truncate text-left text-xs text-cyan-300 hover:underline" title={f.name}>
+                                <Paperclip size={12} className="shrink-0" /> <span className="truncate">{f.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : s?.form_answers ? (
+                          <InlineAnswers schema={a.form_schema ?? []} answers={s.form_answers} onMore={() => setView({ e: g.rep, s })} />
+                        ) : null}
+                      </td>
+                    )}
+                    <td className="bg-cyan-400/[0.04] px-0.5 py-1">
+                      <CellInput id={`g${i}:score`} label={`Điểm ${g.name}`} placeholder="—" value={s?.score == null ? "" : fmt(s.score, 2)} onCommit={(v) => saveScore(g.rep, v)} />
+                    </td>
+                    <td className="px-0.5 py-1">
+                      <CellInput id={`g${i}:fb`} align="left" label={`Nhận xét ${g.name}`} placeholder="Nhận xét…" value={s?.feedback ?? ""} onCommit={(v) => save(g.rep, { feedback: v.trim() || null })} />
+                    </td>
+                  </tr>
+                );
+              })}
+              {groupRows.length === 0 && (
+                <tr><td colSpan={5} className="p-6 text-center text-slate-400">Không có nhóm nào ở mục này.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
       <div className="max-h-[65dvh] overflow-auto">
         <table className="w-full min-w-[44rem] text-sm">
           <thead className="sticky top-0 z-10 bg-galaxy-panel text-left text-xs text-slate-300">
@@ -789,6 +915,7 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
           </tbody>
         </table>
       </div>
+      )}
       <p className="border-t border-white/10 px-4 py-2 text-xs text-slate-400">
         <Upload size={12} className="mr-1 inline" aria-hidden />
         Bấm tên file để mở (link có hiệu lực 5 phút). {groupKey && "Bài nhóm: điểm và nhận xét nhập cho một bạn sẽ áp cho cả nhóm. "}
@@ -835,5 +962,23 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
         </Dialog>
       )}
     </Card>
+  );
+}
+
+/** Câu trả lời form ngay trên dòng (tối đa 3 câu, mỗi câu 1 dòng); bấm "Xem đủ" để mở hộp đầy đủ. */
+function InlineAnswers({ schema, answers, onMore }: { schema: Question[]; answers: Answers; onMore: () => void }) {
+  const lines = schema.map((q) => {
+    const v = answers[q.id];
+    return { q, text: v == null || v === "" ? "—" : Array.isArray(v) ? v.join(", ") : String(v) };
+  });
+  return (
+    <div className="max-w-80 space-y-0.5 text-xs">
+      {lines.slice(0, 3).map(({ q, text }) => (
+        <div key={q.id} className="truncate" title={`${q.label}: ${text}`}>
+          <span className="text-slate-400">{q.label}: </span><span className="text-slate-50">{text}</span>
+        </div>
+      ))}
+      <button type="button" onClick={onMore} className="text-cyan-300 hover:underline">{lines.length > 3 ? `Xem đủ ${lines.length} câu` : "Xem đủ"}</button>
+    </div>
   );
 }

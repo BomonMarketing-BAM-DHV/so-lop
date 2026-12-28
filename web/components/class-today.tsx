@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { groupKeyOf, groupProgress } from "@/lib/group-progress";
 import { dueIn, vnDateTime } from "@/lib/datetime";
 import { dmy, slotText, todayVN, weekdayOf } from "@/lib/schedule";
 import { pickSession } from "@/lib/class-nav";
@@ -28,7 +29,7 @@ type Sess = SessionRow & {
   period_to?: number | null;
 };
 type TGroup = { id: string; kind: "TT" | "CK"; name: string; topic: string | null; present_session: number | null; leader_id: string | null; detail: Record<string, unknown> | null };
-type Asg = { id: string; no: number; title: string; due_at: string | null; published: boolean; mode: string };
+type Asg = { id: string; no: number; title: string; due_at: string | null; published: boolean; mode: string; kind: string };
 type TodayRow = { kind: "unmarked" | "request" | "ungraded" | "dispute"; class_id: string; n: number };
 
 const DAY_NAMES = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -47,6 +48,7 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
   const [groups, setGroups] = useState<TGroup[]>([]);
   const [asgs, setAsgs] = useState<Asg[]>([]);
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
+  const [who, setWho] = useState<Map<string, Set<string>>>(new Map()); // bài nhóm: ai đã nộp
   const [todo, setTodo] = useState<TodayRow[]>([]);
   const [pinned, setPinned] = useState<{ body: string } | null>(null);
   const [sel, setSel] = useState<number | null>(null);
@@ -61,7 +63,7 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
     const [s, g, a, p, t] = await Promise.all([
       c.from("sessions").select("*").eq("class_id", cls.id).order("no"),
       c.from("class_groups").select("id, kind, name, topic, present_session, leader_id, detail").eq("class_id", cls.id),
-      c.from("assignments").select("id, no, title, due_at, published, mode").eq("class_id", cls.id).order("no"),
+      c.from("assignments").select("id, no, title, due_at, published, mode, kind").eq("class_id", cls.id).order("no"),
       c.from("class_posts").select("body").eq("class_id", cls.id).eq("pinned", true).order("created_at", { ascending: false }).limit(1),
       c.rpc("my_today"),
     ]);
@@ -77,9 +79,12 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
     setSel((cur) => cur ?? pickSession(ss, today));
     // Số bài đã nộp của các bài đang mở (thường chỉ vài bài): đếm từng bài cho nhẹ
     const open = list.filter((x) => isOpen(x));
-    const res = await Promise.all(open.map((x) =>
-      c.from("submissions").select("assignment_id", { count: "exact", head: true }).eq("assignment_id", x.id).eq("submitted", true)));
+    // Bài cá nhân: đếm số bạn; bài nhóm: cần biết ai đã nộp để đếm theo nhóm.
+    const res = await Promise.all(open.map((x) => groupKeyOf(x.kind)
+      ? c.from("submissions").select("enrollment_id").eq("assignment_id", x.id).eq("submitted", true)
+      : c.from("submissions").select("assignment_id", { count: "exact", head: true }).eq("assignment_id", x.id).eq("submitted", true)));
     setCounts(new Map(open.map((x, i) => [x.id, res[i].count ?? 0])));
+    setWho(new Map(open.flatMap((x, i) => groupKeyOf(x.kind) ? [[x.id, new Set(((res[i].data ?? []) as { enrollment_id: string }[]).map((r) => r.enrollment_id))] as const] : [])));
   }, [cls.id, today]);
 
   useEffect(() => {
@@ -249,13 +254,15 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
             <ul className="space-y-2">
               {openAsg.map((a) => {
                 const d = dueIn(a.due_at, now);
-                const done = counts.get(a.id) ?? 0;
+                const gp = groupProgress(a.kind, enrollments, who.get(a.id) ?? new Set());
+                const done = gp ? gp.done : counts.get(a.id) ?? 0;
+                const total = gp ? gp.total : enrollments.length;
                 return (
                   <li key={a.id}>
                     <button type="button" onClick={() => go("bai-tap")} className="tap w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-left hover:border-[#0f766e]/50 hover:bg-[#0f766e]/[0.04]">
                       <div className="flex items-start gap-2">
                         <span className="min-w-0 flex-1 font-medium text-slate-50">{a.title}</span>
-                        {a.mode !== "offline" && <span className="shrink-0 text-sm tabular-nums text-slate-200">{done}/{total} đã nộp</span>}
+                        {a.mode !== "offline" && <span className="shrink-0 text-sm tabular-nums text-slate-200">{done}/{total}{gp ? " nhóm" : ""} đã nộp</span>}
                       </div>
                       <div className="mt-0.5 text-xs text-slate-400">
                         {a.due_at ? <>Hạn {vnDateTime(a.due_at)}{d && <span className={cx("ml-1", d.late ? "text-rose-300" : "text-amber-200")}>({d.text})</span>}</> : "Không có hạn"}
