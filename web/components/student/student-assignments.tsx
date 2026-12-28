@@ -44,15 +44,19 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
   const [part, setPart] = useState<Set<string>>(new Set());
   const [levels, setLevels] = useState<Map<string, Level>>(new Map());
   const [err, setErr] = useState("");
+  // Nhóm hiện tại của mình (đọc mới, vì có thể vừa chọn nhóm ở mục Nhóm): bài nhóm cần có nhóm mới nộp được.
+  const [myGroups, setMyGroups] = useState<{ tt_group_id: string | null; ck_group_id: string | null } | null>(null);
   // Thứ tự xếp một lần khi mở (chưa nộp lên đầu); nộp xong thẻ đứng yên để sinh viên thấy ngay dòng "Đã nộp lúc…".
   const [order, setOrder] = useState<Map<string, number> | null>(null);
 
   const load = useCallback(async () => {
-    const [a, s] = await Promise.all([
+    const [a, s, g] = await Promise.all([
       sb().from("assignments").select(ASG_COLS).eq("class_id", cls.class_id).order("due_at", { ascending: true, nullsFirst: false }),
       sb().from("v_submissions").select("assignment_id, submitted, submitted_at, submit_count, files, form_answers, score, final_score, feedback, timeliness, days_late").eq("class_id", cls.class_id).eq("enrollment_id", cls.enrollment_id),
+      sb().from("enrollments").select("tt_group_id, ck_group_id").eq("id", cls.enrollment_id).maybeSingle(),
     ]);
     if (a.error || s.error) return setErr(viError(a.error ?? s.error));
+    setMyGroups(g.error ? null : (g.data as { tt_group_id: string | null; ck_group_id: string | null } | null));
     Promise.all([
       sb().from("assignments").select("id, rubric").eq("class_id", cls.class_id).not("rubric", "is", null),
       sb().from("submissions").select("assignment_id, rubric_marks").eq("enrollment_id", cls.enrollment_id).not("rubric_marks", "is", null),
@@ -106,13 +110,14 @@ export function StudentAssignments({ cls, mssv }: { cls: MyClass; mssv: string }
   return (
     <div className="space-y-3">
       {sorted.map((a) => (
-        <AssignmentCard key={a.id} a={part.has(a.id) ? { ...a, participation: true } : a} level={levels.get(a.id) ?? null} sub={subs.get(a.id)} cls={cls} mssv={mssv} showScore={cls.portal?.show_grades === true} onDone={load} rubric={rubrics.get(a.id)} marks={marks.get(a.id)} />
+        <AssignmentCard key={a.id} a={part.has(a.id) ? { ...a, participation: true } : a} level={levels.get(a.id) ?? null}
+          noGroup={!!myGroups && ((a.kind === "group_mid" && !myGroups.tt_group_id) || (a.kind === "group_final" && !myGroups.ck_group_id))} sub={subs.get(a.id)} cls={cls} mssv={mssv} showScore={cls.portal?.show_grades === true} onDone={load} rubric={rubrics.get(a.id)} marks={marks.get(a.id)} />
       ))}
     </div>
   );
 }
 
-function AssignmentCard({ a, level, sub, cls, mssv, showScore, onDone, rubric, marks }: { a: Assignment; level: Level | null; sub?: MySub; cls: MyClass; mssv: string; showScore: boolean; onDone: () => Promise<void>; rubric?: Rubric; marks?: Marks }) {
+function AssignmentCard({ a, level, noGroup, sub, cls, mssv, showScore, onDone, rubric, marks }: { a: Assignment; level: Level | null; noGroup: boolean; sub?: MySub; cls: MyClass; mssv: string; showScore: boolean; onDone: () => Promise<void>; rubric?: Rubric; marks?: Marks }) {
   const [open, setOpen] = useState(!sub?.submitted);
   // "replace" = Nộp bài / Nộp lại (thay bài cũ); "append" = Nộp bổ sung (0044, giữ file cũ, không đổi giờ nộp).
   const [how, setHow] = useState<"replace" | "append">("replace");
@@ -215,7 +220,14 @@ function AssignmentCard({ a, level, sub, cls, mssv, showScore, onDone, rubric, m
           <span>Trễ trừ {fmt(a.late_penalty_per_day, 2)} điểm/ngày{a.late_penalty_max != null && ` (tối đa ${fmt(a.late_penalty_max, 2)})`}</span>
         )}
         {a.due_at && !a.allow_late && <span className="text-rose-200">Hết hạn là khoá nộp</span>}
+        {group && a.mode !== "offline" && !noGroup && <span>Bài nhóm: một bạn nộp là cả nhóm được tính</span>}
       </div>
+      )}
+      {noGroup && !done && a.mode !== "offline" && !a.participation && (
+        <p className="mt-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100" role="note">
+          Đây là bài nhóm mà bạn chưa có nhóm, nên chưa nộp được.{" "}
+          {cls.portal?.self_register === true ? "Vào mục Nhóm để chọn nhóm trước." : "Bạn báo giảng viên xếp nhóm cho mình."}
+        </p>
       )}
       {a.description && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-200">{a.description}</p>}
       {!!a.attachments?.length && (
@@ -261,7 +273,7 @@ function AssignmentCard({ a, level, sub, cls, mssv, showScore, onDone, rubric, m
         </div>
       )}
 
-      {a.mode !== "offline" && !locked && (
+      {a.mode !== "offline" && !locked && !(noGroup && !done) && (
         <div className="mt-3">
           {!open ? (
             <div className="flex flex-wrap gap-2">
