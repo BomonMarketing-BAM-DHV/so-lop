@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { shortLabel as short } from "@/lib/tracker";
 import { cleanTemplates, upsertTemplate } from "@/lib/att-templates";
-import { ATTEND_SIMPLE, attendanceToMark, standardAttColor, cleanTracker, countByOption, cycleValue, derivePresent, markKey, setAttCount, TRACKER_PRESETS, trackerSheet } from "@/lib/tracker";
+import { absentOption, ATTEND_SIMPLE, attendanceToMark, presentOption, standardAttColor, cleanTracker, countByOption, cycleValue, derivePresent, markKey, setAttCount, TRACKER_PRESETS, trackerSheet } from "@/lib/tracker";
 
 const preset = TRACKER_PRESETS[0].config;
 
 describe("sổ theo dõi", () => {
   it("mẫu đầu đúng yêu cầu: 2 điểm danh 4 trạng thái, 2 hoạt động 3 mức tham gia, 1 ghi chú", () => {
     expect(preset.cols.map((c) => c.kind)).toEqual(["state", "state", "level", "level", "note"]);
-    expect(preset.cols[0].options!.map((o) => o.label)).toEqual(["Có mặt", "Đi trễ/về sớm", "Nghỉ có phép", "Nghỉ không phép"]);
-    // màu chuẩn 28/12/2026: có mặt xanh dương, trễ / sớm vàng, có phép cam, không phép đỏ
-    expect(preset.cols[0].options!.map((o) => o.color)).toEqual(["blue", "yellow", "orange", "rose"]);
+    // thứ tự và màu chuẩn 28/12/2026: không phép đỏ, có phép cam, trễ / sớm vàng, có mặt xanh dương
+    expect(preset.cols[0].options!.map((o) => o.label)).toEqual(["Nghỉ không phép", "Nghỉ có phép", "Đi trễ/về sớm", "Có mặt"]);
+    expect(preset.cols[0].options!.map((o) => o.color)).toEqual(["rose", "orange", "yellow", "blue"]);
     expect(preset.cols[2].options!.map((o) => o.label)).toEqual(["Có tham gia", "Tích cực", "Đỉnh"]);
     expect(preset.cols[2].options!.map((o) => o.color)).toEqual(["emerald", "teal", "blue"]);
     expect(cleanTracker(preset)).toEqual(preset);
@@ -52,7 +52,7 @@ describe("sổ theo dõi", () => {
 describe("điểm danh theo mẫu (gộp 22/12/2026)", () => {
   it("mẫu anh Hải: 2 cột điểm danh vào điểm, Có mặt là có mặt", () => {
     expect(preset.cols.filter((c) => c.att).map((c) => c.id)).toEqual(["dd1", "dd2"]);
-    expect(preset.cols[0].options!.map((o) => o.present)).toEqual([true, true, false, false]);
+    expect(preset.cols[0].options!.map((o) => o.present)).toEqual([false, false, true, true]);
     expect(preset.rule).toBe("all");
   });
   it("suy ra có mặt / vắng từ các cột điểm danh", () => {
@@ -101,7 +101,7 @@ describe("số lần điểm danh mỗi buổi + mẫu cũ", () => {
     const old = JSON.parse(JSON.stringify({ cols: preset.cols }), (k, v) => (k === "att" || k === "present" ? undefined : v));
     const c = cleanTracker(old)!;
     expect(c.cols.filter((x) => x.att).map((x) => x.id)).toEqual(["dd1", "dd2"]);
-    expect(c.cols[0].options!.map((o) => o.present)).toEqual([true, false, false, false]);
+    expect(c.cols[0].options!.map((o) => [o.label, o.present])).toEqual([["Nghỉ không phép", false], ["Nghỉ có phép", false], ["Đi trễ/về sớm", false], ["Có mặt", true]]);
     expect(c.rule).toBe("all");
     // đã lưu theo bản mới mà bỏ hết cột điểm danh thì giữ nguyên, không tự bật lại
     const off = cleanTracker(JSON.parse(JSON.stringify(c), (k, v) => (k === "att" ? undefined : v)))!;
@@ -128,7 +128,16 @@ describe("màu chuẩn điểm danh + mức tham gia (28/12/2026)", () => {
       { v: "o2", label: "Vào trễ", color: "slate", present: true },
       { v: "o3", label: "Bận thi", color: "violet" },
     ] }, { id: "x", label: "Khác", kind: "state", options: [{ v: "a", label: "Có mặt", color: "emerald" }] }] })!;
-    expect(c.cols[0].options!.map((o) => o.color)).toEqual(["blue", "orange", "rose", "yellow", "yellow", "violet"]);
+    // xếp lại theo thứ tự chuẩn, nhãn lạ ("Bận thi") ở cuối
+    expect(c.cols[0].options!.map((o) => [o.label, o.color])).toEqual([
+      ["Nghỉ không phép", "rose"], ["Nghỉ có phép", "orange"], ["Đi trễ/về sớm", "yellow"], ["Vào trễ", "yellow"], ["Có mặt", "blue"], ["Bận thi", "violet"],
+    ]);
+    expect(presentOption(c.cols[0])?.label).toBe("Có mặt");
+    expect(absentOption(c.cols[0])?.label).toBe("Nghỉ không phép");
+    // bấm ô: có mặt trước, rồi trễ / sớm, có phép, không phép, nhãn lạ
+    const order: string[] = [];
+    for (let v = cycleValue(c.cols[0], undefined); v; v = cycleValue(c.cols[0], v)) order.push(c.cols[0].options!.find((o) => o.v === v)!.label);
+    expect(order).toEqual(["Có mặt", "Đi trễ/về sớm", "Vào trễ", "Nghỉ có phép", "Nghỉ không phép", "Bận thi"]);
     // cột không phải điểm danh: giữ nguyên
     expect(c.cols[1].options![0].color).toBe("emerald");
   });
