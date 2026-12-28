@@ -6,9 +6,9 @@
 // Mẫu nhiều cột (24/12/2026, theo ý thầy Kiên): các cột cùng loại xếp chồng thành một khối (vd Điểm danh 1 / Điểm danh 2
 // một khối, Hoạt động 1 / Hoạt động 2 khối kế bên, Ghi chú bên phải). Nhãn cùng độ rộng, nút cùng loại cùng độ rộng,
 // nên từ màn hình sm trở lên các nút thẳng hàng tuyệt đối giữa các bạn.
-import { CheckCheck, Search } from "lucide-react";
+import { CheckCheck, Search, UserX } from "lucide-react";
 import { useMemo, useState, type CSSProperties } from "react";
-import { attCols, COLOR_CLS, markKey, NOTE_MAX, optionOf, presentOption, shortLabel as short, type MarkMap, type TrackerCol, type TrackerConfig } from "@/lib/tracker";
+import { absentOption, attCols, COLOR_CLS, markKey, NOTE_MAX, optionOf, presentOption, shortLabel as short, type MarkMap, type TrackerCol, type TrackerConfig } from "@/lib/tracker";
 import type { Enrollment } from "@/lib/types";
 import type { SessionRow } from "./attendance-tab";
 import { Button, Card, cx, Input } from "./ui";
@@ -71,6 +71,8 @@ export function SessionSheet({ cfg, session, enrollments, marks, qrSrc, reqs, ab
   }, [cfg.cols]);
 
   const firstPresent = (c: TrackerCol) => presentOption(c) ?? c.options![0];
+  // Buổi này đã có bạn tự quét QR: nút chính là "còn lại vắng", vì bạn có mặt đã tự điểm danh.
+  const usedQr = enrollments.some((e) => qrSrc.has(`${sid}|${e.id}`));
   const rest = (c: TrackerCol) => enrollments.filter((e) => !marks.has(markKey(sid, e.id, c.id)));
 
   return (
@@ -92,11 +94,26 @@ export function SessionSheet({ cfg, session, enrollments, marks, qrSrc, reqs, ab
           </div>
           {att.map((c) => {
             const n = rest(c).length;
+            const abs = absentOption(c);
+            const suffix = att.length > 1 ? ` (${c.label})` : "";
             return (
-              <Button key={c.id} disabled={!n} onClick={() => onSave(rest(c).map((e) => ({ s: sid, e: e.id, c: c.id, v: firstPresent(c).v })))}
-                title={`Đánh dấu ${firstPresent(c).label} cho các bạn chưa điểm danh`}>
-                <CheckCheck size={16} /> Còn lại {firstPresent(c).label.toLowerCase()}{att.length > 1 ? ` (${c.label})` : ""}: {n}
-              </Button>
+              <div key={c.id} className="flex flex-wrap gap-2">
+                <Button variant={usedQr ? "secondary" : "primary"} disabled={!n} onClick={() => onSave(rest(c).map((e) => ({ s: sid, e: e.id, c: c.id, v: firstPresent(c).v })))}
+                  title={`Đánh dấu ${firstPresent(c).label} cho các bạn chưa điểm danh`}>
+                  <CheckCheck size={16} /> Còn lại {firstPresent(c).label.toLowerCase()}{suffix}: {n}
+                </Button>
+                {/* Chiếu QR xong, các bạn chưa quét thường là vắng: ghi hẳn vào sổ (trước đây chỉ có nút "còn lại có mặt"). */}
+                {abs && (
+                  <Button variant={usedQr ? "primary" : "secondary"} disabled={!n}
+                    onClick={() => {
+                      if (!confirm(`Ghi "${abs.label}" cho ${n} bạn chưa điểm danh${suffix}? Bấm lại từng ô nếu có bạn ghi nhầm.`)) return;
+                      onSave(rest(c).map((e) => ({ s: sid, e: e.id, c: c.id, v: abs.v })));
+                    }}
+                    title={`Đánh dấu ${abs.label} cho các bạn chưa điểm danh`}>
+                    <UserX size={16} /> Còn lại {abs.label.toLowerCase()}{suffix}: {n}
+                  </Button>
+                )}
+              </div>
             );
           })}
         </div>
