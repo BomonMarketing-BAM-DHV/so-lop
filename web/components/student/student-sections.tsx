@@ -11,6 +11,7 @@ import { CONF_LABEL } from "../confirm-tab";
 import { REQ_LABEL, STATUS_LABEL, type Req, type ReqType } from "../requests-tab";
 import { Badge, Button, Card, cx, ErrorText, Field, Input, LoadError, Notice, Select, Spinner, Textarea } from "../ui";
 import type { MyClass } from "./portal";
+import { fitCaps, fitPlan, fitText, type FitPlan } from "@/lib/group-fit";
 
 /** Gọi hàm tải dữ liệu sau khi gắn component (tránh setState đồng bộ trong effect). */
 function useLoad(load: () => Promise<void>) {
@@ -259,17 +260,26 @@ function GroupPicker({ cls, kind, onChanged }: { cls: MyClass; kind: "TT" | "CK"
   const [busy, setBusy] = useState("");
   const raw = Number(cls.portal?.pick_max);
   const max = Number.isInteger(raw) && raw > 0 ? raw : null;
+  // Tự khớp sĩ số (0051): số chỗ từng nhóm theo sĩ số lớp; database chưa có hàm thì dùng max chung như cũ.
+  const [plan, setPlan] = useState<FitPlan | null>(null);
+  const fitOn = cls.portal?.pick_fit === true;
   const peer = cls.portal?.[kind === "TT" ? "peer_tt" : "peer_ck"] === true;
   const load = useCallback(async () => {
     const { data, error } = await sb().rpc("group_pick_board", { p_class: cls.class_id });
     if (error) return setErr(viError(error));
     setErr("");
     setRows(data as PickRow[]);
-  }, [cls.class_id]);
+    if (fitOn) {
+      const f = await sb().rpc("group_pick_fit", { p_class: cls.class_id });
+      const r = !f.error && Array.isArray(f.data) ? (f.data[0] as { n: number; k: number } | undefined) : undefined;
+      setPlan(r ? fitPlan(r.n, r.k) : null);
+    }
+  }, [cls.class_id, fitOn]);
   useLoad(load);
 
   const mine = rows?.find((r) => r.is_mine) ?? null;
   const lead = rows?.find((r) => r.is_leader) ?? null;
+  const caps = plan && rows ? fitCaps(plan, rows.map((r) => r.members)) : null;
 
   async function pick(r: PickRow | null) {
     if (mine && r && !confirm(`Chuyển từ ${mine.name} sang ${r.name}?`)) return;
@@ -296,7 +306,7 @@ function GroupPicker({ cls, kind, onChanged }: { cls: MyClass; kind: "TT" | "CK"
             : mine
               ? `Bạn đang ở ${mine.name}. Đổi nhóm thì bấm "Vào" ở nhóm khác còn chỗ.`
               : "Bạn chưa có nhóm. Hỏi nhóm trưởng số nhóm rồi bấm \"Vào\" ở nhóm đó."}
-          {max && ` Mỗi nhóm tối đa ${max} bạn.`}
+          {plan ? ` Chia đều theo sĩ số: ${fitText(plan)}.` : max && ` Mỗi nhóm tối đa ${max} bạn.`}
         </p>
         {peer && <p className="mt-1 text-xs text-amber-200">Giảng viên đã mở đánh giá % đóng góp, nên không tự đổi nhóm được nữa.</p>}
       </div>
@@ -304,15 +314,16 @@ function GroupPicker({ cls, kind, onChanged }: { cls: MyClass; kind: "TT" | "CK"
         <p className="text-sm text-slate-400">Giảng viên chưa tạo nhóm. Bạn quay lại sau nhé.</p>
       ) : (
         <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10">
-          {rows.map((r) => {
-            const full = max != null && r.members >= max;
+          {rows.map((r, i) => {
+            const cap = caps?.[i] ?? max;
+            const full = cap != null && r.members >= cap;
             return (
               <li key={r.group_id} className={cx("flex items-center gap-3 px-3 py-2.5", r.is_mine && "bg-violet-500/[0.12]")}>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <Badge tone={kind === "TT" ? "violet" : "cyan"}>{r.name}</Badge>
                     <span className={cx("text-xs tabular-nums", full ? "text-amber-200" : "text-slate-300")}>
-                      {r.members}{max ? `/${max}` : ""} bạn{full ? " · đủ" : ""}
+                      {r.members}{cap ? `/${cap}` : ""} bạn{full ? " · đủ" : ""}
                     </span>
                   </div>
                   <div className="mt-0.5 truncate text-xs text-slate-400">

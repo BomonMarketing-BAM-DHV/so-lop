@@ -27,9 +27,11 @@ export function portalInviteText(origin: string, className?: string | null, prec
 }
 
 /** Tin gửi lớp khi mở cho sinh viên tự chọn nhóm (Bảng điểm → Quản lý nhóm → Sinh viên tự chọn nhóm). */
-export function groupPickText(origin: string, o: { className?: string | null; kindLabel: string; max: number | null; groups: { name: string; leader: string | null }[] }) {
+export function groupPickText(origin: string, o: { className?: string | null; kindLabel: string; max: number | null; fit?: string | null; groups: { name: string; leader: string | null }[] }) {
   const lines = [`Các bạn${o.className ? ` lớp ${o.className}` : ""} vào Cổng sinh viên tại: ${portalUrl(origin)} → mục "Nhóm" để tự chọn ${o.kindLabel}.`];
-  if (o.max) lines.push(`Mỗi nhóm tối đa ${o.max} bạn, tính cả nhóm trưởng. Nhóm đủ người thì app không cho vào thêm.`);
+  // fit: cách chia theo sĩ số (vd "60 SV ÷ 8 nhóm → 4 nhóm 8 bạn, 4 nhóm 7 bạn")
+  if (o.fit) lines.push(`Chia đều theo sĩ số: ${o.fit}, tính cả nhóm trưởng. Nhóm đủ người thì app không cho vào thêm.`);
+  else if (o.max) lines.push(`Mỗi nhóm tối đa ${o.max} bạn, tính cả nhóm trưởng. Nhóm đủ người thì app không cho vào thêm.`);
   const led = o.groups.filter((g) => g.leader);
   if (led.length) {
     lines.push("", "Nhóm trưởng (đã có tên trong nhóm, không cần chọn lại):", ...led.map((g) => `${g.name}: ${g.leader}`));

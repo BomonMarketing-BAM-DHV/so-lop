@@ -31,6 +31,11 @@ describe("tin gửi lớp khi mở tự chọn nhóm", () => {
     expect(t).toContain("Nhóm 1: Trần An");
     expect(t).not.toContain("Nhóm 2:");
   });
+  it("tự khớp sĩ số: ghi cách chia thay cho số tối đa chung", () => {
+    const t = groupPickText("https://x.app", { kindLabel: "nhóm thuyết trình", max: 8, fit: "60 SV ÷ 8 nhóm → 4 nhóm 8 bạn, 4 nhóm 7 bạn", groups: [] });
+    expect(t).toContain("Chia đều theo sĩ số: 60 SV ÷ 8 nhóm → 4 nhóm 8 bạn, 4 nhóm 7 bạn");
+    expect(t).not.toContain("tối đa 8");
+  });
   it("không giới hạn, chưa có nhóm trưởng thì chỉ có lời mời", () => {
     const t = groupPickText("https://x.app", { kindLabel: "nhóm cuối kỳ", max: null, groups: [] });
     expect(t.split("\n")).toHaveLength(1);
