@@ -227,7 +227,7 @@ Email thông báo / nhắc việc tự động (xem §5.1; nhắc việc đi qua
 
 ### 7.3 Vùng dữ liệu dày đặc (ưu tiên tốc độ & dễ đọc)
 - **Bảng điểm (150+ SV) và Thời khoá biểu** dùng kính tối đặc `bg-[#0D122B]/85`, chữ `#F8FAFC`, số `tabular-nums`. **Không** đặt `backdrop-blur` trên từng dòng/ô (chỉ trên khung ngoài), không animation theo từng ô.
-- **Bảng điểm:** mặc định sắp theo MSSV tăng dần (bấm tiêu đề MSSV / Họ tên để đổi); mọi cột điểm 2 chữ số thập phân; %TT/%CK hiện `100%`; nhóm cột Sinh viên | Chuyên cần | Giữa kỳ | Cuối kỳ | Trạng thái ngăn bằng `border-r border-white/10`; ô nhóm là badge chọn nhanh; nút **Quản lý nhóm** (thêm nhóm, đề tài, điểm nhóm, chia tự động).
+- **Bảng điểm:** mặc định xếp ABC theo tên kiểu Việt Nam (28/12/2026: tên rồi họ đệm, `lib/vn-name.ts`; danh sách lớp dùng chung thứ tự này ở mọi tab; bấm tiêu đề MSSV / Họ tên để đổi); mọi cột điểm 2 chữ số thập phân; %TT/%CK hiện `100%`; nhóm cột Sinh viên | Chuyên cần | Giữa kỳ | Cuối kỳ | Trạng thái ngăn bằng `border-r border-white/10`; ô nhóm là badge chọn nhanh; nút **Quản lý nhóm** (thêm nhóm, đề tài, điểm nhóm, chia tự động).
 - **Nhập điểm kiểu Excel:** `Enter` / `↓` xuống dòng, `↑` lên dòng, `Tab` / `Shift+Tab` sang ô bên, `Esc` huỷ. Tự lưu khi rời ô; lưu xong ô loé viền `ring-emerald-400/50` (~800 ms); lỗi thì viền rose + trả giá trị cũ.
 - **Floating Mirror Dock:** hiện ở đáy màn hình khi chọn ≥ 1 sinh viên (checkbox): "Xuất Excel", "Xuất CSV", "Bỏ chọn".
 - **Cổng sinh viên:** vùng kéo-thả **Glowing Dropzone** (viền cyan phát sáng khi kéo file vào, nảy nhẹ 3D khi thả), hiện tiến trình tải, nhãn Đúng hạn/Nộp trễ ngay sau khi nộp. Mobile-first.

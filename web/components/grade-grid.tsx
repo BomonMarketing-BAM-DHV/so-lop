@@ -18,6 +18,7 @@ import { HocGhepBadge } from "./hoc-ghep";
 import { gradeFromRow, type HocGhep } from "@/lib/hoc-ghep";
 import { Badge, Button, Card, cx, Dialog, ErrorText, FloatingDock, Input } from "./ui";
 import type { ClassScore } from "@/lib/school-paste";
+import { byVnName } from "@/lib/vn-name";
 
 // Hộp "Đưa điểm sang cổng trường" chỉ tải khi bấm.
 const SchoolPasteDialog = dynamic(() => import("./school-paste").then((m) => m.SchoolPasteDialog), { ssr: false });
@@ -43,7 +44,6 @@ type SortKey = "mssv" | "name";
 
 /** Mọi cột điểm: đúng 2 chữ số thập phân, dấu phẩy. */
 const f2 = (v: number | null | undefined) => fmt(v, 2);
-const lastName = (s: string) => s.trim().split(/\s+/).at(-1) ?? "";
 const SEP = "border-r border-white/10";
 
 export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, hocGhep, reloadGrades, reloadGroups, reloadEnrollments, onPortal }: Props) {
@@ -53,7 +53,8 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "mssv", dir: 1 });
+  // Mặc định ABC theo tên (28/12/2026); bấm MSSV để xếp theo mã.
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
   const [managing, setManaging] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [toSchool, setToSchool] = useState(false);
@@ -92,9 +93,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     const cmp =
       sort.key === "mssv"
         ? (a: (typeof list)[0], b: (typeof list)[0]) => a.e.students.student_code.localeCompare(b.e.students.student_code, "vi", { numeric: true })
-        : (a: (typeof list)[0], b: (typeof list)[0]) =>
-            lastName(a.e.students.full_name).localeCompare(lastName(b.e.students.full_name), "vi") ||
-            a.e.students.full_name.localeCompare(b.e.students.full_name, "vi");
+        : (a: (typeof list)[0], b: (typeof list)[0]) => byVnName(a.e, b.e);
     list.sort((a, b) => cmp(a, b) * sort.dir);
     return list;
   }, [enrollments, grades, hocGhep, groupById, g, cls.session_total, sort]);
