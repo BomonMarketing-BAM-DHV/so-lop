@@ -1,4 +1,4 @@
-// /api/zalo/setup — chỉ quản trị (phiên đăng nhập, zalo_admin_status tự kiểm). 0055.
+// /api/zalo/setup — chỉ quản trị (phiên đăng nhập, zalo_admin_status tự kiểm). 0056.
 // GET: tình trạng (đã có ZALO_BOT_TOKEN chưa, tên bot, webhook đang trỏ đâu, số giảng viên đã liên kết).
 // POST: đăng ký webhook https://so-lop-two.vercel.app/api/zalo/webhook với Zalo kèm mã bí mật trong database.
 import { connection } from "next/server";
@@ -15,7 +15,7 @@ async function admin(req: Request) {
   const sb = userClient(req);
   if (!sb) return { res: json({ error: "Chưa đăng nhập." }, 401) };
   const { data, error } = await sb.rpc("zalo_admin_status");
-  if (error) return { res: json({ error: /quản trị/.test(error.message) ? "Chỉ quản trị dùng được." : "Chưa chạy file SQL Zalo Bot (0055)." }, /quản trị/.test(error.message) ? 403 : 503) };
+  if (error) return { res: json({ error: /quản trị/.test(error.message) ? "Chỉ quản trị dùng được." : "Chưa chạy file SQL Zalo Bot (0056)." }, /quản trị/.test(error.message) ? 403 : 503) };
   return { sb, status: (data as Status[])[0] };
 }
 

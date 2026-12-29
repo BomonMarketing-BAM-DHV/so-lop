@@ -1,5 +1,5 @@
 "use client";
-import { Building2, CalendarDays, Gauge, LayoutGrid, Library, LogOut, MessageCircle, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Sparkles, Sun, ListTodo } from "lucide-react";
+import { Building2, CalendarDays, Gauge, LayoutGrid, Library, LogOut, MessageCircle, Moon, Presentation, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Sparkles, Sun, ListTodo } from "lucide-react";
 import { m as motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -24,6 +24,7 @@ export const TEACHER_NAV = [
   { href: "/viec", label: "Việc của tôi", icon: ListTodo },
   { href: "/hoc-lieu", label: "Học liệu", icon: Library },
   { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
+  { href: "/tuong-tac", label: "Tương tác", icon: Presentation },
   { href: "/hoi-dap", label: "Hỏi đáp", icon: MessageCircle },
 ];
 

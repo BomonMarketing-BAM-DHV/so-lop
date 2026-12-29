@@ -2956,13 +2956,141 @@ describe("0054: các nhóm nhận xét và chấm điểm nhóm thuyết trình"
   });
 });
 
-describe("0055: Zalo Bot → Việc của tôi + tóm tắt sáng", () => {
+describe("0055: tương tác trực tiếp kiểu Mentimeter", () => {
+  let D = "";
+  let CODE = "";
+  const S: Record<string, string> = {};
+  type V = { status: string; points: number; rank: number | null; slide: Record<string, unknown> | null; me: Record<string, unknown> | null };
+  const join = async (name: string, token: string | null = null) =>
+    (await as<{ j: { token: string; name: string } }>(null, `select live_join($1, $2, $3) j`, [CODE, name, token]))[0].j;
+  const view = async (t: string) => (await as<{ v: V }>(null, `select live_view($1, $2) v`, [CODE, t]))[0].v;
+  const ans = (t: string, slide: string, v: string[]) => as(null, `select live_answer($1, $2, $3, $4)`, [CODE, t, slide, v]);
+  const go = (slide: string, extra = "") => as(T1, `update live_decks set status = 'live', current_slide = $2${extra} where id = $1`, [D, slide]);
+  const tk: Record<string, string> = {};
+  beforeAll(async () => {
+    await db.exec(sql("0055_tuong_tac.sql"));
+    await db.exec(sql("0055_tuong_tac.sql")); // chạy lại vẫn an toàn
+    D = (await as<{ id: string }>(T1, `insert into live_decks (title, code) values ('Buổi 5 IMC', '') returning id`))[0].id;
+    CODE = (await as<{ code: string }>(T1, `select code from live_decks where id = $1`, [D]))[0].code;
+    const add = async (k: string, kind: string, opts: unknown[] = [], correct: unknown[] = [], limit = 20) =>
+      (S[k] = (await as<{ id: string }>(T1, `insert into live_slides (deck_id, position, kind, prompt, options, correct, time_limit)
+        values ($1, $2, $3, $4, $5, $6, $7) returning id`, [D, Object.keys(S).length, kind, `Câu ${k}`, JSON.stringify(opts), JSON.stringify(correct), limit]))[0].id);
+    await add("poll", "poll", [{ id: "a", label: "TikTok" }, { id: "b", label: "Facebook" }]);
+    await add("cloud", "cloud");
+    await add("quiz", "quiz", [{ id: "a", label: "4P" }, { id: "b", label: "7P" }], ["b"], 10);
+    await add("qa", "qa");
+  });
+
+  it("mã 6 số; câu sai bị chặn; giảng viên khác / người ngoài không thấy phiên", async () => {
+    expect(CODE).toMatch(/^[0-9]{6}$/);
+    await expect(as(T1, `insert into live_slides (deck_id, kind, prompt, options) values ($1, 'poll', 'x', '[{"id":"a","label":"A"}]')`, [D])).rejects.toThrow(/2–8 lựa chọn/);
+    await expect(as(T1, `insert into live_slides (deck_id, kind, prompt, options, correct) values ($1, 'quiz', 'x', '[{"id":"a","label":"A"},{"id":"b","label":"B"}]', '["z"]')`, [D])).rejects.toThrow(/đáp án đúng/);
+    expect(await as(T2, `select * from live_decks where id = $1`, [D])).toHaveLength(0);
+    await expect(as(T2, `insert into live_slides (deck_id, kind, prompt) values ($1, 'cloud', 'x')`, [D])).rejects.toThrow();
+    await expect(as(null, `select * from live_decks`)).rejects.toThrow();
+    await expect(as(null, `select live_join('999999', 'An')`)).rejects.toThrow(/Không có phiên/);
+  });
+
+  it("vào phiên bằng tên; tên trùng bị chặn; vào lại bằng mã riêng giữ người cũ", async () => {
+    tk.an = (await join("  An  ")).token;
+    tk.binh = (await join("Bình")).token;
+    await expect(join("an")).rejects.toThrow(/đã có bạn dùng/);
+    expect(await join("Tên khác", tk.an)).toMatchObject({ token: tk.an, name: "An" });
+    expect((await view(tk.an)).slide).toBeNull(); // chưa bắt đầu
+    await expect(ans(tk.an, S.poll, ["a"])).rejects.toThrow(/chưa bắt đầu/);
+    await expect(as(null, `select live_view($1, 'sai')`, [CODE])).rejects.toThrow(/vào lại/);
+  });
+
+  it("bình chọn + đám mây từ: chỉ câu đang chiếu, 1 lần; khoá thì không nhận; kết quả đếm đúng", async () => {
+    await go(S.poll);
+    const v = await view(tk.an);
+    expect(v.slide).toMatchObject({ kind: "poll", pos: 1, total: 4, results: {} });
+    await ans(tk.an, S.poll, ["a"]);
+    await expect(ans(tk.an, S.poll, ["b"])).rejects.toThrow(/rồi/);
+    await expect(ans(tk.binh, S.poll, ["a", "b"])).rejects.toThrow(/chỉ chọn 1/);
+    await expect(ans(tk.binh, S.poll, ["z"])).rejects.toThrow(/không có/);
+    await expect(ans(tk.binh, S.cloud, ["x"])).rejects.toThrow(/đã qua/);
+    await ans(tk.binh, S.poll, ["a"]);
+    expect((await view(tk.binh)).slide).toMatchObject({ results: { a: 2 } });
+    expect((await view(tk.binh)).me).toMatchObject({ value: ["a"] });
+    await go(S.cloud, ", accepting = false");
+    await expect(ans(tk.an, S.cloud, ["Sáng tạo"])).rejects.toThrow(/khoá/);
+    await as(T1, `update live_decks set accepting = true where id = $1`, [D]);
+    await expect(ans(tk.an, S.cloud, ["a", "b", "c", "d"])).rejects.toThrow(/3 từ/);
+    await ans(tk.an, S.cloud, [" Sáng  tạo ", "sáng tạo", "Gen Z"]);
+    expect(await as(T1, `select value from live_answers where slide_id = $1`, [S.cloud])).toEqual([{ value: ["Gen Z", "Sáng tạo"] }]);
+  });
+
+  it("câu đố: chưa hiện đáp án khi còn giờ; đúng được 500–1000 điểm; hết giờ không nhận; xếp hạng", async () => {
+    await go(S.quiz);
+    await ans(tk.an, S.quiz, ["b"]);
+    await ans(tk.binh, S.quiz, ["a"]);
+    let v = await view(tk.an);
+    expect(v.slide).toMatchObject({ results: null, reveal: null });
+    expect(v.me).toMatchObject({ correct: null });
+    const pts = await as<{ correct: boolean; points: number }>(T1, `select correct, points from live_answers where slide_id = $1 order by points desc`, [S.quiz]);
+    expect(pts[0].correct).toBe(true);
+    expect(pts[0].points).toBeGreaterThanOrEqual(500);
+    expect(pts[0].points).toBeLessThanOrEqual(1000);
+    expect(pts[1]).toEqual({ correct: false, points: 0 });
+    // khoá trả lời = hiện đáp án cho sinh viên
+    await as(T1, `update live_decks set accepting = false where id = $1`, [D]);
+    v = await view(tk.an);
+    expect(v.slide).toMatchObject({ reveal: ["b"], results: { a: 1, b: 1 } });
+    expect(v.me).toMatchObject({ correct: true });
+    expect(v.rank).toBe(1);
+    expect((await view(tk.binh)).rank).toBe(2);
+    // hết giờ
+    await as(T1, `update live_decks set accepting = true where id = $1`, [D]);
+    await db.query(`update live_slides set opened_at = now() - interval '30 seconds' where id = $1`, [S.quiz]);
+    const c = (await join("Châu")).token;
+    await expect(ans(c, S.quiz, ["b"])).rejects.toThrow(/Hết giờ/);
+    // làm lại câu: xoá trả lời, tính giờ lại
+    await as(T1, `select live_reset_slide($1)`, [S.quiz]);
+    await ans(c, S.quiz, ["b"]);
+    expect(await as(T1, `select count(*)::int n from live_answers where slide_id = $1`, [S.quiz])).toEqual([{ n: 1 }]);
+    await expect(as(T2, `select live_reset_slide($1)`, [S.quiz])).rejects.toThrow(/quyền/);
+  });
+
+  it("hỏi đáp: gửi tối đa 3 câu, thích câu của bạn (bấm lại = bỏ), không thích câu mình; ẩn thì sinh viên không thấy", async () => {
+    await go(S.qa);
+    await as(null, `select live_ask($1, $2, $3, 'Khi nào thi?')`, [CODE, tk.an, S.qa]);
+    for (const q of ["1", "2"]) await as(null, `select live_ask($1, $2, $3, $4)`, [CODE, tk.an, S.qa, q]);
+    await expect(as(null, `select live_ask($1, $2, $3, 'nữa')`, [CODE, tk.an, S.qa])).rejects.toThrow(/tối đa 3/);
+    const q = (await as<{ id: string }>(T1, `select id from live_questions where body = 'Khi nào thi?'`))[0].id;
+    await as(null, `select live_vote($1, $2, $3)`, [CODE, tk.binh, q]);
+    await expect(as(null, `select live_vote($1, $2, $3)`, [CODE, tk.an, q])).rejects.toThrow(/của bạn/);
+    const qs = (await view(tk.binh)).slide?.questions as { body: string; votes: number; voted: boolean }[];
+    expect(qs[0]).toMatchObject({ body: "Khi nào thi?", votes: 1, voted: true });
+    await as(null, `select live_vote($1, $2, $3)`, [CODE, tk.binh, q]);
+    expect(await as(T1, `select votes from live_questions where id = $1`, [q])).toEqual([{ votes: 0 }]);
+    await as(T1, `update live_questions set hidden = true where id = $1`, [q]);
+    const after = (await view(tk.binh)).slide?.questions as { body: string }[];
+    expect(after.map((x) => x.body)).not.toContain("Khi nào thi?");
+    await expect(as(T1, `update live_questions set body = 'sửa' where id = $1`, [q])).rejects.toThrow();
+  });
+
+  it("kết thúc: không vào mới được, xem lại điểm; xoá phiên xoá hết; phiên bản 55", async () => {
+    await expect(as(T1, `select token from live_players`)).rejects.toThrow(); // giảng viên không đọc mã riêng của sinh viên
+    expect(await as(T1, `select name from live_players where deck_id = $1 order by name`, [D])).toHaveLength(3);
+    await as(T1, `update live_decks set status = 'ended' where id = $1`, [D]);
+    await expect(join("Dũng")).rejects.toThrow(/kết thúc/);
+    const v = await view(tk.an);
+    expect(v).toMatchObject({ status: "ended", slide: null });
+    expect(await as(T1, `select ended_at is not null e, nonce > 0 n from live_decks where id = $1`, [D])).toEqual([{ e: true, n: true }]);
+    await as(T1, `delete from live_decks where id = $1`, [D]);
+    expect(await db.query(`select count(*)::int n from live_answers`)).toMatchObject({ rows: [{ n: 0 }] });
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 55 }]);
+  });
+});
+
+describe("0056: Zalo Bot → Việc của tôi + tóm tắt sáng", () => {
   let secret = "";
   let cron = "";
   const tomorrow = () => `${new Date(Date.now() + 31 * 3600e3).toISOString().slice(0, 10)}T17:00:00+07:00`;
   beforeAll(async () => {
-    await db.exec(sql("0055_zalo_bot.sql"));
-    await db.exec(sql("0055_zalo_bot.sql")); // chạy lại vẫn an toàn
+    await db.exec(sql("0056_zalo_bot.sql"));
+    await db.exec(sql("0056_zalo_bot.sql")); // chạy lại vẫn an toàn
     secret = (await db.query<{ s: string }>(`select secret s from zalo_config`)).rows[0].s;
     cron = (await db.query<{ s: string }>(`select secret s from push_config`)).rows[0].s;
   });
@@ -3017,6 +3145,6 @@ describe("0055: Zalo Bot → Việc của tôi + tóm tắt sáng", () => {
     // bỏ liên kết → tin mới không nhận
     await as(T1, `select zalo_unlink()`);
     expect(await as(null, `select zalo_ingest($1, 'zu1', 'zc1', 'm2', 'x') r`, [secret])).toEqual([{ r: { linked: false } }]);
-    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 55 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 56 }]);
   });
 });

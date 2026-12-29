@@ -3,7 +3,7 @@
 // Tìm không dấu ("thoi khoa" khớp "Thời khoá biểu"). Mũi tên lên / xuống để chọn, Enter để mở, Esc để đóng.
 // Danh sách lớp lấy một lần rồi nhớ trong phiên (lib/swr.ts); không tìm sinh viên để khỏi tải dữ liệu cá nhân.
 import { AnimatePresence, m as motion } from "framer-motion";
-import { ArrowRight, CalendarOff, CalendarPlus, CornerDownLeft, LayoutGrid, ListPlus, Presentation, Search, Settings, type LucideIcon } from "lucide-react";
+import { ArrowRight, CalendarOff, CalendarPlus, CornerDownLeft, LayoutGrid, ListPlus, MonitorPlay, Presentation, Search, Settings, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sb } from "@/lib/supabase/client";
@@ -17,6 +17,7 @@ type PaletteClass = { id: string; section_code: string; label: string | null; co
 
 const ACTIONS: Cmd[] = [
   { id: "a-len-lop", label: "Lên lớp hôm nay", hint: "Điểm danh, QR, gọi tên", group: "Việc hay dùng", icon: Presentation, href: "/len-lop" },
+  { id: "a-tuong-tac", label: "Tương tác trên lớp", hint: "Bình chọn, đám mây từ, câu đố, hỏi đáp kiểu Mentimeter", group: "Việc hay dùng", icon: MonitorPlay, href: "/tuong-tac" },
   { id: "a-nghi-bu", label: "Báo nghỉ / dạy bù", group: "Việc hay dùng", icon: CalendarOff, href: "/lich/nghi-bu" },
   { id: "a-viec", label: "Thêm việc của tôi", group: "Việc hay dùng", icon: ListPlus, href: "/viec" },
   { id: "a-lich", label: "Xem thời khoá biểu tuần này", group: "Việc hay dùng", icon: CalendarPlus, href: "/lich" },

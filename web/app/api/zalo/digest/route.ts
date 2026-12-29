@@ -1,4 +1,4 @@
-// POST /api/zalo/digest — lịch pg_cron 'so-lop-zalo-digest' gọi lúc 8:00 giờ VN mỗi ngày (0055), header x-push-secret.
+// POST /api/zalo/digest — lịch pg_cron 'so-lop-zalo-digest' gọi lúc 8:00 giờ VN mỗi ngày (0056), header x-push-secret.
 // zalo_digest trả mỗi giảng viên đã liên kết Zalo + bật tóm tắt (chưa gửi hôm nay) danh sách việc; bot nhắn cho từng người.
 import { connection } from "next/server";
 import { PRODUCTION_URL } from "@/lib/brand";

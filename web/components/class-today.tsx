@@ -5,7 +5,7 @@
 // Chỉ đọc dữ liệu của lớp này (sessions, class_groups, assignments, submissions, class_posts) + my_today(); không cần SQL mới.
 import {
   AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Crown, Dices, FileText, Inbox, ListChecks, MapPin,
-  Megaphone, PenLine, Pin, Presentation, QrCode, UserCheck, Users,
+  Megaphone, MonitorPlay, PenLine, Pin, Presentation, QrCode, UserCheck, Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -207,6 +207,7 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
           <QuickBtn icon={Presentation} label="Thuyết trình" onClick={() => go("thuyet-trinh")} />
           <QuickBtn icon={FileText} label="Bài tập & Form" onClick={() => go("bai-tap")} />
           <QuickBtn icon={Megaphone} label="Bảng tin lớp" onClick={() => go("bang-tin")} />
+          <QuickLink icon={MonitorPlay} label="Tương tác (bình chọn, câu đố)" href={`/tuong-tac?lop=${cls.id}`} />
           <span className="ml-auto empty:hidden"><NoticeAiButton classId={cls.id} /></span>
         </div>
       </Card>

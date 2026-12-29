@@ -1,4 +1,4 @@
-// Zalo Bot (0055): đọc sự kiện webhook, nhận lệnh, soạn tin trả lời / tóm tắt 8 giờ sáng. Không gọi mạng (kiểm thử được).
+// Zalo Bot (0056): đọc sự kiện webhook, nhận lệnh, soạn tin trả lời / tóm tắt 8 giờ sáng. Không gọi mạng (kiểm thử được).
 // Tài liệu Zalo Bot Platform: sự kiện message.text.received / message.image.received …, trường from.id, from.display_name,
 // chat.id, chat.chat_type, text, message_id, date; sendMessage nhận text 1–2000 ký tự.
 

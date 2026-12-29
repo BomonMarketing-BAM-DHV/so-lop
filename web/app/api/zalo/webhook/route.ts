@@ -1,4 +1,4 @@
-// POST /api/zalo/webhook — Zalo Bot Platform gửi sự kiện tin nhắn tới đây (0055).
+// POST /api/zalo/webhook — Zalo Bot Platform gửi sự kiện tin nhắn tới đây (0056).
 // Header X-Bot-Api-Secret-Token = mã bí mật đã đăng ký bằng setWebhook (zalo_config.secret, database tự kiểm).
 // Trả 200 ngay cho Zalo rồi mới đọc tin (after): Gemini có thể mất vài chục giây.
 //   /lienket MÃ   liên kết Zalo này với Sổ lớp của giảng viên (mã lấy ở Việc của tôi → Tự động → Zalo Bot)

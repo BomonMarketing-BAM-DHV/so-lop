@@ -1,4 +1,4 @@
--- 0055: Zalo Bot → Việc của tôi + tóm tắt 8 giờ sáng (29/12/2026, thầy Kiên: "check các deadline trong Zalo và cập nhật
+-- 0056: Zalo Bot → Việc của tôi + tóm tắt 8 giờ sáng (29/12/2026, thầy Kiên: "check các deadline trong Zalo và cập nhật
 -- vào sổ lớp để làm và quản lý").
 --
 -- Giảng viên chuyển tiếp (forward) / gửi ảnh chụp tin giao việc vào khung chat với Zalo Bot của bộ môn. Máy chủ
@@ -12,7 +12,7 @@
 --   zalo_links    1 giảng viên ↔ 1 tài khoản Zalo (from.id), liên kết bằng mã 6 số có hạn 15 phút (/lienket MÃ).
 --
 -- Không có khoá service_role: các hàm máy chủ gọi kiểm mã bí mật (zalo_config.secret hoặc push_config.secret).
--- Không có dữ liệu sinh viên. Chạy sau 0054 (cần 0019, 0020). app_schema_version() = 55. Chạy lại vẫn an toàn.
+-- Không có dữ liệu sinh viên. Chạy sau 0055 (cần 0019, 0020). app_schema_version() = 56. Chạy lại vẫn an toàn.
 
 -- 1. Nguồn 'zalo' cho mail_items
 do $$
@@ -346,6 +346,6 @@ end $do$;
 
 -- Phiên bản database
 create or replace function app_schema_version() returns int
-language sql stable set search_path = public, extensions, pg_temp as $$ select 55 $$;
+language sql stable set search_path = public, extensions, pg_temp as $$ select 56 $$;
 revoke execute on function app_schema_version() from public, anon;
 grant execute on function app_schema_version() to authenticated;
