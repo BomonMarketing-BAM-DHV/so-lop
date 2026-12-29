@@ -53,7 +53,7 @@ export type Command = { cmd: "lienket"; code: string } | { cmd: "viec" } | { cmd
 /** Lệnh gõ trên Zalo: /lienket 123456, /viec, /giup (hoặc /start, /help), /tat, /bat. Không dấu, không phân biệt hoa thường. */
 export function parseCommand(text: string): Command | null {
   const t = text.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
-  const m = /^\/([a-z]+)\s*(.*)$/s.exec(t);
+  const m = /^\/([a-z]+)\s*([\s\S]*)$/.exec(t);
   if (!m) return null;
   const [, c, rest] = m;
   if (c === "lienket" || c === "link") {
