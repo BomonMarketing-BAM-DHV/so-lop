@@ -7,7 +7,7 @@ import { computeGradeDue, EXAM_FORMS, examFormLabel, fetchGradeRules, ruleText, 
 import { SCHOOLS } from "@/lib/brand";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow } from "@/lib/types";
-import { Button, Card, ErrorText, FoldCard, Field, Input, Notice, Select } from "./ui";
+import { Button, Card, ErrorText, FoldCard, Field, Input, Notice, Select, Textarea } from "./ui";
 
 /** Ngày thi + hình thức thi của 1 lớp → hạn nộp điểm (tự tính, hoặc ghi tay). */
 export function ExamCard({ cls, onSaved }: { cls: ClassRow; onSaved: (p: Partial<ClassRow>) => void }) {
@@ -18,6 +18,21 @@ export function ExamCard({ cls, onSaved }: { cls: ClassRow; onSaved: (p: Partial
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
+  // Cơ cấu đánh giá theo ĐCCT (0052). Đọc riêng để lớp vẫn mở được khi chưa chạy file nâng cấp: null = chưa có cột.
+  const [note, setNote] = useState<string | null>(null);
+  const [noteSaved, setNoteSaved] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    sb().from("classes").select("exam_note").eq("id", cls.id).maybeSingle().then(({ data, error }) => {
+      if (!alive || error) return;
+      const v = ((data as { exam_note?: string | null } | null)?.exam_note ?? "") as string;
+      setNote(v);
+      setNoteSaved(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [cls.id]);
   useEffect(() => {
     let alive = true;
     computeGradeDue(cls.school, form || null, exam || null).then((d) => alive && setAuto(d));
@@ -33,8 +48,21 @@ export function ExamCard({ cls, onSaved }: { cls: ClassRow; onSaved: (p: Partial
     setInfo("");
     const patch = { exam_date: exam || null, exam_form: form || null, grade_due_override: override || null };
     const { error } = await sb().from("classes").update(patch).eq("id", cls.id);
+    if (error) {
+      setBusy(false);
+      return setErr(viError(error));
+    }
+    if (note !== null && note.trim() !== (noteSaved ?? "").trim()) {
+      const v = note.trim() || null;
+      const r = await sb().from("classes").update({ exam_note: v }).eq("id", cls.id);
+      if (r.error) {
+        setBusy(false);
+        onSaved(patch);
+        return setErr(`Đã lưu ngày thi, chưa lưu được cơ cấu đánh giá: ${viError(r.error)}`);
+      }
+      setNoteSaved(v ?? "");
+    }
     setBusy(false);
-    if (error) return setErr(viError(error));
     onSaved(patch);
     setInfo("Đã lưu. Hạn nộp điểm hiện trên Thời khoá biểu, Dashboard và link lịch xuất; app nhắc trước 3 ngày và 1 ngày.");
   }
@@ -62,6 +90,12 @@ export function ExamCard({ cls, onSaved }: { cls: ClassRow; onSaved: (p: Partial
             <span className="text-slate-400">Nhập ngày thi + hình thức thi để tính hạn.</span>
           )}
         </div>
+        {note !== null && (
+          <Field label="Cơ cấu đánh giá (theo ĐCCT)" hint="Hình thức giữa kỳ, tỷ trọng quá trình / cuối kỳ, thời gian làm bài, điểm còn chờ chốt. Chỉ để ghi nhớ, không đổi cách tính điểm.">
+            <Textarea rows={4} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)}
+              placeholder="Vd: Quá trình 50%: chuyên cần 20%, bài tập nhóm 40%, giữa kỳ 40% (tự luận 60 phút). Cuối kỳ 50%: tự luận 90 phút." />
+          </Field>
+        )}
         <Field label="Ghi tay hạn nộp điểm (tuỳ chọn)" hint="Khi văn phòng khoa báo hạn khác quy định. Để trống: dùng hạn tự tính.">
           <Input type="date" value={override} onChange={(e) => setOverride(e.target.value)} />
         </Field>
