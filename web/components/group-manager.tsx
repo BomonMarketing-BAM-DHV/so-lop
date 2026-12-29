@@ -124,7 +124,7 @@ export function GroupManager({ onClose, classId, classLabel, portal, onPortal, e
         </div>
 
         {onPortal && (
-          <GroupPickSetup key={kind} classId={classId} classLabel={classLabel} kind={kind} enrollments={enrollments} groups={list}
+          <GroupPickSetup key={kind} classId={classId} classLabel={classLabel} kind={kind} enrollments={enrollments} groups={list} otherGroups={groupsOf[kind === "TT" ? "CK" : "TT"]}
             portal={portal} onPortal={onPortal} afterBulk={afterBulk} />
         )}
 
