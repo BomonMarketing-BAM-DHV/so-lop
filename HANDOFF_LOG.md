@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-29 · Claude B — Cổng SV bỏ Học liệu, thêm Thuyết trình (0053)
+- Thầy Kiên: "Không cho svien check học liệu môn học trên sổ lớp. Cho svien check chủ đề thuyết trình thôi".
+- Cổng SV: mục Học liệu → Thuyết trình (`student-presentations.tsx`: chủ đề nhóm giữa kỳ theo buổi, ngày buổi, nhóm của mình tô xanh; `portal.show_topics = false` thì không hiện). Xoá `student-materials.tsx`.
+- `0053_sv_khong_xem_hoc_lieu.sql` + `nang-cap/2026-12-29-sv-khong-xem-hoc-lieu.sql`: khoá ở database (danh sách + file slide). File đề đính kèm bài tập vẫn đọc được. **Chưa chạy trên Supabase thật.** Chưa chạy thì Cổng SV vẫn không hiện học liệu, chỉ là API còn mở.
+- GV: gỡ nút ẩn / hiện học liệu với sinh viên ở thư mục môn, sửa chữ hướng dẫn ở tab Học liệu môn.
+- Kiểm thử: khối 0052 trong `tests/db.test.ts`, `presentationPlan` trong `tests/student-portal.test.ts`; bấm thử Chromium khổ iPhone trên Supabase local.
 ## 2026-12-29 · Claude B — Hình thức thi + cơ cấu đánh giá HK2 theo ĐCCT (0052)
 - Thầy Kiên: "check các hình thức thi các môn học trong học kỳ này và cập nhật lên thông tin trong môn học".
 - Đã ghi `classes.exam_form` trên Supabase thật cho 10 lớp HK2 của thầy (đối chiếu ĐCCT trên Drive); Kỹ năng giao tiếp 06042 để trống vì chưa có ĐCCT.

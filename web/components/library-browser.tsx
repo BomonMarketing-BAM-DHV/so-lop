@@ -1,8 +1,8 @@
 "use client";
-// Nội dung một thư mục môn (0045, 0046): slide / tài liệu theo buổi (sinh viên của lớp đã chọn thư mục xem ở Cổng → Học liệu
-// khi đang hiện), bài tập mẫu giao sang lớp đã chọn thư mục thành bài tập thật (file đề dùng chung file của thư viện, không chép).
+// Nội dung một thư mục môn (0045, 0046): slide / tài liệu theo buổi (chỉ giảng viên xem; 29/12/2026 thầy Kiên bỏ mục Học liệu
+// ở Cổng sinh viên, 0052 khoá ở database), bài tập mẫu giao sang lớp đã chọn thư mục thành bài tập thật (file đề dùng chung file của thư viện, không chép).
 // Dùng ở trang Học liệu (/hoc-lieu, không có lớp) và tab "Học liệu môn" của lớp (có `cls`).
-import { BookCopy, Eye, EyeOff, FileUp, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { BookCopy, FileUp, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toVNInput, fromVNInput, vnDateTime } from "@/lib/datetime";
 import { removeStored, storeFile } from "@/lib/files";
@@ -106,12 +106,6 @@ export function LibraryBrowser({ folder, cls }: { folder: Folder; cls?: Cls | nu
     await load();
   }
 
-  async function toggle(m: Material) {
-    const { error } = await sb().from("course_materials").update({ visible: !m.visible }).eq("id", m.id);
-    if (error) return setErr(viError(error));
-    setList((l) => l.map((x) => (x.id === m.id ? { ...x, visible: !m.visible } : x)));
-  }
-
   async function remove(m: Material) {
     const used = (given.get(m.id)?.size ?? 0) > 0;
     if (!confirm(`Xoá “${m.title}” khỏi thư viện môn?${used ? " Bài đã giao cho lớp vẫn còn ở các lớp." : " File của mục này cũng bị xoá."}`)) return;
@@ -167,11 +161,6 @@ export function LibraryBrowser({ folder, cls }: { folder: Folder; cls?: Cls | nu
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge tone={m.kind === "bai_tap" ? "violet" : m.kind === "slide" ? "cyan" : "slate"}>{KIND_NAME[m.kind]}</Badge>
                           <span className="mr-auto min-w-0 truncate font-medium text-slate-100">{m.title}</span>
-                          {m.kind !== "bai_tap" && (
-                            <Button variant="ghost" className="px-2 py-1" title={m.visible ? "Sinh viên đang thấy ở Cổng. Bấm để ẩn" : "Đang ẩn với sinh viên. Bấm để hiện"} aria-label={m.visible ? `Ẩn ${m.title}` : `Hiện ${m.title}`} onClick={() => toggle(m)}>
-                              {m.visible ? <Eye size={15} /> : <EyeOff size={15} className="text-amber-300" />}
-                            </Button>
-                          )}
                           <label className="cursor-pointer rounded-lg px-2 py-1 text-slate-300 hover:bg-white/10" title="Thêm file" aria-label={`Thêm file vào ${m.title}`}>
                             <FileUp size={15} />
                             <input type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) addFile(m, f); }} />

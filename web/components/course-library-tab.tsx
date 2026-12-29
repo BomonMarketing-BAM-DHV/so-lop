@@ -1,6 +1,6 @@
 "use client";
 // Tab "Học liệu môn" của lớp (0046): lớp tích chọn một thư mục môn trong Học liệu (/hoc-lieu). Chưa chọn thì lớp không
-// có học liệu gì (thư viện không tự gắn vào lớp). Đã chọn: xem, thêm slide, giao bài mẫu cho lớp; sinh viên thấy ở Cổng.
+// có học liệu gì (thư viện không tự gắn vào lớp). Đã chọn: xem, thêm slide, giao bài mẫu cho lớp. Sinh viên không xem slide / tài liệu (29/12/2026), chỉ nhận file đề của bài đã giao.
 import { FolderOpen } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -59,7 +59,7 @@ export function CourseLibraryTab({ cls, onLinked }: { cls: Cls; onLinked: (id: s
       <div>
         <h2 className="text-lg font-semibold">Chọn thư mục học liệu cho lớp</h2>
         <p className="text-sm text-slate-300">
-          Tích chọn thư mục môn mà lớp này dạy. Sau khi chọn, lớp dùng slide và bài tập mẫu của thư mục; sinh viên của lớp xem slide ở Cổng → Học liệu.
+          Tích chọn thư mục môn mà lớp này dạy. Sau khi chọn, lớp dùng slide và bài tập mẫu của thư mục. Slide, tài liệu chỉ thầy/cô xem; sinh viên chỉ nhận file đề của bài thầy/cô giao.
           Tạo hoặc sửa thư mục ở trang <Link href="/hoc-lieu" className="text-cyan-300 hover:underline">Học liệu</Link>.
         </p>
       </div>

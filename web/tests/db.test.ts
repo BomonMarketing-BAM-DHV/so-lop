@@ -2861,3 +2861,35 @@ describe("0051: tối đa mỗi nhóm tự khớp sĩ số", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 51 }]);
   });
 });
+
+describe("0053: sinh viên không xem học liệu môn", () => {
+  let C = "";
+  let F = "";
+  let SV = "";
+  const key = (name: string) => `hp/${F}/k52abc_${name}`;
+  beforeAll(async () => {
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK52') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'HL520', 'Học liệu khoá', 'HL5201', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "HL52001", ho_ten: "Ngô Học Liệu" }])]);
+    await as(null, `select activate_student($1, $2, 'matkhau1')`, ["HL52001", "Ngô Học Liệu"]);
+    SV = (await db.query<{ id: string }>(`select id from profiles where student_code = 'HL52001'`)).rows[0].id;
+    F = (await as<{ id: string }>(T1, `insert into library_folders (code, name, session_count) values ('HL520', 'Thư mục 52', 5) returning id`))[0].id;
+    await as(T1, `update classes set library_id = $2 where id = $1`, [C, F]);
+    await as(T1, `insert into course_materials (folder_id, kind, session_no, title, files) values ($1, 'slide', 1, 'Slide buổi 1', $2::jsonb)`,
+      [F, JSON.stringify([{ path: key("b1.pptx"), name: "b1.pptx", size: 10, store: "r2" }])]);
+    await as(T1, `insert into assignments (class_id, no, title, published, attachments) values ($1, 1, 'Bài 1', true, $2::jsonb)`,
+      [C, JSON.stringify([{ path: key("de1.docx"), name: "de1.docx", size: 10, store: "r2" }])]);
+  });
+
+  it("trước 0053 sinh viên thấy slide; sau 0053 chỉ còn đọc file đề của bài đã công bố; giảng viên vẫn thấy; phiên bản 53", async () => {
+    expect(await as(SV, `select title from my_course_materials($1)`, [C])).toEqual([{ title: "Slide buổi 1" }]);
+    await db.exec(sql("0053_sv_khong_xem_hoc_lieu.sql"));
+    await db.exec(sql("0053_sv_khong_xem_hoc_lieu.sql")); // chạy lại vẫn an toàn
+    expect(await as(SV, `select * from my_course_materials($1)`, [C])).toHaveLength(0);
+    await expect(as(SV, `select r2_check('read', $1)`, [key("b1.pptx")])).rejects.toThrow(/quyền/);
+    expect(await as(SV, `select r2_check('read', $1) n`, [key("de1.docx")])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select title from my_course_materials($1)`, [C])).toEqual([{ title: "Slide buổi 1" }]);
+    expect(await as(T1, `select r2_check('read', $1) n`, [key("b1.pptx")])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 53 }]);
+  });
+});
