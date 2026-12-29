@@ -1,4 +1,4 @@
--- 0052: Sinh viên không xem học liệu môn học (29/12/2026, thầy Kiên: "Không cho svien check học liệu môn học
+-- 0053: Sinh viên không xem học liệu môn học (29/12/2026, thầy Kiên: "Không cho svien check học liệu môn học
 -- trên sổ lớp. Cho svien check chủ đề thuyết trình thôi").
 --
 -- Cổng sinh viên đã bỏ mục Học liệu (thay bằng mục Thuyết trình). File này khoá luôn ở database, để không ai
@@ -7,7 +7,7 @@
 --   course_file_can_read(đường dẫn): người không sở hữu thư mục chỉ đọc được file ĐỀ đính kèm bài tập đã công bố
 --     (nhánh assignments giữ nguyên như 0046), không đọc được file slide / tài liệu của thư mục.
 -- Bài tập, file đề đính kèm bài tập, nội dung buổi (Lịch học), chủ đề thuyết trình: không đổi.
--- Cần 0046. Không đổi bảng, không xoá dữ liệu. app_schema_version() = 52. Chạy lại vẫn an toàn.
+-- Cần 0046 (chạy sau 0052). Không đổi bảng, không xoá dữ liệu. app_schema_version() = 53. Chạy lại vẫn an toàn.
 
 -- 1. Danh sách học liệu: chỉ giảng viên chủ lớp
 create or replace function my_course_materials(p_class uuid)
@@ -42,6 +42,6 @@ grant execute on function course_file_can_read(text) to authenticated;
 
 -- Phiên bản database
 create or replace function app_schema_version() returns int
-language sql stable set search_path = public, extensions, pg_temp as $$ select 52 $$;
+language sql stable set search_path = public, extensions, pg_temp as $$ select 53 $$;
 revoke execute on function app_schema_version() from public, anon;
 grant execute on function app_schema_version() to authenticated;

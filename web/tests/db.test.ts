@@ -2862,7 +2862,7 @@ describe("0051: tối đa mỗi nhóm tự khớp sĩ số", () => {
   });
 });
 
-describe("0052: sinh viên không xem học liệu môn", () => {
+describe("0053: sinh viên không xem học liệu môn", () => {
   let C = "";
   let F = "";
   let SV = "";
@@ -2881,15 +2881,15 @@ describe("0052: sinh viên không xem học liệu môn", () => {
       [C, JSON.stringify([{ path: key("de1.docx"), name: "de1.docx", size: 10, store: "r2" }])]);
   });
 
-  it("trước 0052 sinh viên thấy slide; sau 0052 chỉ còn đọc file đề của bài đã công bố; giảng viên vẫn thấy; phiên bản 52", async () => {
+  it("trước 0053 sinh viên thấy slide; sau 0053 chỉ còn đọc file đề của bài đã công bố; giảng viên vẫn thấy; phiên bản 53", async () => {
     expect(await as(SV, `select title from my_course_materials($1)`, [C])).toEqual([{ title: "Slide buổi 1" }]);
-    await db.exec(sql("0052_sv_khong_xem_hoc_lieu.sql"));
-    await db.exec(sql("0052_sv_khong_xem_hoc_lieu.sql")); // chạy lại vẫn an toàn
+    await db.exec(sql("0053_sv_khong_xem_hoc_lieu.sql"));
+    await db.exec(sql("0053_sv_khong_xem_hoc_lieu.sql")); // chạy lại vẫn an toàn
     expect(await as(SV, `select * from my_course_materials($1)`, [C])).toHaveLength(0);
     await expect(as(SV, `select r2_check('read', $1)`, [key("b1.pptx")])).rejects.toThrow(/quyền/);
     expect(await as(SV, `select r2_check('read', $1) n`, [key("de1.docx")])).toEqual([{ n: 0 }]);
     expect(await as(T1, `select title from my_course_materials($1)`, [C])).toEqual([{ title: "Slide buổi 1" }]);
     expect(await as(T1, `select r2_check('read', $1) n`, [key("b1.pptx")])).toEqual([{ n: 0 }]);
-    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 52 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 53 }]);
   });
 });

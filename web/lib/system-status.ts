@@ -45,7 +45,8 @@ export const SQL_STEPS: SqlStep[] = [
   { v: 49, file: "2026-12-27-chi-tieu.sql", label: "Chỉ tiêu cho danh mục việc (vd 8 hội thảo NCS)", probe: () => sb().from("my_item_types").select("target").limit(0) },
   { v: 50, file: "2026-12-28-muc-tham-gia.sql", label: "Hoạt động không cần nộp bài, chấm mức tham gia", probe: () => sb().from("assignments").select("participation").limit(0) },
   { v: 51, file: "2026-12-28-nhom-tu-khop-si-so.sql", label: "Tự chọn nhóm: tối đa mỗi nhóm tự khớp sĩ số", probe: () => atLeast(51) },
-  { v: 52, file: "2026-12-29-sv-khong-xem-hoc-lieu.sql", label: "Sinh viên không xem học liệu môn (chỉ xem chủ đề thuyết trình)", probe: () => atLeast(52) },
+  { v: 52, file: "2026-12-29-co-cau-danh-gia.sql", label: "Cơ cấu đánh giá theo ĐCCT ở thẻ Thi & hạn nộp điểm", probe: () => sb().from("classes").select("exam_note").limit(0) },
+  { v: 53, file: "2026-12-29-sv-khong-xem-hoc-lieu.sql", label: "Sinh viên không xem học liệu môn (chỉ xem chủ đề thuyết trình)", probe: () => atLeast(53) },
 ];
 
 /** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */

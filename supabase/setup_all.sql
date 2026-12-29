@@ -8414,8 +8414,27 @@ language sql stable set search_path = public, extensions, pg_temp as $$ select 5
 revoke execute on function app_schema_version() from public, anon;
 grant execute on function app_schema_version() to authenticated;
 
--- >>>>> 0052_sv_khong_xem_hoc_lieu.sql
--- 0052: Sinh viên không xem học liệu môn học (29/12/2026, thầy Kiên: "Không cho svien check học liệu môn học
+-- >>>>> 0052_co_cau_danh_gia.sql
+-- 0052: Cơ cấu đánh giá của lớp (29/12/2026, thầy Kiên: "check các hình thức thi các môn trong học kỳ này và cập nhật
+-- lên thông tin trong môn học"). Hình thức thi cuối kỳ đã có ở classes.exam_form (0016, dùng để tính hạn nộp điểm);
+-- cột mới giữ phần còn lại theo ĐCCT: hình thức giữa kỳ, tỷ trọng quá trình / cuối kỳ, thời gian làm bài, điểm cần chốt.
+--
+-- classes.exam_note: chữ tự do, tối đa 2000 ký tự, hiện ở Cài đặt lớp → "Thi & hạn nộp điểm".
+-- Chỉ là ghi chú: KHÔNG đổi công thức điểm (classes.grading giữ nguyên). Quyền theo chính sách cũ của classes
+-- (giảng viên chủ lớp đọc / sửa). app_schema_version() = 52. Chạy lại vẫn an toàn.
+
+alter table classes add column if not exists exam_note text;
+alter table classes drop constraint if exists classes_exam_note_len;
+alter table classes add constraint classes_exam_note_len check (exam_note is null or char_length(exam_note) <= 2000);
+
+-- Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 52 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0053_sv_khong_xem_hoc_lieu.sql
+-- 0053: Sinh viên không xem học liệu môn học (29/12/2026, thầy Kiên: "Không cho svien check học liệu môn học
 -- trên sổ lớp. Cho svien check chủ đề thuyết trình thôi").
 --
 -- Cổng sinh viên đã bỏ mục Học liệu (thay bằng mục Thuyết trình). File này khoá luôn ở database, để không ai
@@ -8424,7 +8443,7 @@ grant execute on function app_schema_version() to authenticated;
 --   course_file_can_read(đường dẫn): người không sở hữu thư mục chỉ đọc được file ĐỀ đính kèm bài tập đã công bố
 --     (nhánh assignments giữ nguyên như 0046), không đọc được file slide / tài liệu của thư mục.
 -- Bài tập, file đề đính kèm bài tập, nội dung buổi (Lịch học), chủ đề thuyết trình: không đổi.
--- Cần 0046. Không đổi bảng, không xoá dữ liệu. app_schema_version() = 52. Chạy lại vẫn an toàn.
+-- Cần 0046 (chạy sau 0052). Không đổi bảng, không xoá dữ liệu. app_schema_version() = 53. Chạy lại vẫn an toàn.
 
 -- 1. Danh sách học liệu: chỉ giảng viên chủ lớp
 create or replace function my_course_materials(p_class uuid)
@@ -8459,6 +8478,6 @@ grant execute on function course_file_can_read(text) to authenticated;
 
 -- Phiên bản database
 create or replace function app_schema_version() returns int
-language sql stable set search_path = public, extensions, pg_temp as $$ select 52 $$;
+language sql stable set search_path = public, extensions, pg_temp as $$ select 53 $$;
 revoke execute on function app_schema_version() from public, anon;
 grant execute on function app_schema_version() to authenticated;
