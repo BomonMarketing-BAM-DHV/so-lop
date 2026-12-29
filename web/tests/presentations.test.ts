@@ -141,3 +141,15 @@ describe("tab Thuyết trình: chọn / bỏ nhóm không làm sinh viên rơi k
     expect(shown.length).toBe(topicRows(rows, members).length + 1);
   });
 });
+
+describe("tách nhóm và đề tài (tab Nhóm, Bảng điểm)", () => {
+  it("“Nhóm N” hoặc đang có sinh viên là nhóm; “Đề tài k” không sinh viên là đề tài", async () => {
+    const { splitTeams, memberCounts } = await import("@/lib/presentations");
+    const rows = [{ id: "a", name: "Nhóm 1" }, { id: "b", name: "Đề tài 1" }, { id: "c", name: "Đề tài 2" }, { id: "d", name: "Nhóm Marketing" }];
+    const counts = memberCounts([{ tt_group_id: "c" }, { tt_group_id: "c", ck_group_id: "x" }]);
+    expect(counts.get("c")).toBe(2);
+    const r = splitTeams(rows, counts);
+    expect(r.teams.map((x) => x.id)).toEqual(["a", "c"]);
+    expect(r.topics.map((x) => x.id)).toEqual(["b", "d"]);
+  });
+});

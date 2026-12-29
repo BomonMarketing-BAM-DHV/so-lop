@@ -40,6 +40,22 @@ export function orderOf(g: PRow): number {
 }
 export const isTeam = (g: PRow, members: ReadonlyMap<string, number>) => teamNo(g.name) != null || (members.get(g.id) ?? 0) > 0;
 
+/** Tách dòng nhóm với dòng đề tài chưa giao nhóm (29/12/2026, thầy Kiên: "đề tài bị trùng cấp với nhóm thuyết trình, tách ra"):
+ *  dòng nhóm = "Nhóm N" hoặc đang có sinh viên; còn lại ("Đề tài k", không sinh viên) là đề tài. */
+export function splitTeams<G extends { id: string; name: string }>(rows: readonly G[], members: ReadonlyMap<string, number>): { teams: G[]; topics: G[] } {
+  const teams: G[] = [];
+  const topics: G[] = [];
+  for (const g of rows) (teamNo(g.name) != null || (members.get(g.id) ?? 0) > 0 ? teams : topics).push(g);
+  return { teams, topics };
+}
+
+/** Số sinh viên mỗi nhóm (cả nhóm giữa kỳ và cuối kỳ). */
+export function memberCounts(enrollments: readonly { tt_group_id?: string | null; ck_group_id?: string | null }[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const e of enrollments) for (const id of [e.tt_group_id, e.ck_group_id]) if (id) m.set(id, (m.get(id) ?? 0) + 1);
+  return m;
+}
+
 /** Dòng hiện trong bảng đề tài: đề tài chưa có nhóm + nhóm đang có nội dung (nhóm trống không hiện thành dòng). */
 /** Bảng đề tài sắp theo buổi thuyết trình (24/12/2026, thầy Kiên: đề tài buổi 2 phải nằm trên đầu);
  *  đề tài chưa chọn buổi xếp cuối; cùng buổi thì theo số thứ tự cố định (detail.no). */
