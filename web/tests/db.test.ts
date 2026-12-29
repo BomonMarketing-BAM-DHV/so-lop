@@ -2893,3 +2893,65 @@ describe("0053: sinh viên không xem học liệu môn", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 53 }]);
   });
 });
+
+describe("0054: các nhóm nhận xét và chấm điểm nhóm thuyết trình", () => {
+  let C = "";
+  const G: string[] = [];
+  const uid = async (mssv: string) => (await db.query<{ id: string }>(`select id from profiles where student_code = $1`, [mssv])).rows[0].id;
+  const roster = Array.from({ length: 4 }, (_, i) => ({ mssv: `CC5400${i + 1}`, ho_ten: `Bạn Chấm ${i + 1}` }));
+  beforeAll(async () => {
+    await db.exec(sql("0054_nhom_cham_cheo.sql"));
+    await db.exec(sql("0054_nhom_cham_cheo.sql")); // chạy lại vẫn an toàn
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK54') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'CC540', 'Chấm chéo', 'CC5401', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify(roster)]);
+    for (const r of roster) await as(null, `select activate_student($1, $2, 'matkhau1')`, [r.mssv, r.ho_ten]);
+    await as(T1, `insert into class_groups (class_id, kind, name, topic) values ($1, 'TT', 'Nhóm 1', 'Vinamilk'), ($1, 'TT', 'Nhóm 2', 'Biti''s'), ($1, 'TT', 'Nhóm 3', null)`, [C]);
+    G.push(...(await as<{ id: string }>(T1, `select id from class_groups where class_id = $1 order by name`, [C])).map((r) => r.id));
+    // bạn 1 → Nhóm 1, bạn 2, 3 → Nhóm 2, bạn 4 chưa có nhóm
+    await as(T1, `update enrollments e set tt_group_id = case s.student_code when 'CC54001' then $2::uuid when 'CC54004' then null else $3::uuid end
+      from students s where s.id = e.student_id and e.class_id = $1`, [C, G[0], G[1]]);
+    await as(T1, `update classes set portal = portal || '{"open":true}' where id = $1`, [C]);
+  });
+
+  it("chưa mở thì không thấy, không gửi được", async () => {
+    const s2 = await uid("CC54002");
+    expect(await as(s2, `select * from group_review_state($1)`, [C])).toHaveLength(0);
+    await expect(as(s2, `select submit_group_review($1, 8, 'Tốt')`, [C])).rejects.toThrow(/chưa mở/);
+  });
+
+  it("mở cho Nhóm 1: nhóm khác chấm lẻ 0,1, gửi lại thì ghi đè; nhóm đang thuyết trình, bạn chưa có nhóm, người lạ bị chặn", async () => {
+    await as(T1, `update classes set portal = portal || jsonb_build_object('review_group', $2::text) where id = $1`, [C, G[0]]);
+    const [s1, s2, s3, s4] = [await uid("CC54001"), await uid("CC54002"), await uid("CC54003"), await uid("CC54004")];
+    expect(await as(s2, `select target_name, target_topic, my_group_name, score from group_review_state($1)`, [C]))
+      .toEqual([{ target_name: "Nhóm 1", target_topic: "Vinamilk", my_group_name: "Nhóm 2", score: null }]);
+    await expect(as(s2, `select submit_group_review($1, 7.55, 'Tốt')`, [C])).rejects.toThrow(/lẻ tới 0,1/);
+    await expect(as(s2, `select submit_group_review($1, 10.5, 'Tốt')`, [C])).rejects.toThrow(/0 đến 10/);
+    await expect(as(s2, `select submit_group_review($1, 8, '   ')`, [C])).rejects.toThrow(/nhận xét/);
+    await as(s2, `select submit_group_review($1, 7.5, ' Slide rõ, thiếu số liệu ')`, [C]);
+    // bạn cùng nhóm thấy nhận xét nhóm mình đã gửi, sửa lại thì ghi đè (vẫn 1 dòng của Nhóm 2)
+    expect(await as(s3, `select score, comment, by_me from group_review_state($1)`, [C]))
+      .toEqual([{ score: "7.5", comment: "Slide rõ, thiếu số liệu", by_me: false }]);
+    await as(s3, `select submit_group_review($1, 8.2, 'Trình bày tự tin')`, [C]);
+    expect(await as(T1, `select reviewer_id, score, comment from group_reviews where target_id = $1`, [G[0]]))
+      .toEqual([{ reviewer_id: G[1], score: "8.2", comment: "Trình bày tự tin" }]);
+    await expect(as(s1, `select submit_group_review($1, 10, 'Nhóm mình hay')`, [C])).rejects.toThrow(/không tự chấm/);
+    await expect(as(s4, `select submit_group_review($1, 9, 'Hay')`, [C])).rejects.toThrow(/chưa có nhóm/);
+    await expect(as(X, `select submit_group_review($1, 9, 'Hay')`, [C])).rejects.toThrow(/danh sách/);
+    // sinh viên không đọc bảng trực tiếp; giảng viên khác không thấy
+    expect(await as(s2, `select * from group_reviews`)).toHaveLength(0);
+    expect(await as(T2, `select * from group_reviews where class_id = $1`, [C])).toHaveLength(0);
+  });
+
+  it("đóng chấm (bỏ review_group) hoặc đóng Cổng thì không gửi được nữa; giảng viên xoá được; phiên bản 54", async () => {
+    const s2 = await uid("CC54002");
+    await as(T1, `update classes set portal = portal - 'review_group' where id = $1`, [C]);
+    await expect(as(s2, `select submit_group_review($1, 9, 'Sửa')`, [C])).rejects.toThrow(/đã đóng/);
+    // nhóm của lớp khác / nhóm CK không mở được
+    await as(T1, `update classes set portal = portal || '{"review_group":"00000000-0000-0000-0000-0000000000aa"}' where id = $1`, [C]);
+    expect(await as(s2, `select * from group_review_state($1)`, [C])).toHaveLength(0);
+    await as(T1, `delete from group_reviews where class_id = $1`, [C]);
+    expect(await as(T1, `select count(*)::int n from group_reviews where class_id = $1`, [C])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 54 }]);
+  });
+});
