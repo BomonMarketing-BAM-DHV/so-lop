@@ -46,3 +46,16 @@ describe("Điểm danh trên Cổng sinh viên", () => {
     expect(attLabel(row(null, null, "2027-01-04"), [], "2026-12-28")).toEqual({ text: "", color: null });
   });
 });
+
+import { presentationPlan } from "@/components/student/student-presentations";
+
+describe("Chủ đề thuyết trình trên Cổng sinh viên", () => {
+  it("xếp theo buổi, chưa xếp buổi để cuối, bỏ nhóm chưa có gì", () => {
+    const g = (id: string, name: string, topic: string | null, s: number | null) => ({ id, name, topic, present_session: s });
+    const plan = presentationPlan([
+      g("a", "Nhóm 10", "Vinamilk", 3), g("b", "Nhóm 2", "Highlands", 3), g("c", "Nhóm 1", "Biti's", 2),
+      g("d", "Nhóm 4", null, null), g("e", "Đề tài 1", "Grab", null),
+    ]);
+    expect(plan.map((p) => [p.no, p.items.map((x) => x.id)])).toEqual([[2, ["c"]], [3, ["b", "a"]], [null, ["e"]]]);
+  });
+});
