@@ -6,7 +6,7 @@
 // pick_fit (28/12/2026, SQL 0051): tối đa mỗi nhóm tự khớp sĩ số, vd 60 SV ÷ 8 nhóm → 4 nhóm 8 bạn, 4 nhóm 7 bạn.
 import { ChevronDown, ClipboardCopy, Lock, Unlock, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { fitCaps, fitPlan, fitText } from "@/lib/group-fit";
+import { fitCaps, fitPlan, fitText, initialFit, splitHint } from "@/lib/group-fit";
 import { byVnName } from "@/lib/vn-name";
 import { publicOrigin } from "@/lib/brand";
 import { groupPickText } from "@/lib/portal-invite";
@@ -18,12 +18,14 @@ import { Badge, Button, cx, ErrorText, Input, Notice, Select } from "./ui";
 const KIND_TEXT: Record<GroupKind, string> = { TT: "nhóm thuyết trình (giữa kỳ)", CK: "nhóm cuối kỳ (tiểu luận)" };
 const teamNo = (name: string) => Number(name.match(/^Nhóm (\d+)$/)?.[1] ?? NaN);
 
-export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups, portal, onPortal, afterBulk }: {
+export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups, otherGroups, portal, onPortal, afterBulk }: {
   classId: string;
   classLabel: string;
   kind: GroupKind;
   enrollments: Enrollment[];
   groups: Group[];
+  /** Nhóm loại kia (để gợi ý khi nhóm cuối kỳ tách từ nhóm thuyết trình). */
+  otherGroups: Group[];
   portal: Record<string, unknown>;
   onPortal: (patch: Record<string, unknown>) => Promise<boolean>;
   afterBulk: () => Promise<void>;
@@ -46,8 +48,7 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
   }, [classId, enrollments.length]);
   const n = realN ?? enrollments.length;
   // Tự khớp sĩ số (mặc định): đã bật, chưa đặt số, hoặc số đã lưu chính là số gợi ý cũ (làm tròn lên) → coi như chưa tự đặt.
-  const [fit, setFit] = useState(() =>
-    portal.pick_fit === true || !savedMax || savedMax === Math.ceil(enrollments.length / Math.max(1, teams.length || 1)));
+  const [fit, setFit] = useState(() => initialFit(portal.pick_fit, savedMax, enrollments.length, teams.length || 1));
   const [maxText, setMaxText] = useState(savedMax ? String(savedMax) : "");
   const [both, setBoth] = useState(portal.pick_both === true);
   const [busy, setBusy] = useState(false);
@@ -70,6 +71,15 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
   const noLeader = teams.filter((g) => !g.leader_id).length;
   const missing = Math.max(0, count - teams.filter((g) => teamNo(g.name) <= count).length);
   const peerOpen = portal[kind === "TT" ? "peer_tt" : "peer_ck"] === true;
+  // Nhóm loại kia: số bạn từng nhóm "Nhóm N" (gợi ý tách đều) và số bạn chưa có nhóm loại đang mở (cảnh báo khi chuyển).
+  const otherKey = kind === "TT" ? "ck_group_id" : "tt_group_id";
+  const otherSizes = useMemo(
+    () => otherGroups.filter((g) => Number.isFinite(teamNo(g.name))).map((g) => enrollments.filter((e) => e[otherKey] === g.id).length),
+    [otherGroups, enrollments, otherKey],
+  );
+  const split = fit ? splitHint(otherSizes, teams.length, fitPlan(n, teams.length)) : null;
+  const openKey = pickKind === "TT" ? "tt_group_id" : "ck_group_id";
+  const openMissing = openOther ? enrollments.filter((e) => !e[openKey]).length : 0;
 
   async function run(f: () => Promise<void>) {
     setBusy(true);
@@ -102,6 +112,9 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
   const toggleOpen = (open: boolean) =>
     run(async () => {
       if (open && !fit && maxText.trim() && !typed) throw new Error("Số bạn tối đa mỗi nhóm phải là số nguyên dương (hoặc để trống).");
+      if (open && openMissing > 0 && !confirm(
+        `Còn ${openMissing} bạn chưa có ${KIND_TEXT[pickKind]}. Chuyển sang cho chọn ${KIND_TEXT[kind]} thì các bạn này không tự chọn ${KIND_TEXT[pickKind]} được nữa, thầy/cô phải xếp tay. Vẫn chuyển?`,
+      )) return;
       const patch: Record<string, unknown> = open
         ? { open: true, self_register: true, pick_kind: kind, pick_max: max, pick_fit: fit, pick_both: kind === "TT" && both }
         : { self_register: false };
@@ -158,6 +171,15 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
         {plan ? <><b className="text-slate-50">{fitText(plan)}</b>{realN != null && realN !== enrollments.length && ` (không tính ${enrollments.length - realN} bạn học ghép ở lớp khác)`}.</> : "Chưa có sinh viên."}
         {fit ? " Sĩ số hoặc số nhóm đổi thì tự chia lại; ai đã vào nhóm vẫn giữ nguyên." : maxText.trim() ? ` Đang tự đặt ${maxText.trim()} bạn/nhóm cho mọi nhóm.` : " Để trống = không giới hạn."}
       </p>
+      {split && (
+        <p className="text-xs text-amber-200">
+          Có {teams.length} nhóm, gấp {split.ratio} lần {otherSizes.length} {KIND_TEXT[kind === "TT" ? "CK" : "TT"]}. Nếu sinh viên tách mỗi nhóm kia thành {split.ratio} nhóm thì Tự khớp sẽ chặn nhóm {split.maxOther} bạn tách đều. Nên chọn Tự đặt {split.suggest} bạn.
+          {" "}<button type="button" className="underline" onClick={() => { setFit(false); setMaxText(String(split.suggest)); }}>Đặt {split.suggest} bạn</button>
+        </p>
+      )}
+      {openMissing > 0 && (
+        <p className="text-xs text-amber-200">Đang mở cho {KIND_TEXT[pickKind]} và còn {openMissing} bạn chưa có nhóm loại đó. Chuyển sang loại này thì các bạn đó phải để thầy/cô xếp tay.</p>
+      )}
       {kind === "TT" && (
         <label className="flex items-start gap-2 text-sm text-slate-200">
           <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} className="mt-0.5 accent-cyan-400" />
