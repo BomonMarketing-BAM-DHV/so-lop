@@ -15,6 +15,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, Enrollment, GroupKind } from "@/lib/types";
 import { parseNum } from "./grade-cells";
+import { GroupReviewPanel } from "./group-review-panel";
 import { hasContent, isTeam as isTeamRow, planAdd, planPick, planRemove, teamRows, topicRows, type Op, type PRow } from "@/lib/presentations";
 import { Button, Card, cx, ErrorText, Input, Notice, Select, Spinner, Textarea } from "./ui";
 
@@ -178,6 +179,8 @@ export function PresentationsTab({ cls, enrollments, onChanged, onPortal, db = s
         </Button>
       </div>
       <ErrorText>{err}</ErrorText>
+
+      {kind === "TT" && <GroupReviewPanel cls={cls} groups={groups} memberCount={memberCount} onPortal={onPortal} onScore={(g, score) => save(g, { score })} />}
 
       {list.length === 0 ? (
         <Card className="flex flex-col items-center gap-2 px-4 py-8 text-center">

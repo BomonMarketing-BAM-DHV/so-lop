@@ -2,6 +2,21 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-29 · Claude B — Các nhóm nhận xét và chấm điểm nhóm thuyết trình (0054)
+- Thầy Kiên: "Thêm tính năng các nhóm nhận xét nhóm thuyết trình + chấm điểm cho nhóm đó luôn… Điểm có thể tới lẻ 0,1".
+- `0054_nhom_cham_cheo.sql` + `nang-cap/2026-12-29-nhom-cham-cheo.sql`: bảng `group_reviews`, hàm `group_review_state`, `submit_group_review`. Thầy mở chấm bằng `portal.review_group`. **Chưa chạy trên Supabase thật.**
+- GV: tab Thuyết trình → "Các nhóm nhận xét và chấm nhau" (`group-review-panel.tsx`): chọn nhóm đang thuyết trình, xem số nhóm đã chấm, điểm TB, từng nhận xét (xoá được), nút ghi điểm TB (làm tròn 0,1) vào điểm nhóm.
+- SV: thẻ đầu mục Thuyết trình (`student-group-review.tsx`), tự tải lại mỗi 20 giây; hiện cả khi lớp tắt "hiện đề tài".
+- Kiểm thử: khối 0054 trong `tests/db.test.ts`, `tests/group-review.test.ts`; bấm thử Chromium (GV desktop + SV iPhone) trên Supabase local.
+
+## 2026-12-29 · Claude B — Chọn nhóm: giữ Tự đặt, cảnh báo khi chuyển loại nhóm, gợi ý tách đều (không có SQL)
+- Thầy Kiên: lớp IMC (2621703401_NT1) nhóm thuyết trình và nhóm cuối kỳ lệch nhau. Nguyên nhân: lượt chọn TT 7g39–7g55 chạy trước khi có 0051 (chỉ chặn phẳng 8 bạn → 6 nhóm 8 bạn, Nhóm 8 trống); lượt CK (18 nhóm = 2 nhóm cho mỗi nhóm TT) bị Tự khớp chia 65 ÷ 18 = 11 nhóm 4 + 7 nhóm 3, nên nhóm TT 8 bạn không tách 4+4 được.
+- Dữ liệu thật: theo lời thầy, đã đổi `portal` lớp IMC sang `pick_fit=false, pick_max=4` (không rút ai). 7 bạn chưa đăng nhập chưa có nhóm TT, thầy xếp tay.
+- `initialFit` (lib/group-fit): ô Tối đa mỗi nhóm theo đúng `pick_fit` đã lưu (trước đây 4 = ceil(65/18) nên hiện Tự khớp, bấm Lưu là quay lại luật cũ).
+- `splitHint`: số nhóm gấp r lần loại kia mà Tự khớp chặn nhóm đông nhất tách đều thì gợi ý Tự đặt ceil(đông nhất / r), có nút đặt nhanh.
+- Chuyển sang mở loại nhóm kia khi còn bạn chưa có nhóm loại đang mở: hiện dòng cảnh báo và hỏi lại trước khi chuyển.
+- Kiểm thử: `tests/group-fit.test.ts` (số liệu lớp IMC).
+
 ## 2026-12-29 · Claude B — Cổng SV bỏ Học liệu, thêm Thuyết trình (0053)
 - Thầy Kiên: "Không cho svien check học liệu môn học trên sổ lớp. Cho svien check chủ đề thuyết trình thôi".
 - Cổng SV: mục Học liệu → Thuyết trình (`student-presentations.tsx`: chủ đề nhóm giữa kỳ theo buổi, ngày buổi, nhóm của mình tô xanh; `portal.show_topics = false` thì không hiện). Xoá `student-materials.tsx`.

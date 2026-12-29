@@ -35,3 +35,32 @@ export function fitCaps(p: FitPlan, members: number[]): number[] {
 
 /** Nhóm này còn nhận thêm được không. */
 export const fitOpen = (p: FitPlan, members: number[], i: number) => members[i] < fitCaps(p, members)[i];
+
+/**
+ * Ô "Tối đa mỗi nhóm" mở lên là Tự khớp hay Tự đặt (29/12/2026, lớp IMC: thầy đã đổi sang Tự đặt 4 mà ô vẫn hiện Tự khớp,
+ * bấm Lưu là quay lại luật cũ). Lớp đã lưu pick_fit thì theo đúng giá trị đó; lớp cũ chưa có pick_fit thì coi số đã lưu
+ * bằng số gợi ý cũ (làm tròn lên) là chưa tự đặt.
+ */
+export function initialFit(pickFit: unknown, savedMax: number | null, n: number, k: number): boolean {
+  if (pickFit === true) return true;
+  if (pickFit === false) return false;
+  return !savedMax || savedMax === Math.ceil(n / Math.max(1, k));
+}
+
+export type SplitHint = { ratio: number; maxOther: number; suggest: number };
+
+/**
+ * Số nhóm loại này gấp r lần loại kia (vd 18 nhóm cuối kỳ cho 9 nhóm thuyết trình) thường là sinh viên tách mỗi nhóm
+ * kia thành r nhóm. Tự khớp chia đều cả lớp có thể chặn nhóm đông nhất tách đều (lớp IMC 29/12: 65 ÷ 18 → 11 nhóm 4,
+ * 7 nhóm 3, nhóm thuyết trình 8 bạn không tách 4+4 được). Trả số nên tự đặt (ceil(nhóm đông nhất / r)) khi tự khớp chặn,
+ * null khi không liên quan.
+ */
+export function splitHint(otherSizes: number[], kHere: number, plan: FitPlan | null): SplitHint | null {
+  const kOther = otherSizes.length;
+  if (!plan || kOther === 0 || kHere < 2 * kOther || kHere % kOther !== 0) return null;
+  const ratio = kHere / kOther;
+  const maxOther = Math.max(0, ...otherSizes);
+  if (maxOther === 0) return null;
+  const suggest = Math.ceil(maxOther / ratio);
+  return plan.small < suggest ? { ratio, maxOther, suggest } : null;
+}

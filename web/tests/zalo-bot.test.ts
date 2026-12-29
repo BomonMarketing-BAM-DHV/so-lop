@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ackText, digestText, parseCommand, parseUpdate, splitText, vnDayLabel, vnHour } from "@/lib/zalo-bot-text";
 
-describe("Zalo Bot: đọc sự kiện webhook (0054)", () => {
+describe("Zalo Bot: đọc sự kiện webhook (0055)", () => {
   it("bọc { ok, result } hoặc gửi thẳng; bỏ tin của bot; ngày giây / mili giây", () => {
     const msg = { from: { id: "u1", display_name: "Kiên", is_bot: false }, chat: { id: "c1", chat_type: "PRIVATE" }, text: "Nộp đề", message_id: "m1", date: 1767000000 };
     const a = parseUpdate({ ok: true, result: { event_name: "message.text.received", message: msg } });
