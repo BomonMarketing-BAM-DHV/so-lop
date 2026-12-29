@@ -2,12 +2,13 @@
 // Cổng sinh viên → Thuyết trình (29/12/2026, thầy Kiên: "Không cho svien check học liệu môn học trên sổ lớp.
 // Cho svien check chủ đề thuyết trình thôi"): chủ đề thuyết trình của cả lớp, xếp theo buổi, nhóm của mình tô đậm.
 // Chỉ đọc class_groups (nhóm giữa kỳ) + sessions của lớp mình (luật 0002). Giảng viên tắt "hiện đề tài"
-// (portal.show_topics = false) thì không hiện.
+// (portal.show_topics = false) thì không hiện. Trên cùng: thẻ chấm nhóm đang thuyết trình khi thầy mở (0054).
 import { Presentation } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { dmy, weekdayOf } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { Badge, Card, cx, ErrorText, Spinner } from "../ui";
+import { StudentGroupReview } from "./student-group-review";
 import type { MyClass } from "./portal";
 
 type G = { id: string; name: string; topic: string | null; present_session: number | null };
@@ -46,16 +47,23 @@ export function StudentPresentations({ cls }: { cls: MyClass }) {
     Promise.resolve().then(load);
   }, [load]);
 
+  const review = <StudentGroupReview classId={cls.class_id} />;
   if (err) return <ErrorText>{err}</ErrorText>;
   if (!groups) return <Spinner />;
   const plan = presentationPlan(groups);
   if (hidden || !plan.length) {
-    return <Card className="p-5 text-sm text-slate-300">Giảng viên chưa công bố chủ đề thuyết trình của lớp này.</Card>;
+    return (
+      <div className="space-y-3">
+        {review}
+        <Card className="p-5 text-sm text-slate-300">Giảng viên chưa công bố chủ đề thuyết trình của lớp này.</Card>
+      </div>
+    );
   }
   const dateOf = (no: number) => sessions.find((s) => s.no === no)?.date ?? null;
 
   return (
     <div className="space-y-3">
+      {review}
       {plan.map(({ no, items }) => {
         const d = no != null ? dateOf(no) : null;
         return (
