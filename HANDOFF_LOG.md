@@ -2,6 +2,12 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-29 · Claude B — Hình thức thi + cơ cấu đánh giá HK2 theo ĐCCT (0052)
+- Thầy Kiên: "check các hình thức thi các môn học trong học kỳ này và cập nhật lên thông tin trong môn học".
+- Đã ghi `classes.exam_form` trên Supabase thật cho 10 lớp HK2 của thầy (đối chiếu ĐCCT trên Drive); Kỹ năng giao tiếp 06042 để trống vì chưa có ĐCCT.
+- `0052_co_cau_danh_gia.sql`: cột `classes.exam_note` (≤ 2000 ký tự), ô "Cơ cấu đánh giá (theo ĐCCT)" trong thẻ Thi & hạn nộp điểm. Thẻ đọc cột riêng nên lớp vẫn mở khi chưa chạy SQL. Không đổi công thức điểm.
+- Cột `exam_note` + ghi chú 11 lớp **đã thêm trên Supabase thật** (29/12, không đổi số phiên bản vì 0050, 0051 chưa chạy). File `nang-cap/2026-12-29-co-cau-danh-gia.sql` vẫn cần chạy sau 0050, 0051 để lên phiên bản 52.
+
 ## 2026-12-28 · Claude B — Đi thử GV + SV, Cổng SV có "Việc cần làm" (không có SQL)
 - Thầy Kiên: "đóng vai cả giảng viên + sinh viên, tối ưu hoá các hoạt động trên sổ lớp". Bấm thử bằng Chromium trên Supabase local với lớp mẫu (không có dữ liệu thật).
 - Cổng SV (`student-todo.tsx`): thẻ Việc cần làm đầu lớp (chưa chọn nhóm khi lớp mở tự chọn; bài chưa nộp còn nộp được, gần hạn trước, trong 2 ngày tô cam), bấm là nhảy tới mục. Bấm là mở mục và cuộn tới thanh mục.
