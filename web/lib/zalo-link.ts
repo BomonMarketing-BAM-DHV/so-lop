@@ -1,4 +1,4 @@
-// Trình duyệt: liên kết Zalo Bot với tài khoản Sổ lớp (0056), quản trị kết nối webhook.
+// Trình duyệt: liên kết Zalo Bot với tài khoản Sổ lớp (0057), quản trị kết nối webhook.
 import { postAi } from "./ai-client";
 import { sb } from "./supabase/client";
 
@@ -13,7 +13,7 @@ export type ZaloLink = {
   messages: number;
 };
 
-/** null = chưa có dòng; "missing" = chưa chạy file SQL 0056. */
+/** null = chưa có dòng; "missing" = chưa chạy file SQL 0057. */
 export async function fetchZaloLink(): Promise<ZaloLink | null | "missing"> {
   const { data, error } = await sb().from("zalo_links")
     .select("zalo_user_id, display_name, link_code, code_expires_at, linked_at, digest, last_message_at, messages").maybeSingle();

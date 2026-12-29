@@ -49,7 +49,8 @@ export const SQL_STEPS: SqlStep[] = [
   { v: 53, file: "2026-12-29-sv-khong-xem-hoc-lieu.sql", label: "Sinh viên không xem học liệu môn (chỉ xem chủ đề thuyết trình)", probe: () => atLeast(53) },
   { v: 54, file: "2026-12-29-nhom-cham-cheo.sql", label: "Các nhóm nhận xét và chấm điểm nhóm thuyết trình", probe: () => atLeast(54) },
   { v: 55, file: "2026-12-29-tuong-tac.sql", label: "Tương tác trên lớp kiểu Mentimeter (bình chọn, câu đố, hỏi đáp)", probe: () => sb().from("live_decks").select("id").limit(0) },
-  { v: 56, file: "2026-12-29-zalo-bot.sql", label: "Zalo Bot: tin giao việc → Việc của tôi, tóm tắt 8:00 sáng", probe: () => sb().from("zalo_links").select("user_id").limit(0) },
+  { v: 56, file: "2026-12-29-nop-bai-thuyet-trinh.sql", label: "Nhóm nộp bài thuyết trình, cả lớp xem, hạn 3 ngày trước buổi", probe: () => sb().from("group_decks").select("id").limit(0) },
+  { v: 57, file: "2026-12-29-zalo-bot.sql", label: "Zalo Bot: tin giao việc → Việc của tôi, tóm tắt 8:00 sáng", probe: () => sb().from("zalo_links").select("user_id").limit(0) },
 ];
 
 /** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */

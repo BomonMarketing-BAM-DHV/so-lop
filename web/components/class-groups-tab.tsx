@@ -6,6 +6,7 @@ import { Crown, UsersRound } from "lucide-react";
 import { useMemo, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, Enrollment, Group, GroupKind } from "@/lib/types";
+import { memberCounts, orderOf, splitTeams, type PRow } from "@/lib/presentations";
 import { byGroupName, groupNo, parseNum } from "./grade-cells";
 import { GroupManager } from "./group-manager";
 import { Badge, Button, Card, cx, ErrorText } from "./ui";
@@ -25,10 +26,19 @@ export function ClassGroupsTab({ cls, enrollments, setEnrollments, groups, setGr
   const [kind, setKind] = useState<GroupKind>("TT");
   const [managing, setManaging] = useState(false);
   const [err, setErr] = useState("");
-  const groupsOf = useMemo(
-    () => ({ TT: groups.filter((x) => x.kind === "TT").sort(byGroupName), CK: groups.filter((x) => x.kind === "CK").sort(byGroupName) }),
-    [groups],
-  );
+  // Đề tài chưa giao nhóm ("Đề tài k", không sinh viên) nằm chung bảng class_groups với nhóm; ở đây chỉ coi dòng nhóm là nhóm,
+  // đề tài hiện thành danh sách riêng bên dưới (29/12/2026, thầy Kiên: "đề tài bị trùng cấp với nhóm thuyết trình, tách ra").
+  const counts = useMemo(() => memberCounts(enrollments), [enrollments]);
+  const { groupsOf, topicsOf } = useMemo(() => {
+    const tt = splitTeams(groups.filter((x) => x.kind === "TT"), counts);
+    const ck = splitTeams(groups.filter((x) => x.kind === "CK"), counts);
+    const byNo = (a: Group, b: Group) => orderOf(a as unknown as PRow) - orderOf(b as unknown as PRow);
+    return {
+      groupsOf: { TT: tt.teams.sort(byGroupName), CK: ck.teams.sort(byGroupName) },
+      topicsOf: { TT: tt.topics.sort(byNo), CK: ck.topics.sort(byNo) },
+    };
+  }, [groups, counts]);
+  const topics = topicsOf[kind];
   const key = kind === "TT" ? "tt_group_id" : "ck_group_id";
   const list = groupsOf[kind];
   const unassigned = enrollments.filter((e) => !e[key]);
@@ -121,6 +131,28 @@ export function ClassGroupsTab({ cls, enrollments, setEnrollments, groups, setGr
             );
           })}
         </ul>
+      )}
+
+      {topics.length > 0 && (
+        <Card className="space-y-2 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-slate-50">Đề tài chưa giao cho nhóm ({topics.length})</span>
+            <Button variant="secondary" className="ml-auto" onClick={() => go("thuyet-trinh")}>Giao đề tài cho nhóm</Button>
+          </div>
+          <p className="text-sm text-slate-400">Đây là danh sách đề tài, không phải nhóm. Mở tab Thuyết trình, chọn nhóm cho từng đề tài thì đề tài chuyển vào thẻ của nhóm đó.</p>
+          <ol className="space-y-1 text-sm">
+            {topics.map((t, i) => {
+              const ps = (t as Group & { present_session?: number | null }).present_session;
+              return (
+                <li key={t.id} className="flex flex-wrap items-baseline gap-2 rounded-lg border border-white/[0.08] px-3 py-1.5">
+                  <span className="tabular-nums text-slate-400">{i + 1}.</span>
+                  <span className="min-w-0 flex-1 text-slate-100">{t.topic?.trim() || <span className="text-slate-400">Chưa ghi tên đề tài</span>}</span>
+                  {ps != null && <Badge tone="blue">Buổi {ps}</Badge>}
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
       )}
 
       {managing && (

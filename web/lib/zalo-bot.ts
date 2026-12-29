@@ -1,4 +1,4 @@
-// Phía MÁY CHỦ: gọi Zalo Bot Platform (0056). Khoá bot ZALO_BOT_TOKEN chỉ ở biến môi trường Vercel, không vào repo.
+// Phía MÁY CHỦ: gọi Zalo Bot Platform (0057). Khoá bot ZALO_BOT_TOKEN chỉ ở biến môi trường Vercel, không vào repo.
 // API: https://bot-api.zaloplatforms.com/bot<TOKEN>/<hàm>, trả { ok, result, description, error_code }.
 import "server-only";
 import { createClient } from "@supabase/supabase-js";

@@ -2,6 +2,7 @@
 // Bảng điểm sửa trực tiếp. Ô sửa được: nhóm TT/CK (chọn nhanh), %TT/%CK, điểm khuyến khích, điểm trừ.
 // Điểm nhóm nhập ở "Quản lý nhóm". GK/CK hiện ngay bằng compute.ts (cùng công thức với v_grades),
 // sau đó đồng bộ lại từ database.
+import { memberCounts, splitTeams } from "@/lib/presentations";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Download, FileSpreadsheet, Send, UsersRound, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
@@ -60,10 +61,14 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
   const [toSchool, setToSchool] = useState(false);
   const g = useMemo(() => withDefaults(cls.grading), [cls.grading]);
   const groupById = useMemo(() => new Map(groups.map((x) => [x.id, x])), [groups]);
-  const groupsOf = useMemo(
-    () => ({ TT: groups.filter((x) => x.kind === "TT").sort(byGroupName), CK: groups.filter((x) => x.kind === "CK").sort(byGroupName) }),
-    [groups],
-  );
+  // Chỉ dòng nhóm ("Nhóm N" hoặc đang có sinh viên); đề tài chưa giao nhóm không hiện thành nhóm để chọn (29/12/2026).
+  const groupsOf = useMemo(() => {
+    const counts = memberCounts(enrollments);
+    return {
+      TT: splitTeams(groups.filter((x) => x.kind === "TT"), counts).teams.sort(byGroupName),
+      CK: splitTeams(groups.filter((x) => x.kind === "CK"), counts).teams.sort(byGroupName),
+    };
+  }, [groups, enrollments]);
 
   const allRows = useMemo(() => {
     const list = enrollments.map((e) => {
