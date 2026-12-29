@@ -39,10 +39,14 @@ function DeckList({ preClass }: { preClass: string | null }) {
 
   const load = useCallback(async () => {
     const [d, c] = await Promise.all([
-      sb().from("live_decks").select("*, live_slides(count)").order("created_at", { ascending: false }).limit(200),
+      sb().from("live_decks").select("*, live_slides!live_slides_deck_id_fkey(count)").order("created_at", { ascending: false }).limit(200),
       sb().from("classes").select("id, section_code, label, courses(name), semesters(is_current)").order("created_at", { ascending: false }).limit(300),
     ]);
-    if (d.error) return setErr(viError(d.error));
+    if (d.error) {
+      setErr(viError(d.error));
+      setDecks([]);
+      return;
+    }
     setDecks((d.data ?? []) as unknown as DeckRow[]);
     setClasses(((c.data ?? []) as unknown as ClassOpt[]).sort((a, b) => Number(!!b.semesters?.is_current) - Number(!!a.semesters?.is_current)));
   }, []);
