@@ -80,7 +80,7 @@ export function ConfirmTab({ cls, enrollments, grades }: { cls: ClassRow; enroll
               <tr>
                 <th className="px-3 py-2">Sinh viên</th>
                 <th className="px-3 py-2">Trạng thái</th>
-                <th className="px-3 py-2 text-right">GK lúc gửi → nay</th>
+                <th className="px-3 py-2 text-right">Điểm QT lúc gửi → nay</th>
                 <th className="px-3 py-2 text-right">CK lúc gửi → nay</th>
                 <th className="px-3 py-2">Ý kiến sinh viên</th>
                 <th className="min-w-64 px-3 py-2">Trả lời của thầy/cô ✎</th>

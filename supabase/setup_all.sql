@@ -8117,3 +8117,545 @@ create or replace function app_schema_version() returns int
 language sql stable set search_path = public, extensions, pg_temp as $$ select 45 $$;
 revoke execute on function app_schema_version() from public, anon;
 grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0046_thu_muc_mon.sql
+-- 0046: Thư mục môn cho thư viện học phần (25/12/2026, thầy Kiên chỉnh lại 0045): học liệu nằm trong THƯ MỤC MÔN riêng của
+-- giảng viên, không tự gắn vào lớp nào. Lớp nào dạy môn đó thì giảng viên tích chọn thư mục cho lớp (classes.library_id);
+-- chỉ lớp đã chọn mới thấy học liệu, giao được bài mẫu, và sinh viên của lớp đó mới xem được slide.
+--
+-- library_folders: thư mục môn (mã môn tuỳ chọn, tên, trường, số buổi), chỉ người tạo đọc / ghi.
+-- course_materials.folder_id (bắt buộc) thay cho course_id (0045; cột cũ giữ lại, không dùng nữa, cho phép null).
+--   Học liệu đã có theo môn (0045) được chuyển sang một thư mục mới cùng mã / tên môn; KHÔNG tự gắn vào lớp nào.
+-- classes.library_id: thư mục học liệu lớp đang dùng (null = chưa chọn). Chỉ chọn được thư mục của chính chủ lớp.
+-- File: hp/<folder_id>/<ngẫu nhiên>_<tên file> (đường dẫn như 0045, phần giữa nay là id thư mục).
+-- course_material_assign: lớp phải đã chọn thư mục của bài mẫu. my_course_materials: theo thư mục lớp đã chọn.
+-- Không xoá dữ liệu, không đổi công thức điểm. app_schema_version() = 46. Chạy lại vẫn an toàn.
+
+create table if not exists library_folders (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null default auth.uid() references profiles(id) on delete cascade,
+  code text check (code is null or char_length(code) <= 40),
+  name text not null check (char_length(btrim(name)) between 1 and 300),
+  school text check (school is null or char_length(school) <= 200),
+  session_count smallint not null default 15 check (session_count between 1 and 60),
+  note text check (note is null or char_length(note) <= 5000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists library_folders_teacher_id_fk_idx on library_folders (teacher_id);
+
+alter table library_folders enable row level security;
+drop policy if exists library_folders_own on library_folders;
+create policy library_folders_own on library_folders for all
+  using (teacher_id = auth.uid() and is_teacher()) with check (teacher_id = auth.uid() and is_teacher());
+revoke all on library_folders from anon;
+grant select, insert, update, delete on library_folders to authenticated;
+
+create or replace function library_folders_touch() returns trigger
+language plpgsql set search_path = public, extensions, pg_temp as $$
+begin
+  if tg_op = 'UPDATE' and new.teacher_id <> old.teacher_id then raise exception 'Không chuyển thư mục sang người khác'; end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists library_folders_touch on library_folders;
+create trigger library_folders_touch before update on library_folders for each row execute function library_folders_touch();
+
+create or replace function owns_library(p_folder uuid) returns boolean
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select is_teacher() and exists (select 1 from library_folders f where f.id = p_folder and f.teacher_id = auth.uid())
+$$;
+revoke execute on function owns_library(uuid) from public, anon;
+grant execute on function owns_library(uuid) to authenticated;
+
+-- 1. Học liệu thuộc thư mục
+alter table course_materials add column if not exists folder_id uuid references library_folders(id) on delete cascade;
+alter table course_materials alter column course_id drop not null;
+create index if not exists course_materials_folder_idx on course_materials (folder_id, session_no, position);
+
+-- chuyển học liệu theo môn (0045) sang thư mục mới cùng mã / tên môn
+do $$
+declare r record; v_folder uuid;
+begin
+  for r in
+    select c.id, c.teacher_id, c.code, c.name,
+           (select k.school from classes k where k.course_id = c.id and k.school is not null limit 1) school,
+           greatest(coalesce((select max(k.session_total) from classes k where k.course_id = c.id), 0),
+                    coalesce((select max(m.session_no) from course_materials m where m.course_id = c.id), 0), 1) n
+    from courses c
+    where exists (select 1 from course_materials m where m.course_id = c.id and m.folder_id is null)
+  loop
+    insert into library_folders (teacher_id, code, name, school, session_count)
+    values (r.teacher_id, r.code, r.name, r.school, least(r.n, 60)) returning id into v_folder;
+    update course_materials set folder_id = v_folder where course_id = r.id and folder_id is null;
+  end loop;
+end $$;
+alter table course_materials alter column folder_id set not null;
+
+drop policy if exists course_materials_teacher on course_materials;
+create policy course_materials_teacher on course_materials for all
+  using (owns_library(folder_id)) with check (owns_library(folder_id));
+
+create or replace function course_materials_touch() returns trigger
+language plpgsql set search_path = public, extensions, pg_temp as $$
+begin
+  if tg_op = 'UPDATE' and new.folder_id <> old.folder_id then raise exception 'Không chuyển học liệu sang thư mục khác'; end if;
+  new.updated_at := now();
+  return new;
+end $$;
+
+-- 2. Lớp tích chọn thư mục
+alter table classes add column if not exists library_id uuid references library_folders(id) on delete set null;
+create index if not exists classes_library_id_fk_idx on classes (library_id);
+
+create or replace function classes_library_guard() returns trigger
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+begin
+  if new.library_id is not null and not exists (
+       select 1 from library_folders f join semesters s on s.teacher_id = f.teacher_id
+       where f.id = new.library_id and s.id = new.semester_id) then
+    -- lớp chuyển sang giảng viên khác (transfer_class đổi học kỳ): bỏ chọn thư mục của người cũ
+    if tg_op = 'UPDATE' and new.library_id is not distinct from old.library_id then
+      new.library_id := null;
+    else
+      raise exception 'Chỉ chọn được thư mục học liệu của chính giảng viên dạy lớp';
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists classes_library_guard on classes;
+create trigger classes_library_guard before insert or update of library_id, semester_id on classes
+  for each row execute function classes_library_guard();
+
+-- 3. Quyền file: hp/<folder_id>/…
+create or replace function storage_course_of(p_name text) returns uuid
+language plpgsql immutable set search_path = public, extensions, pg_temp as $$
+declare parts text[] := string_to_array(p_name, '/');
+begin
+  if coalesce(array_length(parts, 1), 0) <> 3 or parts[1] <> 'hp' then return null; end if;
+  return parts[2]::uuid;
+exception when invalid_text_representation then return null;
+end $$;
+
+create or replace function course_file_can_write(p_name text) returns boolean
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+declare f uuid := storage_course_of(p_name);
+begin
+  return f is not null and owns_library(f);
+end $$;
+
+create or replace function course_file_can_read(p_name text) returns boolean
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+declare
+  f uuid := storage_course_of(p_name);
+  ref jsonb := jsonb_build_array(jsonb_build_object('path', p_name));
+begin
+  if f is null then return false; end if;
+  if owns_library(f) then return true; end if;
+  return exists (
+      select 1 from course_materials m
+      where m.folder_id = f and m.kind <> 'bai_tap' and m.visible and m.files @> ref
+        and exists (select 1 from classes k where k.library_id = f and in_my_class(k.id)))
+    or exists (
+      select 1 from assignments a
+        join classes k on k.id = a.class_id
+        join semesters s on s.id = k.semester_id
+        join library_folders lf on lf.id = f and lf.teacher_id = s.teacher_id
+      where a.published and a.attachments @> ref and in_my_class(k.id));
+end $$;
+
+-- 4. Giao bài mẫu: lớp phải đã chọn thư mục của bài
+create or replace function course_material_assign(p_material uuid, p_class uuid, p_due_at timestamptz default null, p_published boolean default false)
+returns uuid
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare
+  m course_materials;
+  v_lib uuid;
+  v_kind text;
+  v_mode text;
+  v_id uuid;
+begin
+  select * into m from course_materials where id = p_material;
+  if m.id is null or not owns_library(m.folder_id) then raise exception 'Không tìm thấy bài mẫu hoặc không có quyền'; end if;
+  if not owns_class(p_class) then raise exception 'Không có quyền với lớp này'; end if;
+  select library_id into v_lib from classes where id = p_class;
+  if v_lib is distinct from m.folder_id then raise exception 'Lớp chưa chọn thư mục học liệu này'; end if;
+  if m.kind <> 'bai_tap' then raise exception 'Chỉ giao được bài tập mẫu'; end if;
+  if exists (select 1 from assignments where class_id = p_class and material_id = m.id) then
+    raise exception 'Lớp đã có bài “%” từ thư viện', m.title;
+  end if;
+  v_kind := coalesce(m.template->>'kind', 'individual');
+  if v_kind not in ('individual', 'group_mid', 'group_final') then v_kind := 'individual'; end if;
+  v_mode := coalesce(m.template->>'mode', 'file');
+  if v_mode not in ('file', 'form', 'offline') then v_mode := 'file'; end if;
+  insert into assignments (class_id, no, title, kind, mode, description, due_at, allow_late, is_graded, published, attachments, material_id,
+                           form_schema)
+  values (p_class, coalesce((select max(no) from assignments where class_id = p_class), 0) + 1, m.title, v_kind::asg_kind, v_mode,
+          m.description, p_due_at, true, coalesce((m.template->>'is_graded')::boolean, false), coalesce(p_published, false),
+          m.files, m.id, case when v_mode = 'form' then m.template->'form_schema' end)
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke execute on function course_material_assign(uuid, uuid, timestamptz, boolean) from public, anon;
+grant execute on function course_material_assign(uuid, uuid, timestamptz, boolean) to authenticated;
+
+-- 5. Cổng sinh viên: học liệu của thư mục lớp đã chọn
+create or replace function my_course_materials(p_class uuid)
+returns table (id uuid, kind text, session_no smallint, title text, description text, files jsonb, url text, "position" int)
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select m.id, m.kind, m.session_no, m.title, m.description, m.files, m.url, m.position
+  from classes k join course_materials m on m.folder_id = k.library_id
+  where k.id = p_class and (in_my_class(p_class) or owns_class(p_class)) and m.kind <> 'bai_tap' and m.visible
+  order by m.session_no nulls first, m.position, m.title
+$$;
+
+-- 6. Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 46 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0047_rubric.sql
+-- 0047: Chấm theo tiêu chí (rubric) + chấm lần lượt từng bài (26/12/2026, tự đề xuất cho thầy Kiên: chấm tiểu luận,
+-- thuyết trình, báo cáo thực tập theo tiêu chí mà không phải cộng tay).
+--
+-- assignments.rubric jsonb (null = không dùng rubric):
+--   {criteria: [{id, name, max, desc?}] (1–20 tiêu chí, max > 0), levels: [{label, pct}] (mức chấm nhanh, 0–100%),
+--    comments: [text] (nhận xét mẫu bấm để chèn), show: bool (sinh viên thấy tiêu chí khi xem bài)}.
+--   Tổng max có thể là 10 (thang 10) hay 100 (vd báo cáo thực tập theo CLO); điểm bài = tổng điểm tiêu chí × 10 / tổng max,
+--   app ghi vào submissions.score như nhập tay → công thức điểm KHÔNG đổi.
+-- submissions.rubric_marks jsonb: {<id tiêu chí>: điểm} của lần chấm gần nhất (để mở lại sửa, sinh viên xem chi tiết
+--   khi lớp cho xem điểm). Quyền đọc / ghi theo chính sách submissions sẵn có (giảng viên chủ lớp ghi, sinh viên chỉ đọc
+--   bài của mình).
+-- Không xoá dữ liệu, không đổi bảng cũ (chỉ thêm cột). app_schema_version() = 47. Chạy lại vẫn an toàn.
+
+alter table assignments add column if not exists rubric jsonb;
+alter table assignments drop constraint if exists assignments_rubric_valid;
+alter table assignments add constraint assignments_rubric_valid check (
+  rubric is null or (
+    jsonb_typeof(rubric) = 'object'
+    and jsonb_typeof(rubric -> 'criteria') = 'array'
+    and jsonb_array_length(rubric -> 'criteria') between 1 and 20
+    and octet_length(rubric::text) <= 20000
+  )
+);
+
+alter table submissions add column if not exists rubric_marks jsonb;
+alter table submissions drop constraint if exists submissions_rubric_marks_valid;
+alter table submissions add constraint submissions_rubric_marks_valid check (
+  rubric_marks is null or (jsonb_typeof(rubric_marks) = 'object' and octet_length(rubric_marks::text) <= 4000)
+);
+
+-- Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 47 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0048_viec_lap_lai.sql
+-- 0048: Việc lặp lại cho "Việc của tôi" (27/12/2026, thầy Kiên yêu cầu: thẻ việc thiếu nút sửa, lặp lại…).
+--
+-- my_items.repeat jsonb (null = không lặp): {freq: 'day' | 'weekday' | 'week' | 'month', every: 1–99, until?: 'yyyy-mm-dd'}.
+--   'weekday' = mỗi ngày làm việc (T2–T6). Chỉ việc (kind = 'task') có hạn mới lặp được.
+-- Trigger my_items_repeat_next: khi một việc lặp được tick xong (done_at từ null → có giá trị), database tự tạo việc kỳ sau:
+--   chép tên, ghi chú, địa điểm / link, mức độ, danh mục, cờ báo cáo, cách lặp; hạn = hạn cũ + chu kỳ (giữ giờ theo giờ VN),
+--   nếu vẫn ở quá khứ thì cộng tiếp tới khi sau lúc tick; quá ngày `until` thì thôi. Đã có việc cùng tên, cùng hạn chưa xong
+--   (tick rồi bỏ tick rồi tick lại) thì không tạo trùng. Chạy bằng quyền người tick (RLS my_items_own vẫn áp).
+-- Không xoá dữ liệu, không đổi bảng cũ (chỉ thêm cột + trigger). app_schema_version() = 48. Chạy lại vẫn an toàn.
+
+alter table my_items add column if not exists repeat jsonb;
+alter table my_items drop constraint if exists my_items_repeat_valid;
+alter table my_items add constraint my_items_repeat_valid check (
+  repeat is null or (
+    jsonb_typeof(repeat) = 'object'
+    and repeat ->> 'freq' in ('day', 'weekday', 'week', 'month')
+    and coalesce((repeat ->> 'every')::int, 1) between 1 and 99
+    and (repeat ->> 'until' is null or (repeat ->> 'until') ~ '^\d{4}-\d{2}-\d{2}$')
+  )
+);
+
+create or replace function my_items_next_due(p_due timestamptz, p_repeat jsonb, p_after timestamptz) returns timestamptz
+language plpgsql immutable set search_path = public, extensions, pg_temp as $$
+declare
+  v_local timestamp := p_due at time zone 'Asia/Ho_Chi_Minh';
+  v_every int := greatest(1, least(99, coalesce((p_repeat ->> 'every')::int, 1)));
+  v_freq text := p_repeat ->> 'freq';
+  v_i int := 0;
+begin
+  if p_due is null or v_freq is null then return null; end if;
+  loop
+    v_i := v_i + 1;
+    if v_freq = 'day' then v_local := v_local + make_interval(days => v_every);
+    elsif v_freq = 'week' then v_local := v_local + make_interval(weeks => v_every);
+    elsif v_freq = 'month' then v_local := v_local + make_interval(months => v_every);
+    elsif v_freq = 'weekday' then
+      v_local := v_local + interval '1 day';
+      while extract(isodow from v_local) > 5 loop v_local := v_local + interval '1 day'; end loop;
+    else return null;
+    end if;
+    exit when (v_local at time zone 'Asia/Ho_Chi_Minh') > coalesce(p_after, '-infinity'::timestamptz) or v_i >= 1000;
+  end loop;
+  return v_local at time zone 'Asia/Ho_Chi_Minh';
+end $$;
+revoke execute on function my_items_next_due(timestamptz, jsonb, timestamptz) from public, anon;
+grant execute on function my_items_next_due(timestamptz, jsonb, timestamptz) to authenticated;
+
+create or replace function my_items_repeat_next() returns trigger
+language plpgsql set search_path = public, extensions, pg_temp as $$
+declare
+  v_next timestamptz;
+  v_until date;
+begin
+  if new.kind <> 'task' or new.repeat is null or new.starts_at is null or old.done_at is not null or new.done_at is null then
+    return null;
+  end if;
+  v_next := my_items_next_due(new.starts_at, new.repeat, greatest(new.done_at, new.starts_at));
+  if v_next is null then return null; end if;
+  v_until := nullif(new.repeat ->> 'until', '')::date;
+  if v_until is not null and (v_next at time zone 'Asia/Ho_Chi_Minh')::date > v_until then return null; end if;
+  if exists (select 1 from my_items m where m.user_id = new.user_id and m.kind = 'task' and m.title = new.title
+             and m.starts_at = v_next and m.done_at is null) then
+    return null;
+  end if;
+  insert into my_items (user_id, kind, title, notes, starts_at, ends_at, all_day, location, priority, source, type_id, in_report, repeat)
+  values (new.user_id, 'task', new.title, new.notes, v_next,
+          case when new.ends_at is null then null else v_next + (new.ends_at - new.starts_at) end,
+          new.all_day, new.location, new.priority, 'manual', new.type_id, new.in_report, new.repeat);
+  return null;
+end $$;
+drop trigger if exists my_items_repeat_next on my_items;
+create trigger my_items_repeat_next after update of done_at, status on my_items for each row execute function my_items_repeat_next();
+revoke execute on function my_items_repeat_next() from public, anon, authenticated;
+
+-- Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 48 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0049_chi_tieu.sql
+-- 0049: Chỉ tiêu cho danh mục việc (27/12/2026, thầy Kiên: việc NCS phân cấp Nhóm lớn › Hạng mục › Việc con,
+-- và chỉ tiêu kiểu "tham gia đủ 8 hội thảo" tick dần từng lần).
+--
+-- my_item_types.target (1–999, null = không có chỉ tiêu): số việc đã xong cần đạt trong danh mục (tính cả mục con).
+-- my_item_types.target_due (date, tuỳ chọn): hạn đạt chỉ tiêu.
+-- Phân cấp dùng danh mục nhiều cấp sẵn có (0025 / 0026); tiến độ (%) và "còn thiếu bao nhiêu" do app tính từ my_items.
+-- Mỗi lần ghi (vd dự một hội thảo) là một việc đã xong trong danh mục, minh chứng gắn qua Kho minh chứng (0027).
+-- Không xoá dữ liệu, không đổi bảng cũ (chỉ thêm cột). app_schema_version() = 49. Chạy lại vẫn an toàn.
+
+alter table my_item_types add column if not exists target int;
+alter table my_item_types add column if not exists target_due date;
+alter table my_item_types drop constraint if exists my_item_types_target_valid;
+alter table my_item_types add constraint my_item_types_target_valid check (target is null or target between 1 and 999);
+
+-- Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 49 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0050_muc_tham_gia.sql
+-- 0050: Hoạt động không cần nộp bài, chấm mức tham gia (28/12/2026, thầy Kiên: tab Bài tập tạo "Bài tập / Hoạt động",
+-- có đề bài / tiêu đề hoạt động, chọn "Không cần nộp bài" thì giảng viên chấm mức tham gia từng bạn:
+-- Có tham gia (xanh lá), Tích cực (xanh ngọc), Đỉnh (xanh dương)).
+--
+-- assignments.participation: true = hoạt động chấm mức tham gia (app lưu kèm mode 'offline', không tính điểm).
+-- submissions.level: 1 = Có tham gia, 2 = Tích cực, 3 = Đỉnh, null = chưa chấm.
+-- Quyền giữ nguyên chính sách cũ của submissions: giảng viên chủ lớp ghi, sinh viên chỉ đọc dòng của mình.
+-- Không xoá dữ liệu, không đổi công thức điểm (mức tham gia không thành điểm). app_schema_version() = 50. Chạy lại vẫn an toàn.
+
+alter table assignments add column if not exists participation boolean not null default false;
+alter table submissions add column if not exists level smallint;
+alter table submissions drop constraint if exists submissions_level_valid;
+alter table submissions add constraint submissions_level_valid check (level is null or level between 1 and 3);
+
+-- Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 50 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0051_nhom_tu_khop_si_so.sql
+-- 0051: Tối đa mỗi nhóm tự khớp sĩ số khi sinh viên tự chọn nhóm (28/12/2026, thầy Kiên: "60 bạn chia 8 nhóm
+-- thì tự fit lại theo số lượng thực tế của lớp").
+--
+-- classes.portal.pick_fit = true: thay cho một số tối đa chung (pick_max), lớp n bạn chia k nhóm "Nhóm N" thì
+--   n mod k nhóm được ceil(n/k) bạn, các nhóm còn lại floor(n/k) bạn (vd 60 ÷ 8 → 4 nhóm 8 bạn, 4 nhóm 7 bạn).
+--   n = sĩ số đang học ở lớp (không tính bạn học ghép ở lớp khác, cột host_enrollment_id của 0041); k = số nhóm.
+--   Tính lại mỗi lần sinh viên bấm vào nhóm, nên sĩ số / số nhóm đổi thì tự khớp theo. Không rút bạn nào đã vào.
+--   App vẫn lưu pick_max = ceil(n/k) để Cổng sinh viên bản cũ và database chưa chạy file này vẫn chặn ở số lớn.
+-- group_pick_fit_plan(lớp, loại): n, k, big, small, n_big (nội bộ). group_pick_fit(lớp): cho sinh viên khi đang mở chọn.
+-- Cần 0039 + 0041. Không đổi bảng, không đổi công thức điểm. app_schema_version() = 51. Chạy lại vẫn an toàn.
+
+-- 1. Sĩ số và cách chia đều (nội bộ)
+create or replace function group_pick_fit_plan(p_class uuid, p_kind group_kind)
+returns table (n int, k int, big int, small int, n_big int)
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  with c as (
+    select (select count(*)::int from enrollments e where e.class_id = p_class and e.host_enrollment_id is null) as n,
+           (select count(*)::int from class_groups g where g.class_id = p_class and g.kind = p_kind and g.name ~ '^Nhóm \d+$') as k
+  )
+  select n, k,
+         case when k > 0 then (n + k - 1) / k else 0 end,
+         case when k > 0 then n / k else 0 end,
+         case when k > 0 then n - (n / k) * k else 0 end
+  from c
+$$;
+revoke execute on function group_pick_fit_plan(uuid, group_kind) from public, anon, authenticated;
+
+-- 2. Sinh viên vào nhóm (p_group) hoặc rời nhóm (p_group = null). Trả số bạn của nhóm vừa vào (rời: 0).
+--    Giống 0039, thêm luật pick_fit (xem đầu file).
+create or replace function pick_my_group(p_class uuid, p_group uuid)
+returns int language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare v_portal jsonb; v_kind group_kind; v_max int; v_both boolean; v_me uuid; v_cur uuid; v_lead text; v_name text; v_n int;
+        v_fit record; v_used int;
+begin
+  select portal into v_portal from classes where id = p_class;
+  if not coalesce((v_portal->>'open')::boolean, false) or not coalesce((v_portal->>'self_register')::boolean, false) then
+    raise exception 'Giảng viên chưa mở hoặc đã khoá chọn nhóm';
+  end if;
+  v_kind := group_pick_kind(v_portal);
+  v_max := group_pick_max(v_portal);
+  v_both := v_kind = 'TT' and coalesce((v_portal->>'pick_both')::boolean, false);
+  select e.id, case when v_kind = 'TT' then e.tt_group_id else e.ck_group_id end into v_me, v_cur
+  from enrollments e where e.class_id = p_class and e.student_id = my_student_id();
+  if v_me is null then raise exception 'Bạn không có trong danh sách lớp này'; end if;
+  if coalesce((v_portal->>case when v_kind = 'TT' then 'peer_tt' else 'peer_ck' end)::boolean, false) then
+    raise exception 'Giảng viên đã mở đánh giá %% đóng góp, không tự đổi nhóm được nữa. Cần đổi thì bạn nhắn giảng viên';
+  end if;
+  if p_group is not distinct from v_cur then
+    return case when p_group is null then 0
+      else (select count(*)::int from enrollments e where e.class_id = p_class
+              and (case when v_kind = 'TT' then e.tt_group_id else e.ck_group_id end) = p_group) end;
+  end if;
+  select name into v_lead from class_groups where class_id = p_class and kind = v_kind and leader_id = v_me limit 1;
+  if v_lead is not null then
+    raise exception 'Bạn là nhóm trưởng % nên không tự rời / đổi nhóm được. Cần đổi thì bạn nhắn giảng viên', v_lead;
+  end if;
+
+  if p_group is null then
+    perform group_pick_put(v_me, v_kind, null, v_both);
+    return 0;
+  end if;
+  -- khoá dòng nhóm để hai bạn cùng bấm vào chỗ cuối không vượt giới hạn
+  select name into v_name from class_groups
+  where id = p_group and class_id = p_class and kind = v_kind and name ~ '^Nhóm \d+$'
+  for update;
+  if v_name is null then raise exception 'Nhóm này không còn, bạn tải lại trang'; end if;
+  select count(*)::int into v_n from enrollments e
+  where e.class_id = p_class and (case when v_kind = 'TT' then e.tt_group_id else e.ck_group_id end) = p_group;
+  if coalesce((v_portal->>'pick_fit')::boolean, false) then
+    -- Tự khớp sĩ số: n mod k nhóm được ceil(n/k) bạn, các nhóm khác floor(n/k) bạn.
+    select * into v_fit from group_pick_fit_plan(p_class, v_kind);
+    if v_fit.n > 0 and v_fit.k > 0 then
+      if v_n >= v_fit.big then
+        raise exception '% đã đủ % bạn, bạn chọn nhóm khác', v_name, greatest(v_n, v_fit.big);
+      end if;
+      if v_n >= v_fit.small and v_fit.big > v_fit.small then
+        -- nhóm này lên số lớn: chỉ khi còn suất nhóm lớn
+        select count(*)::int into v_used from (
+          select 1 from enrollments e join class_groups g on g.id = (case when v_kind = 'TT' then e.tt_group_id else e.ck_group_id end)
+          where e.class_id = p_class and g.class_id = p_class and g.kind = v_kind and g.name ~ '^Nhóm \d+$'
+          group by g.id having count(*) >= v_fit.big
+        ) x;
+        if v_used >= v_fit.n_big then
+          raise exception '% đã đủ % bạn (lớp % bạn chia % nhóm), bạn chọn nhóm khác', v_name, v_fit.small, v_fit.n, v_fit.k;
+        end if;
+      end if;
+    end if;
+  elsif v_max is not null and v_n >= v_max then
+    raise exception '% đã đủ % bạn, bạn chọn nhóm khác', v_name, v_max;
+  end if;
+  perform group_pick_put(v_me, v_kind, p_group, v_both);
+  return v_n + 1;
+end $$;
+revoke execute on function pick_my_group(uuid, uuid) from public, anon;
+grant execute on function pick_my_group(uuid, uuid) to authenticated;
+
+-- 3. Sinh viên xem cách chia (chỉ bạn trong lớp, khi lớp đang mở chọn nhóm và bật tự khớp)
+create or replace function group_pick_fit(p_class uuid)
+returns table (n int, k int, big int, small int, n_big int)
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select f.* from classes c
+  cross join lateral group_pick_fit_plan(c.id, group_pick_kind(c.portal)) f
+  where c.id = p_class
+    and coalesce((c.portal->>'open')::boolean, false) and coalesce((c.portal->>'self_register')::boolean, false)
+    and coalesce((c.portal->>'pick_fit')::boolean, false)
+    and (owns_class(c.id) or exists (select 1 from enrollments e where e.class_id = c.id and e.student_id = my_student_id()))
+$$;
+revoke execute on function group_pick_fit(uuid) from public, anon;
+grant execute on function group_pick_fit(uuid) to authenticated;
+
+-- Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 51 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0052_co_cau_danh_gia.sql
+-- 0052: Cơ cấu đánh giá của lớp (29/12/2026, thầy Kiên: "check các hình thức thi các môn trong học kỳ này và cập nhật
+-- lên thông tin trong môn học"). Hình thức thi cuối kỳ đã có ở classes.exam_form (0016, dùng để tính hạn nộp điểm);
+-- cột mới giữ phần còn lại theo ĐCCT: hình thức giữa kỳ, tỷ trọng quá trình / cuối kỳ, thời gian làm bài, điểm cần chốt.
+--
+-- classes.exam_note: chữ tự do, tối đa 2000 ký tự, hiện ở Cài đặt lớp → "Thi & hạn nộp điểm".
+-- Chỉ là ghi chú: KHÔNG đổi công thức điểm (classes.grading giữ nguyên). Quyền theo chính sách cũ của classes
+-- (giảng viên chủ lớp đọc / sửa). app_schema_version() = 52. Chạy lại vẫn an toàn.
+
+alter table classes add column if not exists exam_note text;
+alter table classes drop constraint if exists classes_exam_note_len;
+alter table classes add constraint classes_exam_note_len check (exam_note is null or char_length(exam_note) <= 2000);
+
+-- Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 52 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;
+
+-- >>>>> 0053_sv_khong_xem_hoc_lieu.sql
+-- 0053: Sinh viên không xem học liệu môn học (29/12/2026, thầy Kiên: "Không cho svien check học liệu môn học
+-- trên sổ lớp. Cho svien check chủ đề thuyết trình thôi").
+--
+-- Cổng sinh viên đã bỏ mục Học liệu (thay bằng mục Thuyết trình). File này khoá luôn ở database, để không ai
+-- gọi thẳng API mà lấy được slide / tài liệu của thư mục môn:
+--   my_course_materials(lớp): chỉ giảng viên chủ lớp nhận được danh sách (sinh viên nhận rỗng).
+--   course_file_can_read(đường dẫn): người không sở hữu thư mục chỉ đọc được file ĐỀ đính kèm bài tập đã công bố
+--     (nhánh assignments giữ nguyên như 0046), không đọc được file slide / tài liệu của thư mục.
+-- Bài tập, file đề đính kèm bài tập, nội dung buổi (Lịch học), chủ đề thuyết trình: không đổi.
+-- Cần 0046 (chạy sau 0052). Không đổi bảng, không xoá dữ liệu. app_schema_version() = 53. Chạy lại vẫn an toàn.
+
+-- 1. Danh sách học liệu: chỉ giảng viên chủ lớp
+create or replace function my_course_materials(p_class uuid)
+returns table (id uuid, kind text, session_no smallint, title text, description text, files jsonb, url text, "position" int)
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select m.id, m.kind, m.session_no, m.title, m.description, m.files, m.url, m.position
+  from classes k join course_materials m on m.folder_id = k.library_id
+  where k.id = p_class and owns_class(p_class) and m.kind <> 'bai_tap' and m.visible
+  order by m.session_no nulls first, m.position, m.title
+$$;
+revoke execute on function my_course_materials(uuid) from public, anon;
+grant execute on function my_course_materials(uuid) to authenticated;
+
+-- 2. File của thư mục môn: chủ thư mục đọc mọi file; sinh viên chỉ đọc file đề của bài đã công bố trong lớp mình
+create or replace function course_file_can_read(p_name text) returns boolean
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+declare
+  f uuid := storage_course_of(p_name);
+  ref jsonb := jsonb_build_array(jsonb_build_object('path', p_name));
+begin
+  if f is null then return false; end if;
+  if owns_library(f) then return true; end if;
+  return exists (
+    select 1 from assignments a
+      join classes k on k.id = a.class_id
+      join semesters s on s.id = k.semester_id
+      join library_folders lf on lf.id = f and lf.teacher_id = s.teacher_id
+    where a.published and a.attachments @> ref and in_my_class(k.id));
+end $$;
+revoke execute on function course_file_can_read(text) from public, anon;
+grant execute on function course_file_can_read(text) to authenticated;
+
+-- Phiên bản database
+create or replace function app_schema_version() returns int
+language sql stable set search_path = public, extensions, pg_temp as $$ select 53 $$;
+revoke execute on function app_schema_version() from public, anon;
+grant execute on function app_schema_version() to authenticated;

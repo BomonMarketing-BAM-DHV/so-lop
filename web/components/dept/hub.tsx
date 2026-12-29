@@ -1,6 +1,6 @@
 "use client";
 // Trang Bộ môn: chọn bộ môn, các tab Tổng quan · Công việc · Học kỳ & phân công · Chương trình đào tạo · Lịch làm việc · Tài liệu · Minh chứng & kê khai (trưởng bộ môn) · Thành viên.
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { BookOpen, Building2, CalendarDays, FolderOpen, LayoutDashboard, ListTodo, Pencil, Plus, ShieldCheck, Users, UsersRound } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

@@ -2754,3 +2754,235 @@ describe("0045: thư viện học phần", () => {
     void HIDDEN;
   });
 });
+
+describe("0046: thư mục môn, lớp tích chọn thư mục", () => {
+  let C1 = "";
+  let F = "";
+  let BT = "";
+  const key = (name: string) => `hp/${F}/xyz789_${name}`;
+  const sv = async () => (await db.query<{ id: string }>(`select id from profiles where student_code = 'TV45001'`)).rows[0].id;
+  beforeAll(async () => {
+    await db.exec(sql("0046_thu_muc_mon.sql"));
+    await db.exec(sql("0046_thu_muc_mon.sql")); // chạy lại vẫn an toàn, không tạo thêm thư mục
+    C1 = (await as<{ id: string }>(T1, `select k.id from classes k where k.section_code = 'TV4501'`))[0].id;
+  });
+
+  it("học liệu theo môn (0045) chuyển sang thư mục mới cùng mã môn; không gắn vào lớp nào", async () => {
+    const f = await as<{ id: string; code: string; name: string; session_count: number; n: number }>(T1,
+      `select f.id, f.code, f.name, f.session_count, (select count(*)::int from course_materials m where m.folder_id = f.id) n from library_folders f where f.code = 'TV450'`);
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ name: "Thư viện học phần", session_count: 5, n: 2 });
+    F = f[0].id;
+    expect(await as(T1, `select count(*)::int n from classes where library_id is not null`)).toEqual([{ n: 0 }]);
+    expect(await as(T2, `select * from library_folders`)).toHaveLength(0);
+    expect(await as(await sv(), `select * from my_course_materials($1)`, [C1])).toHaveLength(0); // lớp chưa chọn thư mục
+  });
+
+  it("lớp tích chọn thư mục: sinh viên lớp đó thấy slide; giao bài mẫu chỉ khi đã chọn", async () => {
+    await as(T1, `insert into course_materials (folder_id, kind, session_no, title, files) values ($1, 'slide', 3, 'Buổi 03', $2::jsonb)`,
+      [F, JSON.stringify([{ path: key("b3.pptx"), name: "b3.pptx", size: 10, store: "r2" }])]);
+    BT = (await as<{ id: string }>(T1, `insert into course_materials (folder_id, kind, session_no, title, files, template) values ($1, 'bai_tap', 3, 'Bài buổi 3', $2::jsonb, '{"due_session":4}') returning id`,
+      [F, JSON.stringify([{ path: key("de3.docx"), name: "de3.docx", size: 10, store: "r2" }])]))[0].id;
+    const s = await sv();
+    await expect(as(s, `select r2_check('read', $1)`, [key("b3.pptx")])).rejects.toThrow(/quyền/);
+    await expect(as(T1, `select course_material_assign($1, $2)`, [BT, C1])).rejects.toThrow(/chưa chọn/);
+    await as(T1, `update classes set library_id = $2 where id = $1`, [C1, F]);
+    expect((await as<{ title: string }>(s, `select title from my_course_materials($1)`, [C1])).map((r) => r.title)).toEqual(["Buổi 01", "Buổi 03"]);
+    expect(await as(s, `select r2_check('read', $1) n`, [key("b3.pptx")])).toEqual([{ n: 0 }]);
+    await expect(as(s, `select r2_check('read', $1)`, [key("de3.docx")])).rejects.toThrow(/quyền/);
+    const id = (await as<{ id: string }>(T1, `select course_material_assign($1, $2, null, true) id`, [BT, C1]))[0].id;
+    expect(await as(s, `select r2_check('read', $1) n`, [key("de3.docx")])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select material_id = $2 ok from assignments where id = $1`, [id, BT])).toEqual([{ ok: true }]);
+    expect(await as(T1, `select r2_check('write', $1, 10) n`, [key("moi.pdf")])).toEqual([{ n: 104857600 }]);
+    await expect(as(T2, `select r2_check('write', $1, 10)`, [key("moi.pdf")])).rejects.toThrow(/quyền/);
+  });
+
+  it("chỉ chọn được thư mục của chính mình; bỏ chọn thì sinh viên hết thấy", async () => {
+    const sem = (await as<{ id: string }>(T2, `select ensure_semester('2026-2027 HK46') id`))[0].id;
+    const C9 = (await as<{ id: string }>(T2, `select create_class($1, 'TV460', 'Lớp người khác', 'TV4601', null, null, 5::smallint) id`, [sem]))[0].id;
+    await expect(as(T2, `update classes set library_id = $2 where id = $1`, [C9, F])).rejects.toThrow(/chính giảng viên/);
+    await expect(as(T2, `insert into course_materials (folder_id, title) values ($1, 'x')`, [F])).rejects.toThrow(/row-level security/);
+    await as(T1, `update classes set library_id = null where id = $1`, [C1]);
+    expect(await as(await sv(), `select * from my_course_materials($1)`, [C1])).toHaveLength(0);
+    // xoá thư mục: học liệu xoá theo, bài đã giao của lớp vẫn còn
+    await as(T1, `delete from library_folders where id = $1`, [F]);
+    expect(await as(T1, `select count(*)::int n from assignments where class_id = $1 and title = 'Bài buổi 3'`, [C1])).toEqual([{ n: 1 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 46 }]);
+  });
+});
+
+describe("0047: chấm theo rubric", () => {
+  let C = "";
+  let A = "";
+  beforeAll(async () => {
+    await db.exec(sql("0047_rubric.sql"));
+    const SEM = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK47') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'RB470', 'Chấm rubric', 'RB4701', null, null, 5::smallint) id`, [SEM]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "RB47001", ho_ten: "Phạm Rubric" }])]);
+    await as(null, `select activate_student($1, $2, 'matkhau1')`, ["RB47001", "Phạm Rubric"]);
+    A = (await as<{ id: string }>(T1, `insert into assignments (class_id, no, title, mode, published) values ($1, 1, 'Tiểu luận', 'file', true) returning id`, [C]))[0].id;
+  });
+
+  it("lưu rubric hợp lệ, chặn rubric rỗng; điểm tiêu chí theo quyền submissions; phiên bản 47", async () => {
+    const rubric = { criteria: [{ id: "c1", name: "Nội dung", max: 6 }, { id: "c2", name: "Hình thức", max: 4 }], levels: [{ label: "Tốt", pct: 100 }], show: true };
+    await as(T1, `update assignments set rubric = $2::jsonb where id = $1`, [A, JSON.stringify(rubric)]);
+    await expect(as(T1, `update assignments set rubric = '{"criteria": []}'::jsonb where id = $1`, [A])).rejects.toThrow(/assignments_rubric_valid/);
+    await expect(as(T1, `update assignments set rubric = '[1]'::jsonb where id = $1`, [A])).rejects.toThrow(/assignments_rubric_valid/);
+    const E = (await as<{ id: string }>(T1, `select e.id from enrollments e where e.class_id = $1`, [C]))[0].id;
+    await as(T1, `insert into submissions (assignment_id, enrollment_id, score, rubric_marks) values ($1, $2, 8.5, '{"c1": 5, "c2": 3.5}')`, [A, E]);
+    await expect(as(T1, `update submissions set rubric_marks = '[1]'::jsonb where assignment_id = $1`, [A])).rejects.toThrow(/submissions_rubric_marks_valid/);
+    const SV = (await db.query<{ id: string }>(`select id from profiles where student_code = 'RB47001'`)).rows[0].id;
+    expect(await as(SV, `select rubric_marks->>'c1' c1 from submissions where assignment_id = $1`, [A])).toEqual([{ c1: "5" }]);
+    expect(await as(SV, `select rubric->'criteria'->0->>'name' n from assignments where id = $1`, [A])).toEqual([{ n: "Nội dung" }]);
+    await expect(as(SV, `update submissions set rubric_marks = '{"c1": 6}' where assignment_id = $1 returning 1`, [A])).resolves.toHaveLength(0);
+    expect(await as(T2, `select * from submissions where assignment_id = $1`, [A])).toHaveLength(0);
+    expect(await as(T1, `select score from v_submissions where assignment_id = $1`, [A])).toEqual([{ score: "8.50" }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 47 }]);
+  });
+});
+
+describe("0048: việc lặp lại", () => {
+  beforeAll(async () => {
+    await db.exec(sql("0048_viec_lap_lai.sql"));
+  });
+
+  it("tick xong việc lặp → tự tạo kỳ sau, không trùng khi tick lại, dừng sau ngày kết thúc", async () => {
+    const due = "2026-12-28T08:00:00+07:00"; // thứ Hai
+    const id = (await as<{ id: string }>(T1, `insert into my_items (kind, title, starts_at, priority, notes, repeat) values ('task', 'Họp giao ban', $1, 'high', 'ghi chú', '{"freq":"week","every":1}') returning id`, [due]))[0].id;
+    await expect(as(T1, `update my_items set repeat = '{"freq":"year"}' where id = $1`, [id])).rejects.toThrow(/my_items_repeat_valid/);
+    // tick trước hạn: kỳ sau = +1 tuần
+    await as(T1, `update my_items set status = 'done', done_at = '2026-12-27T10:00:00+07:00' where id = $1`, [id]);
+    const next = await as<{ t: string; p: string; n: string; r: { freq: string } }>(T1,
+      `select to_char(starts_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') t, priority p, notes n, repeat r from my_items where title = 'Họp giao ban' and done_at is null`);
+    expect(next).toEqual([{ t: "2027-01-04 08:00", p: "high", n: "ghi chú", r: { freq: "week", every: 1 } }]);
+    // bỏ tick rồi tick lại: không tạo thêm
+    await as(T1, `update my_items set status = 'todo' where id = $1`, [id]);
+    await as(T1, `update my_items set status = 'done' where id = $1`, [id]);
+    expect(await as(T1, `select count(*)::int n from my_items where title = 'Họp giao ban'`)).toEqual([{ n: 2 }]);
+    // ngày làm việc: thứ Sáu → thứ Hai; tick trễ nhiều ngày → nhảy tới sau lúc tick
+    expect(await as(T1, `select to_char(my_items_next_due('2026-12-25T09:00:00+07:00', '{"freq":"weekday"}', '2026-12-25T09:00:00+07:00') at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') t`)).toEqual([{ t: "2026-12-28 09:00" }]);
+    expect(await as(T1, `select to_char(my_items_next_due('2026-12-01T09:00:00+07:00', '{"freq":"day","every":2}', '2026-12-10T12:00:00+07:00') at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') t`)).toEqual([{ t: "2026-12-11" }]);
+    expect(await as(T1, `select to_char(my_items_next_due('2026-01-31T09:00:00+07:00', '{"freq":"month"}', '2026-01-31T09:00:00+07:00') at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') t`)).toEqual([{ t: "2026-02-28" }]);
+    // hết hạn lặp: không tạo
+    const id2 = (await as<{ id: string }>(T1, `insert into my_items (kind, title, starts_at, repeat) values ('task', 'Nộp báo cáo', '2026-12-25T17:00:00+07:00', '{"freq":"month","until":"2027-01-10"}') returning id`))[0].id;
+    await as(T1, `update my_items set status = 'done', done_at = '2026-12-25T16:00:00+07:00' where id = $1`, [id2]);
+    expect(await as(T1, `select count(*)::int n from my_items where title = 'Nộp báo cáo'`)).toEqual([{ n: 1 }]);
+    // không lặp → không tạo; giảng viên khác không thấy
+    expect(await as(T2, `select * from my_items where title = 'Họp giao ban'`)).toHaveLength(0);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 48 }]);
+  });
+});
+
+describe("0049: chỉ tiêu danh mục việc", () => {
+  beforeAll(async () => {
+    await db.exec(sql("0049_chi_tieu.sql"));
+  });
+
+  it("đặt chỉ tiêu + hạn cho danh mục của mình, chặn số sai, người khác không thấy", async () => {
+    const id = (await as<{ id: string }>(T1, `insert into my_item_types (name, color, target, target_due) values ('Hội thảo NCS', 'violet', 8, '2028-06-30') returning id`))[0].id;
+    expect(await as(T1, `select target, target_due::text d from my_item_types where id = $1`, [id])).toEqual([{ target: 8, d: "2028-06-30" }]);
+    await expect(as(T1, `update my_item_types set target = 0 where id = $1`, [id])).rejects.toThrow(/my_item_types_target_valid/);
+    await as(T1, `insert into my_items (kind, title, starts_at, type_id, status) values ('task', 'Hội thảo UFM', now(), $1, 'done')`, [id]);
+    expect(await as(T1, `select count(*)::int n from my_items where type_id = $1 and done_at is not null`, [id])).toEqual([{ n: 1 }]);
+    expect(await as(T2, `select * from my_item_types where id = $1`, [id])).toHaveLength(0);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 49 }]);
+  });
+});
+
+describe("0050: hoạt động chấm mức tham gia", () => {
+  let C = "";
+  let A = "";
+  beforeAll(async () => {
+    await db.exec(sql("0050_muc_tham_gia.sql"));
+    const SEM = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK50') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'MT500', 'Mức tham gia', 'MT5001', null, null, 5::smallint) id`, [SEM]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "MT50001", ho_ten: "Lê Tham Gia" }])]);
+    await as(null, `select activate_student($1, $2, 'matkhau1')`, ["MT50001", "Lê Tham Gia"]);
+    A = (await as<{ id: string }>(T1, `insert into assignments (class_id, no, title, description, mode, is_graded, participation, published)
+      values ($1, 1, 'Hoạt động 1 – Brainstorm', 'Chia nhóm thảo luận', 'offline', false, true, true) returning id`, [C]))[0].id;
+  });
+
+  it("giảng viên chấm mức 1..3, chặn mức sai; sinh viên chỉ đọc mức của mình; không vào điểm; phiên bản 50", async () => {
+    const E = (await as<{ id: string }>(T1, `select e.id from enrollments e where e.class_id = $1`, [C]))[0].id;
+    await as(T1, `insert into submissions (assignment_id, enrollment_id, level) values ($1, $2, 2)
+      on conflict (assignment_id, enrollment_id) do update set level = excluded.level`, [A, E]);
+    await as(T1, `insert into submissions (assignment_id, enrollment_id, level) values ($1, $2, 3)
+      on conflict (assignment_id, enrollment_id) do update set level = excluded.level`, [A, E]);
+    await expect(as(T1, `update submissions set level = 4 where assignment_id = $1`, [A])).rejects.toThrow(/submissions_level_valid/);
+    expect(await as(T1, `select level, submitted, score from submissions where assignment_id = $1`, [A])).toEqual([{ level: 3, submitted: false, score: null }]);
+    const SV = (await db.query<{ id: string }>(`select id from profiles where student_code = 'MT50001'`)).rows[0].id;
+    expect(await as(SV, `select level from submissions where assignment_id = $1`, [A])).toEqual([{ level: 3 }]);
+    expect(await as(SV, `select participation from assignments where id = $1`, [A])).toEqual([{ participation: true }]);
+    await expect(as(SV, `update submissions set level = 1 where assignment_id = $1 returning 1`, [A])).resolves.toHaveLength(0);
+    expect(await as(T2, `select * from submissions where assignment_id = $1`, [A])).toHaveLength(0);
+    // bài không tính điểm: BT của bạn này vẫn trống
+    expect(await as(T1, `select bt from v_grades where enrollment_id = $1`, [E])).toEqual([{ bt: null }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 50 }]);
+  });
+});
+
+describe("0051: tối đa mỗi nhóm tự khớp sĩ số", () => {
+  let C = "";
+  const G: string[] = [];
+  const uid = async (mssv: string) => (await db.query<{ id: string }>(`select id from profiles where student_code = $1`, [mssv])).rows[0].id;
+  // 7 bạn chia 3 nhóm → 1 nhóm 3 bạn, 2 nhóm 2 bạn
+  const roster = Array.from({ length: 7 }, (_, i) => ({ mssv: `FT5100${i + 1}`, ho_ten: `Bạn Số ${i + 1}` }));
+  beforeAll(async () => {
+    await db.exec(sql("0051_nhom_tu_khop_si_so.sql"));
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK51') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'FT510', 'Tự khớp nhóm', 'FT5101', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify(roster)]);
+    for (const r of roster) await as(null, `select activate_student($1, $2, 'matkhau1')`, [r.mssv, r.ho_ten]);
+    await as(T1, `insert into class_groups (class_id, kind, name) values ($1, 'TT', 'Nhóm 1'), ($1, 'TT', 'Nhóm 2'), ($1, 'TT', 'Nhóm 3')`, [C]);
+    G.push(...(await as<{ id: string }>(T1, `select id from class_groups where class_id = $1 order by name`, [C])).map((r) => r.id));
+    await as(T1, `update classes set portal = portal || '{"open":true,"self_register":true,"pick_kind":"TT","pick_fit":true,"pick_max":3}' where id = $1`, [C]);
+  });
+
+  it("đủ suất nhóm lớn thì nhóm khác dừng ở số nhỏ; sinh viên xem được cách chia; phiên bản 51", async () => {
+    const pick = async (i: number, g: number) => as(await uid(roster[i].mssv), `select pick_my_group($1, $2) n`, [C, G[g]]);
+    expect(await as(await uid(roster[0].mssv), `select * from group_pick_fit($1)`, [C])).toEqual([{ n: 7, k: 3, big: 3, small: 2, n_big: 1 }]);
+    expect(await as(T2, `select * from group_pick_fit($1)`, [C])).toHaveLength(0);
+    await pick(0, 0); await pick(1, 0); await pick(2, 0); // Nhóm 1 lên 3 bạn (dùng suất nhóm lớn duy nhất)
+    await expect(pick(3, 0)).rejects.toThrow(/đủ 3 bạn/);
+    await pick(3, 1); await pick(4, 1);
+    await expect(pick(5, 1)).rejects.toThrow(/đủ 2 bạn \(lớp 7 bạn chia 3 nhóm\)/);
+    await pick(5, 2); await pick(6, 2);
+    expect(await as(T1, `select count(*)::int n from enrollments where class_id = $1 and tt_group_id is not null`, [C])).toEqual([{ n: 7 }]);
+    // tắt tự khớp: về pick_max chung như cũ
+    await as(T1, `update classes set portal = portal || '{"pick_fit":false}' where id = $1`, [C]);
+    await as(await uid(roster[6].mssv), `select pick_my_group($1, $2)`, [C, G[1]]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 51 }]);
+  });
+});
+
+describe("0053: sinh viên không xem học liệu môn", () => {
+  let C = "";
+  let F = "";
+  let SV = "";
+  const key = (name: string) => `hp/${F}/k52abc_${name}`;
+  beforeAll(async () => {
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK52') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'HL520', 'Học liệu khoá', 'HL5201', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify([{ mssv: "HL52001", ho_ten: "Ngô Học Liệu" }])]);
+    await as(null, `select activate_student($1, $2, 'matkhau1')`, ["HL52001", "Ngô Học Liệu"]);
+    SV = (await db.query<{ id: string }>(`select id from profiles where student_code = 'HL52001'`)).rows[0].id;
+    F = (await as<{ id: string }>(T1, `insert into library_folders (code, name, session_count) values ('HL520', 'Thư mục 52', 5) returning id`))[0].id;
+    await as(T1, `update classes set library_id = $2 where id = $1`, [C, F]);
+    await as(T1, `insert into course_materials (folder_id, kind, session_no, title, files) values ($1, 'slide', 1, 'Slide buổi 1', $2::jsonb)`,
+      [F, JSON.stringify([{ path: key("b1.pptx"), name: "b1.pptx", size: 10, store: "r2" }])]);
+    await as(T1, `insert into assignments (class_id, no, title, published, attachments) values ($1, 1, 'Bài 1', true, $2::jsonb)`,
+      [C, JSON.stringify([{ path: key("de1.docx"), name: "de1.docx", size: 10, store: "r2" }])]);
+  });
+
+  it("trước 0053 sinh viên thấy slide; sau 0053 chỉ còn đọc file đề của bài đã công bố; giảng viên vẫn thấy; phiên bản 53", async () => {
+    expect(await as(SV, `select title from my_course_materials($1)`, [C])).toEqual([{ title: "Slide buổi 1" }]);
+    await db.exec(sql("0053_sv_khong_xem_hoc_lieu.sql"));
+    await db.exec(sql("0053_sv_khong_xem_hoc_lieu.sql")); // chạy lại vẫn an toàn
+    expect(await as(SV, `select * from my_course_materials($1)`, [C])).toHaveLength(0);
+    await expect(as(SV, `select r2_check('read', $1)`, [key("b1.pptx")])).rejects.toThrow(/quyền/);
+    expect(await as(SV, `select r2_check('read', $1) n`, [key("de1.docx")])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select title from my_course_materials($1)`, [C])).toEqual([{ title: "Slide buổi 1" }]);
+    expect(await as(T1, `select r2_check('read', $1) n`, [key("b1.pptx")])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 53 }]);
+  });
+});

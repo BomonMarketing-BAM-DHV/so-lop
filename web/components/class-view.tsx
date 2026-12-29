@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ArrowLeft, BadgeCheck, CalendarDays, C
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
+import { memoGen, peek, remember } from "@/lib/swr";
 import { dmy, scheduleSummary, todayVN } from "@/lib/schedule";
 import type { ClassRow, Enrollment, GradeRow, Group, ScheduleRow } from "@/lib/types";
 import { SEM_KEY } from "./class-hub";
@@ -23,6 +24,8 @@ import { applyTabs, useTabPrefs } from "@/lib/class-layout";
 import { CLASS_TABS, firstTabOf, groupOf } from "@/lib/class-nav";
 import { ClassNav } from "./class-nav";
 import { ClassToday } from "./class-today";
+import { nextLabel, SessionProgressBar } from "./session-progress";
+import { sessionProgress } from "@/lib/session-progress";
 import { ClassGroupsTab } from "./class-groups-tab";
 import { RosterImport } from "./roster-import";
 import { AccountCell, useAccounts } from "./student-accounts";
@@ -32,16 +35,23 @@ import { AttendanceCell, useClassAtt, type AttWarn } from "./attendance-strip";
 import { absencesLeft, attSortValue, readPhonePref, summarize, writePhonePref, type AttSummary } from "@/lib/att-summary";
 import { withDefaults } from "@/lib/grading/config";
 import { Badge, Button, Card, cx, ErrorText, Spinner } from "./ui";
+import { CoverArt, CoverButton } from "./ui/cover";
+import { coverHint } from "@/lib/covers";
+import { byVnName } from "@/lib/vn-name";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
   class_schedules: ScheduleRow[];
+  sessions?: { id: string; no: number; date: string | null }[];
+  session_moves?: { session_id: string; kind: string }[] | null;
 };
 const TABS = CLASS_TABS;
 const TAB_ICONS: Record<string, typeof Users> = {
   "hom-nay": Sun, nhom: UsersRound, diem: Sheet, sv: Users, "diem-danh": UserCheck, buoi: CalendarDays, "hoc-lieu": Library, "thuyet-trinh": Presentation, "bang-tin": Megaphone, "bai-tap": FileText,
   don: Inbox, "xac-nhan": BadgeCheck, "tien-trinh": ListChecks, "muc-rieng": LayoutList, "cai-dat": Settings,
 };
+
+type ClassBundle = { cls: Cls; enrollments: Enrollment[]; groups: Group[]; grades: GradeRow[]; pending: number };
 
 const byCode = (a: Enrollment, b: Enrollment) => a.students.student_code.localeCompare(b.students.student_code, "vi", { numeric: true });
 
@@ -60,18 +70,20 @@ export function ClassView({ classId }: { classId: string }) {
     setTab(t);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
-  const [cls, setCls] = useState<Cls | null>(null);
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [grades, setGrades] = useState<Map<string, GradeRow>>(new Map());
+  // Mở lại lớp vừa xem: hiện ngay bản đã nhớ (lib/swr.ts), tải bản mới ở nền. Sửa điểm / danh sách là xoá bộ nhớ.
+  const [boot] = useState(() => peek<ClassBundle>(`lop:${classId}`));
+  const [cls, setCls] = useState<Cls | null>(boot?.cls ?? null);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>(boot?.enrollments ?? []);
+  const [groups, setGroups] = useState<Group[]>(boot?.groups ?? []);
+  const [grades, setGrades] = useState<Map<string, GradeRow>>(() => new Map((boot?.grades ?? []).map((r) => [r.enrollment_id, r])));
   // Học ghép (0041): bạn của lớp này học ở lớp khác / bạn lớp khác sang học ở đây
   const [hocGhep, setHocGhep] = useState<Map<string, HocGhep>>(new Map());
   const reloadHocGhep = useCallback(async () => setHocGhep(await loadHocGhep(classId)), [classId]);
   // Bạn học ghép ở lớp khác thì không điểm danh ở lớp này
   const attEnrollments = useMemo(() => enrollments.filter((e) => hocGhep.get(e.id)?.role !== "home"), [enrollments, hocGhep]);
   const [err, setErr] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState(0);
+  const [loading, setLoading] = useState(!boot);
+  const [pending, setPending] = useState(boot?.pending ?? 0);
   const tabPrefs = useTabPrefs();
   const [editTabs, setEditTabs] = useState(false);
   const accounts = useAccounts(classId, tab === "sv" ? enrollments.length : -1);
@@ -94,13 +106,15 @@ export function ClassView({ classId }: { classId: string }) {
     }
     return m;
   }, [classAtt.map, enrollments, attSource]);
-  const [svSort, setSvSort] = useState<"code" | "att-asc" | "att-desc">("code");
+  // Mặc định ABC theo tên (danh sách lớp đã xếp sẵn theo byVnName); bấm MSSV để xếp theo mã.
+  const [svSort, setSvSort] = useState<"name" | "code" | "att-asc" | "att-desc">("name");
   const svRows = useMemo(() => {
-    if (svSort === "code") return enrollments;
+    if (svSort === "name") return enrollments;
+    if (svSort === "code") return [...enrollments].sort(byCode);
     const dir = svSort === "att-asc" ? 1 : -1;
     return [...enrollments].sort((a, b) => {
       const x = attSortValue(attSummary.get(a.id)), y = attSortValue(attSummary.get(b.id));
-      if (x === y) return byCode(a, b);
+      if (x === y) return byVnName(a, b);
       if (!Number.isFinite(x)) return 1; // chưa có buổi nào: luôn ở cuối
       if (!Number.isFinite(y)) return -1;
       return (x - y) * dir;
@@ -111,49 +125,63 @@ export function ClassView({ classId }: { classId: string }) {
   const hasPhone = enrollments.some((e) => e.students.phone);
   const showPhone = phonePref ?? hasPhone;
 
-  const reloadGrades = useCallback(async () => {
+  const loadGrades = useCallback(async () => {
     const { data, error } = await sb().from("v_grades").select("*").eq("class_id", classId);
     if (error) return setErr(viError(error));
     setGrades(new Map((data as GradeRow[]).map((r) => [r.enrollment_id, r])));
+    return data as GradeRow[];
   }, [classId]);
 
-  const reloadGroups = useCallback(async () => {
+  const loadGroups = useCallback(async () => {
     const { data, error } = await sb().from("class_groups").select("id, kind, name, topic, score, leader_id, present_session").eq("class_id", classId);
     if (error) return setErr(viError(error));
     setGroups(data as Group[]);
+    return data as Group[];
   }, [classId]);
 
-  const reloadEnrollments = useCallback(async () => {
+  const loadEnrollments = useCallback(async () => {
     const { data, error } = await sb()
       .from("enrollments")
       .select("id, student_id, tt_group_id, ck_group_id, tt_pct, ck_pct, bonus_kk, minus_pts, note, students(student_code, full_name, phone)")
       .eq("class_id", classId);
     if (error) return setErr(viError(error));
-    setEnrollments((data as unknown as Enrollment[]).sort(byCode));
+    // Mọi tab của lớp (Sinh viên, Điểm danh, Bảng điểm…) dùng chung thứ tự này: ABC theo tên kiểu Việt Nam.
+    const list = (data as unknown as Enrollment[]).sort(byVnName);
+    setEnrollments(list);
+    return list;
   }, [classId]);
+  const reloadGrades = useCallback(async () => void (await loadGrades()), [loadGrades]);
+  const reloadGroups = useCallback(async () => void (await loadGroups()), [loadGroups]);
+  const reloadEnrollments = useCallback(async () => void (await loadEnrollments()), [loadEnrollments]);
 
   useEffect(() => {
+    const key = `lop:${classId}`;
     (async () => {
-      setLoading(true);
+      if (!peek(key)) setLoading(true);
+      const g = memoGen();
       const { data, error } = await sb()
         .from("classes")
-        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, exam_date, exam_form, grade_due_override, dept_section_id, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room)")
+        .select("id, semester_id, section_code, label, school, school_id, start_date, end_date, session_total, grading, portal, exam_date, exam_form, grade_due_override, dept_section_id, library_id, courses(id, code, name), semesters(code, term, academic_years(name)), class_schedules(id, weekday, period_from, period_to, start_time, end_time, room), sessions(id, no, date), session_moves(session_id, kind)")
         .eq("id", classId)
         .maybeSingle();
       if (error) setErr(viError(error));
       setCls((data as unknown as Cls) ?? null);
       // Quay về Trung tâm lớp học thì mở đúng học kỳ của lớp này
       if (data) localStorage.setItem(SEM_KEY, (data as unknown as Cls).semester_id);
-      await Promise.all([
-        reloadEnrollments(),
-        reloadGroups(),
-        reloadGrades(),
+      const [en, gr, gd, , pd] = await Promise.all([
+        loadEnrollments(),
+        loadGroups(),
+        loadGrades(),
         reloadHocGhep(),
-        sb().from("requests").select("id", { count: "exact", head: true }).eq("class_id", classId).eq("status", "pending").then(({ count }) => setPending(count ?? 0)),
+        sb().from("requests").select("id", { count: "exact", head: true }).eq("class_id", classId).eq("status", "pending").then(({ count }) => {
+          setPending(count ?? 0);
+          return count ?? 0;
+        }),
       ]);
       setLoading(false);
+      if (data && en && gr && gd) remember(key, { cls: data as unknown as Cls, enrollments: en, groups: gr, grades: gd, pending: pd } satisfies ClassBundle, g);
     })();
-  }, [classId, reloadEnrollments, reloadGroups, reloadGrades, reloadHocGhep]);
+  }, [classId, loadEnrollments, loadGroups, loadGrades, reloadHocGhep]);
 
   async function savePortal(patch: Record<string, unknown>) {
     if (!cls) return false;
@@ -174,7 +202,7 @@ export function ClassView({ classId }: { classId: string }) {
     badge: t.key === "don" && pending > 0 ? <Badge tone="amber">{pending}</Badge> : undefined,
   }));
 
-  if (loading) return <Spinner />;
+  if (loading) return <ClassLoading id={classId} />;
   if (!cls) return <ErrorText>{err || "Không tìm thấy lớp, hoặc thầy không có quyền xem lớp này."}</ErrorText>;
 
   // Cảnh báo vắng: theo trạng thái chuyên cần của Bảng điểm (ngưỡng "rớt" trong Cài đặt điểm của lớp).
@@ -253,7 +281,7 @@ export function ClassView({ classId }: { classId: string }) {
       )}
       {tab === "diem-danh" && <AttendanceTab cls={cls} enrollments={attEnrollments} onChanged={reloadGrades} onPortal={savePortal} />}
       {tab === "buoi" && <SessionsTab cls={cls} />}
-      {tab === "hoc-lieu" && <CourseLibraryTab cls={cls} />}
+      {tab === "hoc-lieu" && <CourseLibraryTab cls={cls} onLinked={(id) => setCls({ ...cls, library_id: id })} />}
       {tab === "thuyet-trinh" && (
         <PresentationsTab cls={cls} enrollments={enrollments} onChanged={() => { reloadGrades(); reloadGroups(); }} onPortal={savePortal} />
       )}
@@ -291,6 +319,7 @@ export function ClassView({ classId }: { classId: string }) {
                   <span className="text-slate-400">Sắp xếp</span>
                   <select value={svSort} onChange={(ev) => setSvSort(ev.target.value as typeof svSort)}
                     className="min-h-9 rounded-lg bg-white/[0.04] px-2 text-xs text-slate-100 ring-1 ring-inset ring-white/10">
+                    <option value="name">Tên (ABC)</option>
                     <option value="code">MSSV</option>
                     <option value="att-asc">Chuyên cần thấp trước</option>
                     <option value="att-desc">Chuyên cần cao trước</option>
@@ -334,11 +363,13 @@ export function ClassView({ classId }: { classId: string }) {
                     <th className="px-3 py-2">
                       <button type="button" onClick={() => setSvSort("code")} className={cx("inline-flex items-center gap-1", svSort === "code" && "text-slate-50")}>MSSV</button>
                     </th>
-                    <th className="px-3 py-2">Họ tên</th>
+                    <th className="px-3 py-2">
+                      <button type="button" onClick={() => setSvSort("name")} title="Xếp ABC theo tên" className={cx("inline-flex items-center gap-1", svSort === "name" && "text-slate-50")}>Họ tên</button>
+                    </th>
                     <th className="px-3 py-2">
                       <button type="button" title="Bấm để sắp xếp theo tỉ lệ có mặt"
-                        onClick={() => setSvSort((v) => (v === "att-asc" ? "att-desc" : v === "att-desc" ? "code" : "att-asc"))}
-                        className={cx("inline-flex items-center gap-1", svSort !== "code" && "text-slate-50")}>
+                        onClick={() => setSvSort((v) => (v === "att-asc" ? "att-desc" : v === "att-desc" ? "name" : "att-asc"))}
+                        className={cx("inline-flex items-center gap-1", svSort.startsWith("att") && "text-slate-50")}>
                         Chuyên cần
                         {svSort === "att-asc" ? <ArrowUp size={12} aria-label="thấp trước" /> : svSort === "att-desc" ? <ArrowDown size={12} aria-label="cao trước" /> : <ArrowUpDown size={12} className="opacity-60" aria-hidden />}
                       </button>
@@ -406,8 +437,20 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
     { label: "Thời gian", value: [range || "Chưa có ngày bắt đầu", `${cls.session_total} buổi`].join(" · ") },
   ];
   const [open, setOpen] = useState(false);
+  const prog = cls.sessions ? sessionProgress(cls.sessions, cls.session_moves, cls.session_total, todayVN()) : null;
+  const next = prog && nextLabel(prog);
   return (
-    <Card className="px-4 py-3 sm:px-5 sm:py-4">
+    <Card className="group relative overflow-hidden">
+      {/* Dải ảnh bìa cùng tông với thẻ lớp ở Trung tâm lớp học (bấm thẻ thì ảnh bìa bay lên thành dải này) */}
+      <CoverArt id={cls.id} seed={cls.courses?.code ?? ""} name={cls.courses?.name ?? cls.section_code} size="band" className="h-14 sm:h-20">
+        <div className="relative flex h-full items-end p-3 sm:px-5">
+          <span className="rounded-full bg-[#000]/25 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide">{cls.section_code}</span>
+        </div>
+      </CoverArt>
+      <div className="absolute top-2 right-2 z-[3]">
+        <CoverButton id={cls.id} seed={cls.courses?.code ?? ""} name={cls.courses?.name ?? cls.section_code} label={`lớp ${cls.section_code}`} />
+      </div>
+      <div className="px-4 py-3 sm:px-5 sm:py-4">
       <h1 className="sr-only">{cls.courses?.code} – {cls.courses?.name} · Lớp {cls.section_code}</h1>
       {/* Điện thoại: 2 dòng gọn, bấm "Chi tiết" mới mở đủ thông tin */}
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
@@ -439,6 +482,13 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
         </div>
       </div>
 
+      {prog && (
+        <div className="mt-3">
+          <SessionProgressBar p={prog} />
+          <div className="mt-1 text-xs text-[var(--ink-3)]">{next ? <>Kế tiếp: <span className="font-medium text-[var(--accent)]">{next}</span></> : prog.taught >= prog.total ? "Đã dạy hết các buổi" : "Chưa có buổi sắp tới trên lịch"}</div>
+        </div>
+      )}
+
       <dl className={cx("grid-cols-1 gap-x-6 gap-y-2.5 border-white/10 sm:mt-3 sm:grid sm:grid-cols-2 sm:border-t sm:pt-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,1fr)]", open ? "grid" : "hidden")}>
         {facts.map((f) => (
           <div key={f.label} className="min-w-0">
@@ -447,6 +497,7 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
           </div>
         ))}
       </dl>
+      </div>
     </Card>
   );
 }
@@ -456,6 +507,31 @@ function Stat({ value, label }: { value: number; label: string }) {
     <div className="min-w-[4.5rem] rounded-xl bg-white/[0.04] px-3 py-1.5 text-center ring-1 ring-inset ring-white/10">
       <div className="text-lg font-semibold leading-tight text-slate-50 tabular-nums">{value}</div>
       <div className="text-[11px] text-slate-400">{label}</div>
+    </div>
+  );
+}
+
+/** Khung chờ trang lớp. Vừa bấm thẻ lớp thì vẽ sẵn dải ảnh bìa của lớp đó (để ảnh bìa bay từ thẻ lên), không thì vòng xoay. */
+export function ClassLoading({ id }: { id?: string }) {
+  const [h] = useState(() => (typeof window === "undefined" ? null : coverHint(id)));
+  if (!h) return <Spinner />;
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <div className="space-y-2">
+        <span className="inline-flex items-center gap-1 text-sm text-cyan-300"><ArrowLeft size={14} /> Trung tâm lớp học</span>
+        <Card className="overflow-hidden">
+          <CoverArt id={h.id} seed={h.seed} name={h.name} size="band" className="h-14 sm:h-20">
+            <div className="relative flex h-full items-end p-3 sm:px-5">
+              <span className="rounded-full bg-[#000]/25 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide">{h.label}</span>
+            </div>
+          </CoverArt>
+          <div className="space-y-2 px-4 py-3 sm:px-5 sm:py-4">
+            <div className="text-lg font-bold leading-snug text-slate-50 sm:text-xl">{h.name}</div>
+            <span className="block h-4 w-48 shimmer rounded bg-white/[0.06]" />
+          </div>
+        </Card>
+      </div>
+      <span className="block h-11 w-full shimmer rounded-xl bg-white/[0.05]" />
     </div>
   );
 }

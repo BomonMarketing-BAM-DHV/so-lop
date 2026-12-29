@@ -10,7 +10,7 @@ import { dmy, todayVN } from "@/lib/schedule";
 import { sb, viError } from "@/lib/supabase/client";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import {
-  attCols, attendanceToMark, cleanTracker, COLOR_CLS, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf, setAttCount, shortLabel,
+  attCols, attendanceToMark, cleanTracker, COLOR_CLS, presentOption, standardAttColor, cycleValue, derivePresent, markKey, MAX_COLS, MAX_OPTIONS, nextId, NOTE_MAX, optionOf, setAttCount, shortLabel,
   TRACKER_COLORS, TRACKER_PRESETS, trackerSheet, type MarkMap, type TrackerCol, type TrackerColor, type TrackerConfig, type TrackerKind,
 } from "@/lib/tracker";
 import type { ClassRow, Enrollment } from "@/lib/types";
@@ -220,7 +220,7 @@ export function TrackerTab({ cls, enrollments, cfg, onConfig, onChanged, onPorta
 
   const shownSessions = sel === "all" ? sessions : sessions.filter((s) => s.id === sel);
   const hasReqOpt = att.some((c) => c.options?.some((o) => reqKindOfLabel(o.label)));
-  const firstPresent = (c: TrackerCol) => c.options!.find((o) => o.present) ?? c.options![0];
+  const firstPresent = (c: TrackerCol) => presentOption(c) ?? c.options![0];
 
   return (
     <div className="space-y-3">
@@ -536,12 +536,15 @@ export function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean
             </div>
             {c.kind !== "note" && (
               <div className="space-y-1.5 pl-2">
-                {(c.options ?? []).map((o, k) => (
+                {(c.options ?? []).map((o, k) => {
+                  // Trạng thái điểm danh quen thuộc (Có mặt, trễ / sớm, có phép, không phép) luôn theo màu chuẩn.
+                  const std = c.att ? standardAttColor(o.label) : null;
+                  return (
                   <div key={o.v} className="flex flex-wrap items-center gap-2">
-                    <span className={cx("inline-block w-10 rounded text-center text-[11px] font-medium", COLOR_CLS[o.color])}>{c.kind === "level" ? "●" : shortLabel(o.label)}</span>
+                    <span className={cx("inline-block w-10 rounded text-center text-[11px] font-medium", COLOR_CLS[std ?? o.color])}>{c.kind === "level" ? "●" : shortLabel(o.label)}</span>
                     <Input value={o.label} maxLength={30} aria-label="Tên lựa chọn" className="w-44"
                       onChange={(e) => patch(i, { options: c.options!.map((x, j) => (j === k ? { ...x, label: e.target.value } : x)) })} />
-                    <Select value={o.color} aria-label="Màu" className="w-36"
+                    <Select value={std ?? o.color} aria-label="Màu" className="w-36" disabled={!!std} title={std ? "Màu chuẩn của trạng thái điểm danh này" : undefined}
                       onChange={(e) => patch(i, { options: c.options!.map((x, j) => (j === k ? { ...x, color: e.target.value as TrackerColor } : x)) })}>
                       {TRACKER_COLORS.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}
                     </Select>
@@ -554,7 +557,8 @@ export function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean
                     )}
                     <Button variant="ghost" disabled={c.options!.length <= 1} onClick={() => patch(i, { options: c.options!.filter((_, j) => j !== k) })} aria-label={`Xoá lựa chọn ${o.label}`}><Trash2 size={14} /></Button>
                   </div>
-                ))}
+                  );
+                })}
                 {(c.options?.length ?? 0) < MAX_OPTIONS && (
                   <Button variant="ghost" onClick={() => { const used = new Set((c.options ?? []).map((x) => x.v)); patch(i, { options: [...(c.options ?? []), { v: nextId(used, "o"), label: `Lựa chọn ${(c.options?.length ?? 0) + 1}`, color: "slate", ...(c.att ? { present: false } : {}) }] }); }}>
                     <Plus size={14} /> Thêm lựa chọn

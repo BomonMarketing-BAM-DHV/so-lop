@@ -1,6 +1,6 @@
 "use client";
 // Thanh công cụ nổi ở đáy màn hình, hiện khi có lựa chọn (vd. chọn nhiều sinh viên).
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import type { ReactNode } from "react";
 
 export function FloatingDock({ show, label, children }: { show: boolean; label: ReactNode; children: ReactNode }) {

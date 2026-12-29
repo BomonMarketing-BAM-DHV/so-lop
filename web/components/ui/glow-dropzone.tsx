@@ -1,6 +1,6 @@
 "use client";
 // Vùng kéo-thả kính phát sáng; nảy nhẹ 3D khi thả file.
-import { motion, useAnimationControls } from "framer-motion";
+import { m as motion, useAnimationControls } from "framer-motion";
 import { UploadCloud } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cx } from "./cx";

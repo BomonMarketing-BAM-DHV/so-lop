@@ -1,4 +1,4 @@
-// Thư viện học phần (0045): slide, tài liệu theo buổi và bài tập mẫu dùng chung cho mọi lớp của một môn.
+// Thư viện học phần (0045, 0046): thư mục môn chứa slide, tài liệu theo buổi và bài tập mẫu; lớp nào dạy môn đó thì tích chọn thư mục.
 // Phần không phụ thuộc trình duyệt (để kiểm thử): đường dẫn file, nhận buổi từ tên file, hạn nộp mặc định.
 import { safeFileName } from "./upload";
 import type { Store } from "./files";
@@ -12,9 +12,12 @@ export type MaterialTemplate = {
   /** Hạn nộp mặc định: đầu buổi này (thường là buổi kế tiếp). */
   due_session?: number | null;
 };
+export type Folder = { id: string; code: string | null; name: string; school: string | null; session_count: number; note: string | null };
+export const FOLDER_COLS = "id, code, name, school, session_count, note";
+
 export type Material = {
   id: string;
-  course_id: string;
+  folder_id: string;
   kind: MaterialKind;
   session_no: number | null;
   title: string;
@@ -26,12 +29,12 @@ export type Material = {
   position: number;
 };
 
-export const MATERIAL_COLS = "id, course_id, kind, session_no, title, description, files, url, visible, template, position";
+export const MATERIAL_COLS = "id, folder_id, kind, session_no, title, description, files, url, visible, template, position";
 export const KIND_NAME: Record<MaterialKind, string> = { slide: "Slide", tai_lieu: "Tài liệu", bai_tap: "Bài tập mẫu" };
 
-/** hp/<course_id>/<ngẫu nhiên>_<tên file> (luật quyền ở course_file_can_read / write). */
-export function courseFilePath(courseId: string, fileName: string, rand = Math.random().toString(36).slice(2, 10)) {
-  return `hp/${courseId}/${rand}_${safeFileName(fileName)}`;
+/** hp/<id thư mục môn>/<ngẫu nhiên>_<tên file> (0046; luật quyền ở course_file_can_read / write). */
+export function courseFilePath(folderId: string, fileName: string, rand = Math.random().toString(36).slice(2, 10)) {
+  return `hp/${folderId}/${rand}_${safeFileName(fileName)}`;
 }
 
 /** Bucket Supabase dự phòng khi không qua R2: file thư viện ở `course-library`, file đề riêng của lớp ở `assignment-files`. */
@@ -74,9 +77,34 @@ export function defaultDueAt(dueSession: number | null | undefined, sessions: Se
 export function planSlideUploads<F extends { name: string }>(files: F[], existing: Pick<Material, "id" | "kind" | "session_no" | "files">[]) {
   const used = new Set<string>();
   return files.map((file) => {
+    // 25/12/2026: PDF cùng tên với slide / tài liệu đã có → gắn thêm vào đúng mục đó làm bản xem nhanh (xem pairFiles).
+    if (isPdf(file.name)) {
+      const b = baseOf(file.name);
+      const host = existing.find((m) => m.files.some((f) => !isPdf(f.name) && baseOf(f.name) === b) && !m.files.some((f) => isPdf(f.name) && baseOf(f.name) === b));
+      if (host) return { file, session_no: host.session_no, material_id: host.id, append: true, title: titleFromName(file.name) };
+    }
     const no = sessionFromName(file.name);
     const target = no == null ? undefined : existing.find((m) => m.kind === "slide" && m.session_no === no && m.files.length === 0 && !used.has(m.id));
     if (target) used.add(target.id);
-    return { file, session_no: no, material_id: target?.id ?? null, title: titleFromName(file.name) };
+    return { file, session_no: no, material_id: target?.id ?? null, append: false, title: titleFromName(file.name) };
   });
+}
+
+/**
+ * 25/12/2026 (thầy hỏi "mỗi lần click vào phải tải về hả? nặng quá không?"): PowerPoint / Word bấm vào là máy tải về.
+ * Kèm bản PDF cùng tên (vd "Buổi 01 - ….pptx" + "Buổi 01 - ….pdf") thì PDF thành bản xem nhanh: bấm tên là mở xem
+ * ngay trên trình duyệt, bản gốc chỉ tải khi bấm "Tải bản gốc". PDF đó không hiện thành dòng riêng.
+ */
+export type FileEntry = { file: LibFile; preview: LibFile | null };
+function baseOf(n: string) { return n.trim().replace(/\.[^.]+$/, "").replace(/\s*\((bản )?xem nhanh\)\s*$/i, "").toLowerCase(); }
+function isPdf(n: string) { return /\.pdf$/i.test(n.trim()); }
+export function pairFiles(files: LibFile[]): FileEntry[] {
+  const pdfs = new Map<string, LibFile>();
+  for (const f of files) if (isPdf(f.name) && !pdfs.has(baseOf(f.name))) pdfs.set(baseOf(f.name), f);
+  const used = new Set<string>();
+  for (const f of files) if (!isPdf(f.name)) { const p = pdfs.get(baseOf(f.name)); if (p) used.add(p.path); }
+  // PDF không đi kèm file gốc nào thì vẫn là một dòng bình thường (giữ thứ tự ban đầu).
+  return files.flatMap((f) => (isPdf(f.name)
+    ? (used.has(f.path) ? [] : [{ file: f, preview: null }])
+    : [{ file: f, preview: pdfs.get(baseOf(f.name)) ?? null }]));
 }

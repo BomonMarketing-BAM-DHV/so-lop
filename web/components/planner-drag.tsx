@@ -125,7 +125,7 @@ export function DragGhost({ drag, label }: { drag: DragState | null; label: (ove
   if (!drag) return null;
   return (
     <div
-      className="pointer-events-none fixed z-[80] max-w-64 -translate-x-1/2 -translate-y-[130%] rounded-xl border border-cyan-400/60 bg-[#fff] px-3 py-2 text-sm font-medium text-[#16181D] shadow-[0_12px_30px_rgba(15,23,42,0.25)]"
+      className="pointer-events-none fixed z-[80] max-w-64 -translate-x-1/2 -translate-y-[130%] rounded-xl border border-cyan-400/60 bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--ink)] shadow-[0_12px_30px_rgba(15,23,42,0.25)]"
       style={{ left: drag.x, top: drag.y }}
       aria-hidden
     >

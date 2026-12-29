@@ -1,15 +1,16 @@
 "use client";
-// Cổng sinh viên (mobile-first): nút Quét mã điểm danh (lớp bật QR) · chọn lớp → Bảng tin · Lịch học · Bài tập · Học liệu · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
+// Cổng sinh viên (mobile-first): nút Quét mã điểm danh (lớp bật QR) · chọn lớp → Bảng tin · Lịch học · Bài tập · Thuyết trình · Điểm · Điểm danh · Đơn từ · Nhóm · Xác nhận điểm.
 // Mở từ thông báo (/sv?lop=…&muc=tin|bt, hoặc bấm trong chuông) thì nhảy tới đúng lớp, đúng mục.
-import { BookOpen, CalendarCheck, Library, CalendarDays, ClipboardList, FileSignature, ListChecks, Megaphone, Users } from "lucide-react";
+import { BookOpen, CalendarCheck, Presentation, CalendarDays, ClipboardList, FileSignature, ListChecks, Megaphone, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { parseSvLink, SV_OPEN_EVENT, type SvTarget } from "@/lib/student-notify";
 import { sb, viError } from "@/lib/supabase/client";
 import { useAuth } from "../auth";
 import { Card, cx, ErrorText, Spinner } from "../ui";
 import { QrScanButton } from "./qr-scan";
+import { StudentTodo } from "./student-todo";
 import { StudentAssignments } from "./student-assignments";
-import { StudentMaterials } from "./student-materials";
+import { StudentPresentations } from "./student-presentations";
 import { StudentNews, StudentSchedule } from "./student-news";
 import { InstallCard } from "./student-notify";
 import { StudentAttendance, StudentConfirm, StudentGrades, StudentGroups, StudentRequests } from "./student-sections";
@@ -127,7 +128,8 @@ const SECTIONS = [
   { k: "tin", label: "Bảng tin", icon: Megaphone },
   { k: "lich", label: "Lịch học", icon: CalendarDays },
   { k: "bt", label: "Bài tập", icon: ClipboardList },
-  { k: "hl", label: "Học liệu", icon: Library },
+  // 29/12/2026: bỏ mục Học liệu (sinh viên không xem slide, tài liệu môn), thay bằng chủ đề thuyết trình của lớp.
+  { k: "tt", label: "Thuyết trình", icon: Presentation },
   { k: "diem", label: "Điểm", icon: BookOpen },
   { k: "dd", label: "Điểm danh", icon: CalendarCheck },
   { k: "don", label: "Đơn từ", icon: FileSignature },
@@ -171,6 +173,7 @@ function ClassPanel({ cls, mssv, tab, setTab, hostClass }: { cls: MyClass; mssv:
       ) : (
         <>
           {cls.portal?.qr === true && <QrScanButton />}
+          <StudentTodo cls={cls} onOpen={setTab} />
           <nav className="mirror grid grid-cols-4 gap-1 rounded-2xl p-1 sm:flex" aria-label="Mục của lớp">
             {sections.map(({ k, label, icon: Icon }) => (
               <button
@@ -189,7 +192,7 @@ function ClassPanel({ cls, mssv, tab, setTab, hostClass }: { cls: MyClass; mssv:
           {cur === "tin" && <StudentNews cls={cls} />}
           {cur === "lich" && <StudentSchedule cls={cls} />}
           {cur === "bt" && <StudentAssignments cls={cls} mssv={mssv} />}
-          {cur === "hl" && <StudentMaterials cls={cls} />}
+          {cur === "tt" && <StudentPresentations cls={cls} />}
           {cur === "diem" && <StudentGrades cls={cls} />}
           {cur === "dd" && <StudentAttendance cls={cls} />}
           {cur === "don" && <StudentRequests cls={cls} />}

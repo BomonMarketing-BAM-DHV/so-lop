@@ -1,37 +1,36 @@
 "use client";
-// Trang Tổng quan (/tong-quan, thầy Kiên yêu cầu 24/12/2026): khung chào có chuyển động theo phong cách mẫu MotionSites
+// Trang Tổng quan (/tong-quan, thầy Kiên yêu cầu 24/12/2026; 26/12 xếp lại thành một bảng bento vừa màn hình đầu): ô Hôm nay có ảnh, lời chào, buổi dạy tiếp theo,
+// khung chào có chuyển động theo phong cách mẫu MotionSites
 // (chữ gõ dần, nền vệt màu, nút tắt), 4 thẻ số liệu đếm lên, lịch dạy hôm nay dạng dòng thời gian, việc cần xử lý,
 // lịch 7 ngày tới. Dữ liệu thật: lecturer_agenda + my_task_deadlines + hạn nộp điểm + Việc của tôi (fetchAgendaAll) và my_today.
 // Chuyển động nhẹ, chỉ opacity / transform; máy bật "Giảm chuyển động" hoặc mức hiệu ứng Nhẹ / Tắt thì đứng yên.
-import { animate, motion, useMotionValue, useTransform } from "framer-motion";
+import { m as motion } from "framer-motion";
 import {
   ArrowRight,
-  BookOpen,
-  Building2,
   CalendarClock,
   CalendarDays,
   ClipboardList,
   Hourglass,
-  ListTodo,
   MapPin,
   Presentation,
+  QrCode,
   Tags,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { peek, swr } from "@/lib/swr";
 import { fetchAgendaAll, sessionHref, type AgendaItem } from "@/lib/agenda";
 import { fetchPending } from "@/lib/evidence";
 import { addDays, cmpSlotStart, shortDate, slotStartKey, todayVN } from "@/lib/schedule";
 import { sb } from "@/lib/supabase/client";
-import { useAuth } from "./auth";
-import { UpcomingPanel } from "./calendar";
-import { AuroraBackdrop, useMotionLevel, useTypewriter } from "./motion-landing";
+import { UpcomingPanel } from "./upcoming-panel";
 import { TODAY_KIND, type TodayRow } from "./today-panel";
 import { TodayTodos } from "./today-todos";
-import { Card, cx, Skeleton } from "./ui";
+import { WelcomeTile } from "./welcome-hero";
+import { cx, Skeleton } from "./ui";
+import { CountUp, DUR, EASE, useMotionLevel } from "./ui/motion";
 
-const THU = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 
 /** Giờ hiện tại theo giờ Việt Nam, phút tính từ 0:00. */
 function nowMinutesVN(now = new Date()) {
@@ -54,19 +53,7 @@ function sessionSpan(s: AgendaItem): [number, number] | null {
   return [start, Math.max(end, start + 30)];
 }
 
-function greetingWord(min: number) {
-  if (min < 11 * 60) return "Chào buổi sáng";
-  if (min < 13 * 60) return "Chào buổi trưa";
-  if (min < 18 * 60) return "Chào buổi chiều";
-  return "Chào buổi tối";
-}
-
-function dayLine(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number);
-  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return `${THU[wd]}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
-}
-
+/** Tông nền khung chào theo buổi: sáng (ngọc + nắng), trưa (trời xanh), chiều (hoàng hôn), tối (tím đêm). */
 const timeOf = (s: AgendaItem) =>
   s.start_time ? `${s.start_time.slice(0, 5)}${s.end_time ? `–${s.end_time.slice(0, 5)}` : ""}` : s.period_from ? `Tiết ${s.period_from}${s.period_to && s.period_to !== s.period_from ? `–${s.period_to}` : ""}` : "";
 
@@ -74,32 +61,42 @@ type Data = { agenda: AgendaItem[]; today: TodayRow[]; tags: number; failed: boo
 
 export function Overview() {
   const today = todayVN();
-  const [data, setData] = useState<Data | null>(null);
+  const cacheKey = `overview:${today}`;
+  const [data, setData] = useState<Data | null>(() => peek<Data>(cacheKey) ?? null);
   const [now, setNow] = useState(() => nowMinutesVN());
+  const { reduce } = useMotionLevel();
+  const wide = useWide();
 
   useEffect(() => {
-    let alive = true;
-    let failed = false;
-    Promise.all([
-      fetchAgendaAll(today, addDays(today, 13)).catch(() => {
-        failed = true;
-        return [] as AgendaItem[];
-      }),
-      sb()
-        .rpc("my_today")
-        .then(({ data: d, error }) => {
-          if (error) failed = true;
-          return error ? [] : ((d ?? []) as TodayRow[]);
-        }),
-      fetchPending().then((p) => p?.length ?? 0, () => 0),
-    ]).then(([agenda, rows, tags]) => alive && setData({ agenda, today: rows, tags, failed }));
+    // Quay lại Tổng quan: hiện ngay số đã xem (lib/swr.ts), tải bản mới ở nền
+    const stop = swr(
+      cacheKey,
+      async (): Promise<Data> => {
+        let failed = false;
+        const [agenda, rows, tags] = await Promise.all([
+          fetchAgendaAll(today, addDays(today, 13)).catch(() => {
+            failed = true;
+            return [] as AgendaItem[];
+          }),
+          sb()
+            .rpc("my_today")
+            .then(({ data: d, error }) => {
+              if (error) failed = true;
+              return error ? [] : ((d ?? []) as TodayRow[]);
+            }),
+          fetchPending().then((p) => p?.length ?? 0, () => 0),
+        ]);
+        return { agenda, today: rows, tags, failed };
+      },
+      setData,
+    );
     // Cập nhật trạng thái "Đang dạy / Sắp tới" và đồng hồ đếm ngược mỗi phút
     const t = setInterval(() => setNow(nowMinutesVN()), 60_000);
     return () => {
-      alive = false;
+      stop();
       clearInterval(t);
     };
-  }, [today]);
+  }, [today, cacheKey]);
 
   const agenda = data?.agenda ?? [];
   const sessions = agenda.filter((x) => x.kind === "session");
@@ -116,49 +113,93 @@ export function Overview() {
   const parts = (["unmarked", "ungraded", "request", "dispute"] as const).map((k) => ({ k, n: rows.filter((r) => r.kind === k).reduce((n, r) => n + r.n, 0) }));
   const backlog = parts.reduce((n, x) => n + x.n, 0);
 
+  const live = data ? todaySessions.find((s) => {
+    const sp = sessionSpan(s);
+    return sp && now >= sp[0] && now < sp[1];
+  }) : undefined;
+
+  // Điện thoại (26/12/2026, thầy Kiên xem trên iPhone: "tối ưu hơn"): ô Hôm nay gọn ~nửa màn hình, một hàng số nhỏ,
+  // một danh sách hôm nay (lịch dạy + việc cần xử lý); bỏ cột 7 ngày. Lịch 7 ngày tới vẫn ở dưới.
+  if (!wide)
+    return (
+      <div className="space-y-3">
+        <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.slow, ease: EASE }}>
+          <WelcomeTile today={today} now={now} compact>
+            <NextUp data={!!data} live={live} next={nextSession} today={today} now={now} />
+          </WelcomeTile>
+        </motion.div>
+        <nav aria-label="Số liệu nhanh" className="grid grid-cols-3 gap-2">
+          <StatChip href="#viec-hom-nay" label="Việc tồn" value={data ? backlog : null} tone="text-amber-300" />
+          <StatChip href="/viec" label="Hạn chót 14 ngày" value={data ? deadlines.length : null} tone="text-rose-300" />
+          <StatChip href="/lich" label="Buổi 7 ngày tới" value={data ? perDay.reduce((a, b) => a + b, 0) : null} tone="text-sky-300" />
+        </nav>
+        <section id="viec-hom-nay" aria-labelledby="hn-h" className="scroll-mt-20 space-y-3 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="hn-h" className="text-[15px] font-semibold text-[var(--ink)]">Hôm nay</h2>
+            <Link href="/lich" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[var(--accent)]">
+              Thời khoá biểu <ArrowRight size={13} aria-hidden />
+            </Link>
+          </div>
+          <TodayTimeline items={data ? todaySessions : null} now={now} next={nextSession} today={today} />
+          <div className="border-t border-[var(--line)] pt-3">
+            <NeedsAttention data={data} bare />
+          </div>
+        </section>
+        {data?.failed && <p className="text-sm text-rose-300" role="alert">Chưa tải được đủ dữ liệu. Kiểm tra mạng rồi mở lại trang.</p>}
+        <UpcomingPanel />
+      </div>
+    );
+
   return (
     <div className="space-y-5">
-      <WelcomeHero today={today} now={now} loading={!data} todayCount={todaySessions.length} next={nextSession} backlog={backlog} />
+      {/* Vạch tiến độ cuộn trang (CSS scroll timeline, không JS) */}
+      <i aria-hidden className="scroll-progress" />
 
-      {/* Bảng thẻ kiểu bento: thẻ to bên trái (lịch hôm nay), các thẻ số liệu lệch kích thước bên phải */}
-      <section aria-label="Số liệu" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <BentoCard i={0} className="col-span-2 lg:row-span-2" icon={CalendarClock} tone="teal" label="Lịch dạy hôm nay" value={data ? todaySessions.length : null} unit="buổi" more={{ href: "/len-lop", label: "Lên lớp" }}>
+      {/* Bảng bento (26/12/2026): ô "Hôm nay" thật to bên trái (ảnh, lời chào, buổi dạy tiếp theo + nút Lên lớp),
+          các ô số liệu lệch kích thước bên phải; cả bảng nằm gọn trong màn hình đầu trên máy tính. */}
+      <section id="tong-hop" aria-label="Tổng quan hôm nay" className="grid scroll-mt-20 grid-cols-2 gap-3 lg:auto-rows-[minmax(11rem,auto)] lg:grid-cols-4">
+        <motion.div
+          className="col-span-2 lg:row-span-2"
+          initial={reduce ? false : { opacity: 0, y: 12, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: DUR.slow, ease: EASE }}
+        >
+          <WelcomeTile today={today} now={now} className="h-full">
+            <NextUp data={!!data} live={live} next={nextSession} today={today} now={now} />
+          </WelcomeTile>
+        </motion.div>
+        <BentoCard i={1} className="col-span-2" icon={CalendarClock} tone="teal" label="Lịch dạy hôm nay" value={data ? todaySessions.length : null} unit="buổi" more={{ href: "/lich", label: "Thời khoá biểu" }}>
           <TodayTimeline items={data ? todaySessions : null} now={now} next={nextSession} today={today} />
         </BentoCard>
-        <BentoCard i={1} className="col-span-2" icon={CalendarDays} tone="sky" label="Buổi dạy 7 ngày tới" value={data ? perDay.reduce((a, b) => a + b, 0) : null} unit="buổi" href="/lich">
-          <WeekBars days={week} counts={data ? perDay : null} today={today} />
-        </BentoCard>
-        <BentoCard i={2} icon={ClipboardList} tone="amber" label="Việc tồn ở các lớp" value={data ? backlog : null} href="#can-xu-ly">
+        <BentoCard i={2} icon={ClipboardList} tone="amber" label="Việc tồn" value={data ? backlog : null} href="#can-xu-ly">
           <StackBar parts={data ? parts : null} />
         </BentoCard>
         <BentoCard i={3} icon={Hourglass} tone="rose" label="Hạn chót 14 ngày" value={data ? deadlines.length : null} href="/viec">
           <Sparkline values={data ? dlPerDay : null} />
         </BentoCard>
+        <BentoCard i={4} className="col-span-2" icon={CalendarDays} tone="sky" label="Buổi dạy 7 ngày tới" value={data ? perDay.reduce((a, b) => a + b, 0) : null} unit="buổi" href="/lich">
+          <WeekBars days={week} counts={data ? perDay : null} today={today} />
+        </BentoCard>
+        <motion.div
+          className="col-span-2"
+          initial={reduce ? false : { opacity: 0, y: 10, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: DUR.slow, delay: 0.26, ease: EASE }}
+        >
+          <NeedsAttention data={data} />
+        </motion.div>
       </section>
 
       {data?.failed && <p className="text-sm text-rose-300" role="alert">Chưa tải được đủ dữ liệu. Kiểm tra mạng rồi mở lại trang.</p>}
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">
-          <NeedsAttention data={data} />
-        </div>
-        <div className="min-w-0">
-          <UpcomingPanel />
-        </div>
+      <div className="reveal min-w-0">
+        <UpcomingPanel />
       </div>
     </div>
   );
 }
 
-/* ---------------------------------------------------------------- Khung chào "điện ảnh" */
-
-const QUICK: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/len-lop", label: "Lên lớp", icon: Presentation },
-  { href: "/lich", label: "Thời khoá biểu", icon: CalendarDays },
-  { href: "/viec", label: "Việc của tôi", icon: ListTodo },
-  { href: "/", label: "Các lớp học", icon: BookOpen },
-  { href: "/bo-mon", label: "Bộ môn", icon: Building2 },
-];
+/* ---------------------------------------------------------------- Thẻ chào (25/12/2026: gọn, nền sáng cùng tông thẻ bento) */
 
 function untilText(mins: number) {
   if (mins < 60) return `${mins} phút`;
@@ -167,107 +208,64 @@ function untilText(mins: number) {
   return m ? `${h} giờ ${m} phút` : `${h} giờ`;
 }
 
-function WelcomeHero({ today, now, loading, todayCount, next, backlog }: { today: string; now: number; loading: boolean; todayCount: number; next?: AgendaItem; backlog: number }) {
-  const { reduce, still } = useMotionLevel();
-  const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
-  const lead = `${greetingWord(now)}${name ? "," : "."}`;
-  const headline = name ? `${lead}\n${name}.` : lead;
-  // Gõ dần lần đầu mở trong phiên; quay lại trang thì hiện ngay
-  const [seen, setSeen] = useState<boolean | null>(null);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      let v = false;
-      try {
-        v = sessionStorage.getItem("solop.overview.greeted") === "1";
-        sessionStorage.setItem("solop.overview.greeted", "1");
-      } catch {
-        /* chế độ riêng tư */
-      }
-      setSeen(v);
-    }, 0);
-    return () => clearTimeout(t);
-  }, []);
-  const instant = reduce || seen === true;
-  const { displayed, done } = useTypewriter(headline, 48, 350, instant || seen === null);
-  const shown = seen === null ? "" : displayed;
-  const fade = (delay: number) => (instant ? {} : { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] as const } });
-
-  let summary = "";
-  if (!loading) {
-    summary = `${todayCount ? `Hôm nay có ${todayCount} buổi dạy.` : "Hôm nay không có buổi dạy."} ${backlog ? `Các lớp còn ${backlog} việc chờ xử lý.` : "Các lớp không còn việc tồn."}`;
-  }
-  const nextSpan = next ? sessionSpan(next) : null;
-  const mins = next && next.at_date === today && nextSpan ? nextSpan[0] - now : null;
-
-  return (
-    <section className="relative isolate overflow-hidden rounded-[28px] text-[#fff] shadow-[0_30px_80px_-20px_rgba(4,47,46,0.55)]" aria-label="Lời chào">
-      <AuroraBackdrop still={still} contained />
-      <div className="relative z-10 grid gap-8 px-6 py-8 sm:px-10 sm:py-12 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-end lg:py-14">
-        <div className="min-w-0">
-          <motion.p {...fade(0)} className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#fff]/15 bg-[#fff]/[0.08] px-3 py-1 text-xs font-medium tracking-[0.12em] text-[#fff]/85 uppercase md:backdrop-blur-md">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5eead4] motion-reduce:animate-none" aria-hidden />
-            Tổng quan · {dayLine(today)}
-          </motion.p>
-          <h1 className="min-h-[2.1em] text-[42px] leading-[1.02] font-medium tracking-[-0.035em] whitespace-pre-wrap select-none sm:text-6xl lg:text-[76px]" aria-label={headline.replace("\n", " ")}>
-            <span aria-hidden>
-              {shown.slice(0, lead.length)}
-              {shown.length > lead.length && <span className="shine-text">{shown.slice(lead.length)}</span>}
-              {seen !== null && !done && <span className="animate-blink ml-[3px] inline-block h-[0.9em] w-[3px] bg-[#5eead4] align-middle" />}
-            </span>
-          </h1>
-          <div className="mt-5 min-h-[1.75rem] max-w-xl text-base leading-relaxed text-[#fff]/75 sm:text-lg">
-            {loading ? <span className="inline-block h-4 w-72 max-w-full animate-pulse rounded bg-[#fff]/15" /> : <motion.p {...fade(0.2)}>{summary}</motion.p>}
-          </div>
-          <motion.nav {...fade(0.3)} aria-label="Đi nhanh" className="mt-7 flex flex-wrap gap-2.5">
-            {QUICK.map(({ href, label, icon: Icon }, i) => (
-              <Link
-                key={href}
-                href={href}
-                className={cx(
-                  "group inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-[background-color,box-shadow,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5eead4]/70 active:scale-[0.97]",
-                  i === 0
-                    ? "bg-[#5eead4] text-[#042f2e] shadow-[0_0_30px_rgba(94,234,212,0.4)] hover:shadow-[0_0_44px_rgba(94,234,212,0.6)]"
-                    : "border border-[#fff]/20 bg-[#fff]/[0.08] text-[#fff] hover:bg-[#fff]/15 md:backdrop-blur-md",
-                )}
-              >
-                <Icon size={16} aria-hidden />
-                {label}
-                {i === 0 && <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" aria-hidden />}
-              </Link>
-            ))}
-          </motion.nav>
-        </div>
-
-        {/* Thẻ kính: buổi tiếp theo + đếm ngược */}
-        <motion.div {...fade(0.45)} className="rounded-2xl border border-[#fff]/15 bg-[#fff]/[0.08] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] md:backdrop-blur-xl">
-          <p className="text-xs font-medium tracking-[0.12em] text-[#fff]/60 uppercase">Buổi dạy tiếp theo</p>
-          {loading ? (
-            <span className="mt-3 block h-6 w-40 animate-pulse rounded bg-[#fff]/15" />
-          ) : next ? (
-            <>
-              <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
-                {mins != null ? (mins <= 0 ? "Đang bắt đầu" : `Còn ${untilText(mins)}`) : shortDate(next.at_date)}
-              </p>
-              <p className="mt-2 truncate text-[15px] font-medium text-[#fff]/90">{next.course_name || next.section_code}</p>
-              <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-[#fff]/65">
-                {timeOf(next)}
-                {next.room && (
-                  <>
-                    <MapPin size={13} aria-hidden /> {next.room}
-                  </>
-                )}
-              </p>
-            </>
-          ) : (
-            <p className="mt-2 text-lg text-[#fff]/80">Chưa có buổi dạy nào trong 2 tuần tới.</p>
-          )}
-        </motion.div>
+/** Khối "Buổi dạy tiếp theo" trong ô Hôm nay: đang dạy / sắp tới (đếm ngược), nút Lên lớp và Điểm danh. */
+function NextUp({ data, live, next, today, now }: { data: boolean; live?: AgendaItem; next?: AgendaItem; today: string; now: number }) {
+  const glass = "max-w-xl rounded-2xl border border-[#fff]/15 bg-[#0b1026]/45 p-4 backdrop-blur-md sm:p-5";
+  if (!data)
+    return (
+      <div className={glass}>
+        <span className="block h-3 w-32 rounded-full bg-[#fff]/15" />
+        <span className="mt-3 block h-6 w-64 max-w-full rounded-lg bg-[#fff]/15" />
+        <span className="mt-4 block h-11 w-40 rounded-xl bg-[#fff]/15" />
       </div>
-    </section>
+    );
+  const s = live ?? next;
+  if (!s)
+    return (
+      <div className={glass}>
+        <p className="text-[15px] font-medium text-[#fff]">Không có buổi dạy nào trong 14 ngày tới.</p>
+        <Link href="/lich" className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#fff] px-4 text-sm font-semibold text-[#0b1026] transition-transform hover:-translate-y-0.5 active:translate-y-0">
+          Xem thời khoá biểu <ArrowRight size={15} aria-hidden />
+        </Link>
+      </div>
+    );
+  const span = sessionSpan(s);
+  const mins = live && span ? span[1] - now : s.at_date === today && span ? span[0] - now : null;
+  const when = live ? (mins != null ? `Đang dạy · còn ${untilText(Math.max(mins, 1))}` : "Đang dạy") : mins != null ? (mins <= 0 ? "Buổi tiếp theo · đang bắt đầu" : `Buổi tiếp theo · còn ${untilText(mins)}`) : `Buổi tiếp theo · ${shortDate(s.at_date)}`;
+  return (
+    <div className={glass}>
+      <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#a7f3d0] uppercase">
+        <span className={cx("h-2 w-2 rounded-full bg-[#5eead4]", live && "animate-pulse motion-reduce:animate-none")} aria-hidden />
+        <span className="tabular-nums">{when}</span>
+      </p>
+      <p className="mt-1.5 truncate text-xl leading-tight font-semibold text-[#fff] sm:text-2xl">{s.course_name || s.section_code}</p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[#fff]/75">
+        {timeOf(s) && <span className="tabular-nums">{timeOf(s)}</span>}
+        {s.room && (
+          <span className="inline-flex items-center gap-1">
+            <MapPin size={13} aria-hidden /> {s.room}
+          </span>
+        )}
+        <span className="font-mono text-[13px]">{s.section_code}{s.session_no ? ` · buổi ${s.session_no}` : ""}</span>
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link
+          href={sessionHref(s)}
+          className="group inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#fff] px-4 text-sm font-semibold text-[#0b1026] shadow-[0_10px_30px_-10px_rgba(94,234,212,0.6)] transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 focus-visible:ring-2 focus-visible:ring-[#5eead4] focus-visible:outline-none motion-reduce:hover:translate-y-0"
+        >
+          <Presentation size={16} aria-hidden /> Lên lớp
+          <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+        </Link>
+        <Link
+          href={sessionHref(s, "diem-danh")}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#fff]/25 bg-[#fff]/10 px-4 text-sm font-medium text-[#fff] transition-colors hover:bg-[#fff]/20 focus-visible:ring-2 focus-visible:ring-[#5eead4] focus-visible:outline-none"
+        >
+          <QrCode size={16} aria-hidden /> Điểm danh
+        </Link>
+      </div>
+    </div>
   );
 }
-
-/* ---------------------------------------------------------------- Thẻ bento */
 
 const TONE = {
   teal: { chip: "bg-[#0f766e]/10 text-[#0f766e]", bar: "#0f766e", glow: "rgba(15,118,110,0.14)" },
@@ -312,7 +310,7 @@ function BentoCard({
   const inner = (
     <>
       <span className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-sm font-medium text-[#5b6168]">
+        <span className="flex items-center gap-2 text-sm font-medium text-[var(--ink-2)]">
           <span className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-xl", t.chip)}>
             <Icon size={16} aria-hidden />
           </span>
@@ -326,25 +324,25 @@ function BentoCard({
         {href && <ArrowRight size={15} className="text-[#9ca3af] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0f766e]" aria-hidden />}
       </span>
       <span className="mt-3 flex items-baseline gap-1.5">
-        <span className="text-[44px] leading-none font-semibold tracking-[-0.04em] text-[#16181d] tabular-nums">
-          {value == null ? <span className="inline-block h-10 w-14 animate-pulse rounded-lg bg-[#16181d]/[0.06] align-middle" /> : <CountUp value={value} instant={reduce} />}
+        <span className="text-[44px] leading-none font-semibold tracking-[-0.04em] text-[var(--ink)] tabular-nums">
+          {value == null ? <span className="inline-block h-10 w-14 shimmer rounded-lg bg-[var(--ink)]/[0.06] align-middle" /> : <CountUp value={value} instant={reduce} />}
         </span>
-        {unit && <span className="text-sm text-[#6b7280]">{unit}</span>}
+        {unit && <span className="text-sm text-[var(--ink-3)]">{unit}</span>}
       </span>
       {children && <div className="mt-4 flex-1">{children}</div>}
     </>
   );
   const cls = cx(
-    "spot group relative flex h-full flex-col overflow-hidden rounded-3xl border border-[#e4e4e0] bg-[#fff] p-5 transition-[border-color,box-shadow,transform] duration-300 hover:border-[#0f766e]/30 hover:shadow-[0_18px_40px_-12px_rgba(15,23,42,0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
+    "spot group relative flex h-full flex-col overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-[border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#0f766e]/30 hover:shadow-[var(--shadow-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50",
     href && "hover:-translate-y-0.5 motion-reduce:hover:translate-y-0",
   );
   const style = { "--spot": t.glow } as React.CSSProperties;
   return (
     <motion.div
       className={className}
-      initial={reduce ? false : { opacity: 0, y: 22, scale: 0.97 }}
+      initial={reduce ? false : { opacity: 0, y: 10, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.6, delay: 0.2 + i * 0.09, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: DUR.slow, delay: 0.06 + i * 0.04, ease: EASE }}
     >
       {href ? (
         <Link href={href} className={cls} style={style} onPointerMove={spotMove}>
@@ -357,20 +355,6 @@ function BentoCard({
       )}
     </motion.div>
   );
-}
-
-function CountUp({ value, instant }: { value: number; instant: boolean }) {
-  const mv = useMotionValue(instant ? value : 0);
-  const shown = useTransform(mv, (v) => Math.round(v));
-  useEffect(() => {
-    if (instant || value === 0) {
-      mv.set(value);
-      return;
-    }
-    const c = animate(mv, value, { duration: Math.min(1.2, 0.5 + value * 0.06), ease: [0.22, 1, 0.36, 1] });
-    return () => c.stop();
-  }, [mv, value, instant]);
-  return <motion.span>{shown}</motion.span>;
 }
 
 const DOW_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -386,17 +370,17 @@ function WeekBars({ days, counts, today }: { days: string[]; counts: number[] | 
         const wd = new Date(d + "T00:00:00Z").getUTCDay();
         return (
           <div key={d} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-            <span className="text-[11px] font-medium text-[#6b7280] tabular-nums">{counts && n ? n : ""}</span>
+            <span className="text-[11px] font-medium text-[var(--ink-3)] tabular-nums">{counts && n ? n : ""}</span>
             <div className="relative flex h-16 w-full items-end overflow-hidden rounded-lg bg-[#0284c7]/[0.06]">
               <motion.div
                 className={cx("w-full rounded-lg", d === today ? "bg-[#0284c7]" : "bg-[#0284c7]/55")}
                 style={{ height: `${counts ? Math.max(n ? (n / max) * 100 : 6, 6) : 6}%`, originY: 1 }}
                 initial={reduce ? false : { scaleY: 0 }}
                 animate={{ scaleY: 1 }}
-                transition={{ duration: 0.7, delay: 0.45 + i * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: DUR.slow, delay: 0.12 + i * 0.025, ease: EASE }}
               />
             </div>
-            <span className={cx("text-[11px]", d === today ? "font-semibold text-[#0284c7]" : "text-[#6b7280]")}>{d === today ? "Nay" : DOW_SHORT[wd]}</span>
+            <span className={cx("text-[11px]", d === today ? "font-semibold text-[#0284c7]" : "text-[var(--ink-3)]")}>{d === today ? "Nay" : DOW_SHORT[wd]}</span>
           </div>
         );
       })}
@@ -414,13 +398,13 @@ const PART = {
 /** Thanh chia phần việc tồn theo loại. */
 function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | null }) {
   const { reduce } = useMotionLevel();
-  if (!parts) return <span className="block h-2.5 w-full animate-pulse rounded-full bg-[#16181d]/[0.06]" />;
+  if (!parts) return <span className="block h-2.5 w-full shimmer rounded-full bg-[var(--ink)]/[0.06]" />;
   const total = parts.reduce((a, b) => a + b.n, 0);
-  if (!total) return <p className="text-xs text-[#6b7280]">Không còn việc tồn.</p>;
+  if (!total) return <p className="text-xs text-[var(--ink-3)]">Không còn việc tồn.</p>;
   const shownParts = parts.filter((p) => p.n);
   return (
     <div className="space-y-2.5">
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#16181d]/[0.06]">
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--ink)]/[0.06]">
         {shownParts.map((p, i) => (
           <motion.span
             key={p.k}
@@ -428,11 +412,11 @@ function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | nu
             style={{ width: `${(p.n / total) * 100}%`, background: PART[p.k].color, originX: 0 }}
             initial={reduce ? false : { scaleX: 0 }}
             animate={{ scaleX: 1 }}
-            transition={{ duration: 0.6, delay: 0.5 + i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: DUR.slow, delay: 0.16 + i * 0.04, ease: EASE }}
           />
         ))}
       </div>
-      <ul className="space-y-0.5 text-xs text-[#5b6168]">
+      <ul className="space-y-0.5 text-xs text-[var(--ink-2)]">
         {shownParts.map((p) => (
           <li key={p.k} className="flex items-center gap-1.5">
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PART[p.k].color }} aria-hidden />
@@ -448,7 +432,7 @@ function StackBar({ parts }: { parts: { k: keyof typeof PART; n: number }[] | nu
 /** Đường hạn chót từng ngày, 14 ngày tới. */
 function Sparkline({ values }: { values: number[] | null }) {
   const { reduce } = useMotionLevel();
-  if (!values) return <span className="block h-10 w-full animate-pulse rounded-lg bg-[#16181d]/[0.06]" />;
+  if (!values) return <span className="block h-10 w-full shimmer rounded-lg bg-[var(--ink)]/[0.06]" />;
   const W = 160;
   const H = 44;
   const max = Math.max(1, ...values);
@@ -464,7 +448,7 @@ function Sparkline({ values }: { values: number[] | null }) {
             <stop offset="100%" stopColor="#e11d48" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <motion.path d={area} fill="url(#spark-fill)" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.9 }} />
+        <motion.path d={area} fill="url(#spark-fill)" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: DUR.slow, delay: 0.2 }} />
         <motion.path
           d={line}
           fill="none"
@@ -475,7 +459,7 @@ function Sparkline({ values }: { values: number[] | null }) {
           vectorEffect="non-scaling-stroke"
           initial={reduce ? false : { pathLength: 0 }}
           animate={{ pathLength: 1 }}
-          transition={{ duration: 1.1, delay: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: DUR.slow, delay: 0.14, ease: EASE }}
         />
       </svg>
       <div className="mt-1 flex justify-between text-[10px] text-[#9ca3af]">
@@ -493,14 +477,14 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
   if (items === null)
     return (
       <div className="space-y-2.5">
-        <span className="block h-14 w-full animate-pulse rounded-xl bg-[#16181d]/[0.06]" />
-        <span className="block h-14 w-full animate-pulse rounded-xl bg-[#16181d]/[0.06]" />
+        <span className="block h-14 w-full shimmer rounded-xl bg-[var(--ink)]/[0.06]" />
+        <span className="block h-14 w-full shimmer rounded-xl bg-[var(--ink)]/[0.06]" />
       </div>
     );
   if (items.length === 0)
     return (
-      <div className="flex h-full min-h-28 flex-col justify-center rounded-2xl border border-dashed border-[#e4e4e0] p-4 text-sm text-[#5b6168]">
-        <p className="font-medium text-[#16181d]">Hôm nay không có buổi dạy.</p>
+      <div className="flex h-full min-h-28 flex-col justify-center rounded-2xl border border-dashed border-[var(--line)] p-4 text-sm text-[var(--ink-2)]">
+        <p className="font-medium text-[var(--ink)]">Hôm nay không có buổi dạy.</p>
         {next && (
           <p className="mt-1">
             Buổi gần nhất: {shortDate(next.at_date)}
@@ -510,7 +494,7 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
       </div>
     );
   return (
-    <ol className="relative space-y-3 pl-6 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-[#e4e4e0]">
+    <ol className="relative space-y-3 pl-6 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-[var(--line)]">
       {items.map((s, i) => {
         const span = sessionSpan(s);
         const state = !span || s.at_date !== today ? "later" : now >= span[1] ? "done" : now >= span[0] ? "live" : "later";
@@ -518,14 +502,14 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
           <motion.li
             key={`${s.class_id}-${s.session_no}-${i}`}
             className="relative"
-            initial={reduce ? false : { opacity: 0, x: -12 }}
+            initial={reduce ? false : { opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.45, delay: 0.45 + i * 0.08 }}
+            transition={{ duration: DUR.slow, delay: 0.14 + Math.min(i, 5) * 0.04, ease: EASE }}
           >
             <span
               aria-hidden
               className={cx(
-                "absolute top-4 -left-6 grid h-[15px] w-[15px] place-items-center rounded-full border-2 bg-[#fff]",
+                "absolute top-4 -left-6 grid h-[15px] w-[15px] place-items-center rounded-full border-2 bg-[var(--surface)]",
                 state === "live" ? "border-[#0f766e]" : state === "done" ? "border-[#b9bcc2]" : "border-[#0f766e]/50",
               )}
             >
@@ -535,20 +519,20 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
               href={sessionHref(s, "diem-danh")}
               className={cx(
                 "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm ring-1 ring-inset transition-colors",
-                state === "live" ? "bg-[#0f766e]/[0.07] ring-[#0f766e]/30 hover:bg-[#0f766e]/[0.11]" : "ring-[#e4e4e0] hover:bg-[#16181d]/[0.03]",
+                state === "live" ? "bg-[#0f766e]/[0.07] ring-[#0f766e]/30 hover:bg-[#0f766e]/[0.11]" : "ring-[var(--line)] hover:bg-[var(--ink)]/[0.03]",
                 state === "done" && "opacity-70",
               )}
             >
               <span className="w-[5.5rem] shrink-0 font-medium text-[#0f766e] tabular-nums sm:w-24">{timeOf(s)}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold text-[#16181d]">{s.course_name || s.section_code}</span>
-                <span className="block truncate text-xs text-[#5b6168]">
+                <span className="line-clamp-2 block text-[15px] leading-snug font-semibold break-words text-[var(--ink)] sm:line-clamp-1">{s.course_name || s.section_code}</span>
+                <span className="block truncate text-xs text-[var(--ink-2)]">
                   <span className="font-mono">{s.section_code}</span>
                   {s.session_no ? ` · buổi ${s.session_no}` : ""}
                   {s.sub ? (s.sub.role === "in" ? ` · dạy thay cho ${s.sub.name}` : ` · nhờ ${s.sub.name} dạy thay`) : ""}
                 </span>
                 {s.room && (
-                  <span className="mt-0.5 flex items-center gap-1 text-xs text-[#5b6168]">
+                  <span className="mt-0.5 flex items-center gap-1 text-xs text-[var(--ink-2)]">
                     <MapPin size={12} aria-hidden />
                     {s.room}
                   </span>
@@ -557,7 +541,7 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
               <span
                 className={cx(
                   "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
-                  state === "live" ? "bg-[#0f766e] text-[#fff]" : state === "done" ? "bg-[#16181d]/[0.05] text-[#6b7280]" : "bg-[#0f766e]/10 text-[#0f766e]",
+                  state === "live" ? "bg-[#0f766e] text-[#fff]" : state === "done" ? "bg-[var(--ink)]/[0.05] text-[var(--ink-3)]" : "bg-[#0f766e]/10 text-[#0f766e]",
                 )}
               >
                 {state === "live" ? "Đang dạy" : state === "done" ? "Đã xong" : "Sắp tới"}
@@ -572,15 +556,12 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
 
 /* ---------------------------------------------------------------- Cần xử lý */
 
-function NeedsAttention({ data }: { data: Data | null }) {
+function NeedsAttention({ data, bare }: { data: Data | null; bare?: boolean }) {
   const grades = (data?.agenda ?? []).filter((x) => x.kind === "grade" && x.at_date === todayVN());
   const rows = data?.today ?? [];
   const empty = data && !rows.length && !grades.length && !data.tags;
-  return (
-    <Card id="can-xu-ly" className="scroll-mt-24 space-y-2.5 p-4 sm:p-5" aria-labelledby="cx-h">
-      <h2 id="cx-h" className="flex items-center gap-2 font-semibold">
-        <ClipboardList size={17} className="text-[#b45309]" aria-hidden /> Cần xử lý
-      </h2>
+  const body = (
+    <>
       {!data ? (
         <Skeleton className="h-10 w-full rounded-xl" />
       ) : (
@@ -622,6 +603,45 @@ function NeedsAttention({ data }: { data: Data | null }) {
           <TodayTodos />
         </>
       )}
-    </Card>
+    </>
+  );
+  if (bare) return <div className="space-y-2.5">{body}</div>;
+  return (
+    <section id="can-xu-ly" className="h-full scroll-mt-24 space-y-2.5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5" aria-labelledby="cx-h">
+      <h2 id="cx-h" className="flex items-center gap-2 text-sm font-medium text-[var(--ink-2)]">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#b45309]/10 text-[#b45309]">
+          <ClipboardList size={16} aria-hidden />
+        </span>
+        Cần xử lý
+      </h2>
+      {body}
+    </section>
+  );
+}
+
+/** Từ 768px trở lên (máy tính bảng, máy tính) dùng bảng bento; nhỏ hơn dùng bố cục gọn cho điện thoại. */
+const WIDE = "(min-width: 768px)";
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = matchMedia(WIDE);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => matchMedia(WIDE).matches,
+    () => true,
+  );
+}
+
+/** Ô số nhỏ trên điện thoại: nhãn + số đếm chạy, bấm để mở trang chi tiết. */
+function StatChip({ href, label, value, tone }: { href: string; label: string; value: number | null; tone: string }) {
+  const { reduce } = useMotionLevel();
+  return (
+    <Link href={href} className="flex min-h-[4.5rem] flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 active:scale-[0.98] motion-reduce:active:scale-100">
+      <span className="text-[11px] leading-tight text-[var(--ink-3)]">{label}</span>
+      <span className={cx("text-2xl leading-none font-semibold tracking-[-0.03em] tabular-nums", tone)}>
+        {value == null ? <span className="inline-block h-6 w-8 shimmer rounded-md align-middle" /> : <CountUp value={value} instant={reduce} />}
+      </span>
+    </Link>
   );
 }

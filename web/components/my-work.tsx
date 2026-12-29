@@ -1,6 +1,7 @@
 "use client";
 // Việc của tôi (0019): việc / lịch cá nhân, email tự thành việc + hạn chót, thiết lập tự động (lịch + email).
-import { CalendarClock, CalendarDays, Check, ChevronDown, Copy, Inbox, ListTodo, Mail, MapPin, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { AlarmClock, CalendarClock, CalendarDays, Check, ChevronDown, Copy, CopyPlus, ExternalLink, Flame, FolderKanban, Inbox, ListTodo, Mail, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Repeat as RepeatIcon, ShieldCheck, Sparkles, Tag, Timer, Trash2, Wand2, type LucideIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiEnabled, prepareFile } from "@/lib/ai-client";
@@ -10,14 +11,24 @@ import { fetchItemCounts } from "@/lib/evidence";
 import { DEFAULT_QUERY, gmailScript } from "@/lib/mail-script";
 import {
   acceptMail, addItems, calendarCronOn, deleteItem, deleteMail, disableInbox, enableInbox, fetchInbox, fetchMails, fetchMyDeptTasks, fetchMyItems,
-  fetchTypes, hasReportColumns, matchType, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
+  duplicateItem, fetchTypes, hasReportColumns, matchType, processMail, readMailAi, setInboxAuto, setMailStatus, updateItem,
   type Inbox as InboxRow, type ItemDraft, type ItemStatus, type ItemType, type MailItem, type MyDeptTask, type MyItem,
 } from "@/lib/my-items";
 import { viError } from "@/lib/supabase/client";
+import { swr } from "@/lib/swr";
+import { vnDay, vnHm } from "@/lib/quick-todo";
+import { todayVN } from "@/lib/schedule";
 import { copyText } from "@/lib/zalo";
 import { useAuth } from "./auth";
 import { treeOptions } from "@/lib/tree";
 import { EvidencePanel } from "./evidence";
+import { linkOf, repeatLabel, shiftDue } from "@/lib/repeat";
+
+// Hộp sửa việc / sự kiện chỉ tải khi bấm "Sửa".
+const TaskEditDialog = dynamic(() => import("./task-edit").then((m) => m.TaskEditDialog), { ssr: false });
+const ProjectBoard = dynamic(() => import("./project-board").then((m) => m.ProjectBoard), { ssr: false });
+const VIEW_KEY = "so-lop:viec-view";
+const EventDialog = dynamic(() => import("./event-dialog").then((m) => m.EventDialog), { ssr: false });
 import { QuickAdd } from "./quick-add";
 import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
@@ -28,8 +39,9 @@ const vnDate = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { time
 const whenText = (i: Pick<MyItem, "starts_at" | "ends_at" | "all_day" | "kind">) => {
   if (!i.starts_at) return "Chưa có hạn";
   if (i.all_day) return `${vnDate(i.starts_at)} · cả ngày`;
-  const end = i.kind === "event" && i.ends_at ? `–${vnDateTime(i.ends_at).slice(0, 5)}` : "";
-  return `${vnDate(i.starts_at)} · ${vnDateTime(i.starts_at).slice(0, 5)}${end}`;
+  // vnHm luôn ra HH:MM (vnDateTime có thể ra "3:33 …" nên cắt 5 ký tự bị thừa dấu hai chấm)
+  const end = i.kind === "event" && i.ends_at ? `–${vnHm(i.ends_at)}` : "";
+  return `${vnDate(i.starts_at)} · ${vnHm(i.starts_at)}${end}`;
 };
 
 export function MyWork() {
@@ -39,6 +51,7 @@ export function MyWork() {
   const [types, setTypes] = useState<ItemType[]>([]);
   const [dept, setDept] = useState<MyDeptTask[]>([]);
   const [filter, setFilter] = useState("");
+  const [when, setWhen] = useState<When | "">("");
   const [managing, setManaging] = useState(false);
   const [v23, setV23] = useState(true);
   const [mails, setMails] = useState<MailItem[]>([]);
@@ -48,22 +61,43 @@ export function MyWork() {
   const [reading, setReading] = useState(false);
   const [evCounts, setEvCounts] = useState<Map<string, number> | null>(null); // null: chưa chạy SQL kho minh chứng
   const [evItem, setEvItem] = useState<MyItem | null>(null);
+  const [showTypes, setShowTypes] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);
+  const [editing, setEditing] = useState<MyItem | null>(null);
+  // Danh sách (theo hạn) hay Theo dự án (nhóm lớn › hạng mục), nhớ trên máy
+  const [view, setViewRaw] = useState<"list" | "board">("list");
+  useEffect(() => {
+    Promise.resolve().then(() => { if (localStorage.getItem(VIEW_KEY) === "board") setViewRaw("board"); });
+  }, []);
+  const setView = (v: "list" | "board") => { setViewRaw(v); try { localStorage.setItem(VIEW_KEY, v); } catch {} };
 
-  const load = useCallback(async () => {
-    try {
-      const [it, ms, ty, dt] = await Promise.all([fetchMyItems(), fetchMails(), fetchTypes(), uid ? fetchMyDeptTasks(uid) : Promise.resolve([])]);
-      setItems(it);
-      setMails(ms);
-      setTypes(ty);
-      setDept(dt);
-      setV23(hasReportColumns());
-      setErr("");
-      fetchItemCounts().then(setEvCounts, () => setEvCounts(null));
-    } catch (e) {
-      setErr(viError(e));
-      setItems((x) => x ?? []);
-    }
-  }, [uid]);
+  // Quay lại Việc của tôi: hiện ngay danh sách đã xem (lib/swr.ts), tải bản mới ở nền.
+  // Sau mỗi thao tác ghi, bộ nhớ đã bị xoá nên lần tải này luôn lấy số mới.
+  const load = useCallback(
+    () =>
+      new Promise<void>((done) => {
+        swr(
+          `viec:${uid ?? ""}`,
+          () => Promise.all([fetchMyItems(), fetchMails(), fetchTypes(), uid ? fetchMyDeptTasks(uid) : Promise.resolve([] as MyDeptTask[])] as const),
+          ([it, ms, ty, dt]) => {
+            setItems(it);
+            setMails(ms);
+            setTypes(ty);
+            setDept(dt);
+            setV23(hasReportColumns());
+            setErr("");
+            done();
+          },
+          (e) => {
+            setErr(viError(e));
+            setItems((x) => x ?? []);
+            done();
+          },
+        );
+        fetchItemCounts().then(setEvCounts, () => setEvCounts(null));
+      }),
+    [uid],
+  );
   useEffect(() => {
     Promise.resolve().then(load);
     aiEnabled().then(setAi);
@@ -73,6 +107,15 @@ export function MyWork() {
   const shown = useMemo(() => (items ?? []).filter((i) => matchType(i.type_id, filter, types)), [items, filter, types]);
   const tasks = useMemo(() => shown.filter((i) => i.kind === "task" && !i.done_at).sort((a, b) => Number(b.status === "doing") - Number(a.status === "doing")), [shown]);
   const doneTasks = useMemo(() => shown.filter((i) => i.kind === "task" && i.done_at), [shown]);
+  // Nhóm việc theo hạn (26/12/2026, thầy Kiên xem trên iPhone: "chưa okay"): quá hạn nổi lên đầu, rồi hôm nay, sắp tới, chưa có hạn
+  const today = todayVN();
+  const whenOf = useCallback((i: MyItem): When => (!i.starts_at ? "none" : new Date(i.starts_at).getTime() < Date.now() ? "late" : vnDay(i.starts_at) === today ? "today" : "soon"), [today]);
+  const counts = useMemo(() => ({ late: tasks.filter((t) => whenOf(t) === "late").length, today: tasks.filter((t) => whenOf(t) === "today").length, doing: tasks.filter((t) => t.status === "doing").length }), [tasks, whenOf]);
+  const groups = useMemo(() => {
+    const pick = tasks.filter((t) => !when || (when === "doing" ? t.status === "doing" : whenOf(t) === when));
+    const by = (a: MyItem, b: MyItem) => Number(b.status === "doing") - Number(a.status === "doing") || (a.starts_at ?? "9").localeCompare(b.starts_at ?? "9");
+    return (["late", "today", "soon", "none"] as const).map((k) => ({ k, list: pick.filter((t) => whenOf(t) === k).sort(by) })).filter((g) => g.list.length);
+  }, [tasks, when, whenOf]);
   const events = useMemo(() => shown.filter((i) => i.kind === "event"), [shown]);
   const pending = mails.filter((m) => m.status === "pending").length;
 
@@ -108,77 +151,142 @@ export function MyWork() {
     act(() => updateItem(it.id, { in_report: on }));
   }
 
-  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, onType: setType, typeOf, types, v23, evCounts, onEvidence: setEvItem };
+  const rowProps = { onChange: act, onDone: toggleDone, onStatus: setStatus, onReport: setReport, onType: setType, typeOf, types, v23, evCounts, onEvidence: setEvItem, onEdit: setEditing };
+
+  const stuck = mails.filter(isStuck).length;
+  const filterName = filter ? types.find((t) => t.id === filter)?.name : "";
+  const side = events.length > 0 || dept.length > 0;
+  const openMail = () => {
+    setMailOpen(true);
+    requestAnimationFrame(() => document.getElementById("email-tu-dong")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   if (!items) return <Spinner label="Đang tải việc của tôi…" />;
+  // Bố cục 27/12/2026 (thầy Kiên: "quá nhiều thông tin không liên quan và rối rắm"): trên cùng chỉ có ô gõ nhanh + 3 ô số;
+  // cột chính là việc cần làm theo hạn, cột phụ là lịch họp + việc bộ môn; email và thiết lập tự động gập ở cuối trang.
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => setAdding([blank("task")])}><Plus size={16} aria-hidden /> Thêm việc / lịch</Button>
-        {ai && <Button variant="secondary" onClick={() => setReading(true)}><Sparkles size={16} aria-hidden /> Đọc email (AI)</Button>}
-        <a href="#tu-dong" className="rounded-xl px-3 py-2 text-sm text-cyan-300 hover:bg-white/5">Tự động lấy lịch + email →</a>
-      </div>
       <QuickAdd
         defaultDate={null}
         placeholder="Gõ nhanh một việc rồi Enter… (thêm “mai”, “t6 9h”, “15/1”, “!” nếu cần)"
         onAdd={(it) => setItems((x) => [it, ...(x ?? [])])}
         onFail={(id) => setItems((x) => x?.filter((i) => i.id !== id) ?? x)}
       />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setAdding([blank("task")])} className="tap inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-sm font-medium text-[var(--ink)] hover:border-[#0f766e]/50">
+          <Plus size={15} className="text-[var(--accent)]" aria-hidden /> Thêm có chi tiết
+        </button>
+        {ai && (
+          <button type="button" onClick={() => setReading(true)} className="tap inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-sm font-medium text-[var(--ink)] hover:border-[#0f766e]/50">
+            <Sparkles size={15} className="text-[var(--accent)]" aria-hidden /> Đọc email (AI)
+          </button>
+        )}
+        {v23 && (
+          <button type="button" onClick={() => setShowTypes((v) => !v)} aria-expanded={showTypes || !!filter}
+            className={cx("tap inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium",
+              filter ? "border-[#0f766e]/60 bg-[var(--accent-soft)] text-[var(--accent)]" : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#0f766e]/50")}>
+            <Tag size={15} className="text-[var(--accent)]" aria-hidden /> {filterName ? `Danh mục: ${filterName}` : "Danh mục"}
+          </button>
+        )}
+        {(pending > 0 || stuck > 0) && (
+          <button type="button" onClick={openMail} className="tap inline-flex min-h-9 items-center gap-1.5 rounded-full bg-amber-400/15 px-3.5 text-sm font-medium text-amber-200 ring-1 ring-amber-300/40">
+            <Mail size={15} aria-hidden /> {pending > 0 ? `${pending} email chờ duyệt` : `${stuck} email chưa đọc được`}
+          </button>
+        )}
+        {v23 && (
+          <div className="ml-auto inline-flex rounded-full bg-[var(--surface)] p-0.5 ring-1 ring-[var(--line)]" role="tablist" aria-label="Cách xem việc">
+            {([["list", "Danh sách", ListTodo], ["board", "Theo dự án", FolderKanban]] as const).map(([k, label, Icon]) => (
+              <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+                className={cx("inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-sm", view === k ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent)]" : "text-[var(--ink-3)] hover:text-[var(--ink)]")}>
+                <Icon size={14} aria-hidden /> {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Ba ô số: bấm để chỉ xem nhóm đó, bấm lại để bỏ lọc */}
+      {view === "list" && <div className="grid grid-cols-3 gap-2 sm:max-w-xl" role="group" aria-label="Lọc theo hạn">
+        <WhenChip icon={Flame} label="Quá hạn" n={counts.late} on={when === "late"} tone="text-rose-300" onClick={() => setWhen((w) => (w === "late" ? "" : "late"))} />
+        <WhenChip icon={AlarmClock} label="Hôm nay" n={counts.today} on={when === "today"} tone="text-amber-300" onClick={() => setWhen((w) => (w === "today" ? "" : "today"))} />
+        <WhenChip icon={Timer} label="Đang làm" n={counts.doing} on={when === "doing"} tone="text-[var(--accent)]" onClick={() => setWhen((w) => (w === "doing" ? "" : "doing"))} />
+      </div>}
       <ErrorText>{err}</ErrorText>
       {v23 ? (
-        <TypeFilter types={types} value={filter} onChange={setFilter} onManage={() => setManaging(true)} />
+        (showTypes || filter) && <TypeFilter types={types} value={filter} onChange={setFilter} onManage={() => setManaging(true)} />
       ) : (
         <p className="rounded-xl bg-amber-400/10 p-3 text-xs text-amber-100 ring-1 ring-amber-300/30">
           Loại việc, trạng thái Đang làm và tick báo cáo tháng cần chạy file SQL <b>2026-12-14-viec-bao-cao.sql</b> (Quản trị → Tình trạng hệ thống).
         </p>
       )}
 
-      <div className={cx("grid gap-4", events.length > 0 && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
-        <Card className="p-4">
-          <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 className="flex items-center gap-2 font-semibold"><ListTodo size={18} className="text-cyan-300" aria-hidden /> Việc cần làm <Badge tone="cyan">{tasks.length}</Badge></h2>
-            {events.length === 0 && (
-              <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-400">
-                <CalendarDays size={14} className="text-violet-300" aria-hidden /> Chưa có lịch họp sắp tới ·
-                <Link href="/lich" className="text-cyan-300 hover:underline">Thời khoá biểu</Link>
-              </span>
-            )}
-          </div>
+      {view === "board" ? (
+        <ProjectBoard types={types} items={items} evCounts={evCounts} onEvidence={setEvItem} onEdit={setEditing} onChanged={load} />
+      ) : (
+      <div className={cx("grid items-start gap-4", side && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
+        <Card className="rounded-3xl p-4 sm:p-5">
+          <h2 className="mb-2 flex items-center gap-2 font-semibold">
+            <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0f766e]/10 text-[var(--accent)]"><ListTodo size={16} aria-hidden /></span>
+            Việc cần làm <Badge tone="cyan">{tasks.length}</Badge>
+          </h2>
           {tasks.length === 0 ? (
-            <p className="text-sm text-slate-400">Chưa có việc nào. Bấm “Thêm việc / lịch”, hoặc bật tự động đọc email ở dưới.</p>
+            <p className="text-sm text-slate-400">Chưa có việc nào. Gõ vào ô ở trên để thêm.</p>
+          ) : groups.length === 0 ? (
+            <p className="text-sm text-slate-400">Không có việc nào trong nhóm này. <button type="button" className="text-[var(--accent)] underline" onClick={() => setWhen("")}>Xem tất cả</button></p>
           ) : (
-            <ul className="divide-y divide-white/10">{tasks.map((t) => <ItemRow key={t.id} it={t} {...rowProps} />)}</ul>
+            <div className="space-y-4">
+              {groups.map((g) => (
+                <section key={g.k} aria-label={WHEN_LABEL[g.k]}>
+                  <h3 className={cx("mb-0.5 text-[11px] font-semibold tracking-[0.12em] uppercase", g.k === "late" ? "text-rose-300" : g.k === "today" ? "text-amber-300" : "text-[var(--ink-3)]")}>
+                    {WHEN_LABEL[g.k]} · {g.list.length}
+                  </h3>
+                  <ul className="divide-y divide-white/10">{g.list.map((t) => <ItemRow key={t.id} it={t} late={g.k === "late"} {...rowProps} />)}</ul>
+                </section>
+              ))}
+            </div>
           )}
           {doneTasks.length > 0 && (
-            <details className="mt-2 text-sm">
+            <details className="mt-3 text-sm">
               <summary className="cursor-pointer text-slate-400">Đã xong trong 7 ngày ({doneTasks.length})</summary>
               <ul className="divide-y divide-white/10">{doneTasks.map((t) => <ItemRow key={t.id} it={t} {...rowProps} />)}</ul>
             </details>
           )}
         </Card>
-        {events.length > 0 && (
-          <Card className="p-4">
-            <h2 className="mb-1 flex items-center gap-2 font-semibold"><CalendarDays size={18} className="text-violet-300" aria-hidden /> Lịch sắp tới <Badge tone="violet">{events.length}</Badge></h2>
-            <ul className="divide-y divide-white/10">{events.map((t) => <ItemRow key={t.id} it={t} {...rowProps} />)}</ul>
-          </Card>
+        {side && (
+          <div className="space-y-4">
+            {events.length > 0 && (
+              <Card className="p-4">
+                <h2 className="mb-1 flex items-center gap-2 font-semibold"><CalendarDays size={18} className="text-violet-300" aria-hidden /> Lịch họp sắp tới <Badge tone="violet">{events.length}</Badge></h2>
+                <ul className="divide-y divide-white/10">{events.map((t) => <ItemRow key={t.id} it={t} {...rowProps} />)}</ul>
+              </Card>
+            )}
+            {dept.length > 0 && <DeptTasksCard tasks={dept} canReport={v23} onChange={act} />}
+          </div>
         )}
       </div>
+      )}
 
-      <DeptTasksCard tasks={dept} canReport={v23} onChange={act} />
-
-      <Card className="p-4">
-        <h2 className="mb-2 flex items-center gap-2 font-semibold">
-          <Inbox size={18} className="text-emerald-300" aria-hidden /> Email đã đọc
+      {/* Email + thiết lập tự động: ít dùng, gập lại ở cuối trang */}
+      <details id="email-tu-dong" open={mailOpen} onToggle={(e) => setMailOpen(e.currentTarget.open)} className="group mirror scroll-mt-20 rounded-2xl">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 py-3 hover:bg-[#0f766e]/[0.04] [&::-webkit-details-marker]:hidden">
+          <Inbox size={18} className="shrink-0 text-[var(--accent)]" aria-hidden />
+          <span className="font-semibold">Email & tự động lấy lịch</span>
           {pending > 0 && <Badge tone="amber">{pending} chờ duyệt</Badge>}
-        </h2>
-        {mails.length === 0 ? (
-          <p className="text-sm text-slate-400">Chưa có email nào. Bật “Tự động lấy email” ở dưới, hoặc bấm “Đọc email (AI)” để dán một email.</p>
-        ) : (
-          <MailList mails={mails} ai={ai} onChange={act} />
+          <span className="min-w-0 flex-1 truncate text-right text-xs text-slate-400 group-open:invisible">{mails.length ? `${mails.length} email đã đọc` : "Thiết lập một lần"}</span>
+          <ChevronDown size={18} className="shrink-0 text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        {mailOpen && (
+          <div className="space-y-4 px-4 pb-4">
+            {mails.length > 0 && (
+              <section>
+                <h3 className="mb-1 text-sm font-semibold">Email đã đọc</h3>
+                <MailList mails={mails} ai={ai} onChange={act} />
+              </section>
+            )}
+            <AutoSetup />
+          </div>
         )}
-      </Card>
-
-      <AutoSetup />
+      </details>
 
       <ItemDialog drafts={adding} title="Thêm việc / lịch" types={v23 ? types : null} onClose={() => setAdding(null)} onSave={async (d) => { await addItems(d); setAdding(null); await load(); }} />
       <TypeManager open={managing} types={types} onClose={() => setManaging(false)} onChanged={load} countOf={(id) => (items ?? []).filter((i) => i.type_id === id).length} />
@@ -186,8 +294,41 @@ export function MyWork() {
         {evItem && uid && <EvidencePanel uid={uid} target={{ itemId: evItem.id }} />}
       </Dialog>
       <ReadMailDialog open={reading} onClose={() => setReading(false)} onSaved={async () => { setReading(false); await load(); }} />
+      {editing?.kind === "task" && (
+        <TaskEditDialog key={editing.id} item={editing} types={types} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />
+      )}
+      {editing?.kind === "event" && (
+        <EventDialog target={{ item: editing }} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />
+      )}
     </div>
   );
+}
+
+type When = "late" | "today" | "soon" | "none" | "doing";
+const WHEN_LABEL: Record<Exclude<When, "doing">, string> = { late: "Quá hạn", today: "Hôm nay", soon: "Sắp tới", none: "Chưa có hạn" };
+
+/** Ô số nhỏ: Quá hạn / Hôm nay / Đang làm (bấm để lọc). */
+function WhenChip({ icon: Icon, label, n, on, tone, onClick }: { icon: LucideIcon; label: string; n: number; on: boolean; tone: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on}
+      className={cx("tap flex min-h-[4.25rem] flex-col justify-between rounded-2xl border px-3 py-2.5 text-left transition-colors",
+        on ? "border-[#0f766e]/60 bg-[#0f766e]/[0.08]" : "border-[var(--line)] bg-[var(--surface)] hover:border-[#0f766e]/40")}>
+      <span className="flex items-center gap-1 text-[11px] leading-tight text-[var(--ink-3)]"><Icon size={12} className={tone} aria-hidden /> {label}</span>
+      <span className={cx("text-2xl leading-none font-semibold tracking-[-0.03em] tabular-nums", n ? tone : "text-[var(--ink-3)]")}>{n}</span>
+    </button>
+  );
+}
+
+/** Link dài → "docs.google.com/…" cho gọn. */
+function linkLabel(s: string) {
+  const u = linkOf(s);
+  if (!u) return s;
+  try {
+    const x = new URL(u);
+    return `${x.hostname.replace(/^www\./, "")}${x.pathname.length > 1 ? "/…" : ""}`;
+  } catch {
+    return u;
+  }
 }
 
 const blank = (kind: "task" | "event"): ItemDraft => ({ kind, title: "", notes: null, starts_at: null, ends_at: null, all_day: false, location: null, priority: "normal" });
@@ -204,13 +345,20 @@ type RowProps = {
   v23: boolean;
   evCounts?: Map<string, number> | null;
   onEvidence?: (it: MyItem) => void;
+  /** Việc quá hạn: vạch đỏ bên trái */
+  late?: boolean;
+  /** Mở hộp sửa (việc: TaskEditDialog, sự kiện: EventDialog). */
+  onEdit?: (it: MyItem) => void;
 };
 
-export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, typeOf, types, v23, evCounts, onEvidence }: RowProps) {
+export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, typeOf, types, v23, evCounts, onEvidence, late, onEdit }: RowProps) {
   const ev = evCounts?.get(it.id) ?? 0;
   const due = it.kind === "task" && !it.done_at ? dueIn(it.starts_at) : null;
+  const [more, setMore] = useState(false);
+  const type = it.type_id ? typeOf.get(it.type_id) : undefined;
+  // Dòng việc (27/12/2026): chỉ tên + hạn + mức ưu tiên luôn hiện; trạng thái, danh mục, báo cáo, minh chứng, ghi chú, xoá nằm sau nút "⋯"
   return (
-    <li className="flex items-start gap-2.5 py-2.5">
+    <li className={cx("relative flex items-start gap-2.5 py-2.5", late && "before:absolute before:top-3 before:bottom-3 before:-left-2 before:w-[3px] before:rounded-full before:bg-rose-400 sm:before:-left-3")}>
       {it.kind === "task" ? (
         <label className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center">
           <input type="checkbox" className="h-5 w-5 accent-emerald-400" checked={!!it.done_at} aria-label={`Xong: ${it.title}`}
@@ -221,32 +369,79 @@ export function ItemRow({ it, onChange, onDone, onStatus, onReport, onType, type
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-1">
-          <p className={cx("min-w-0 flex-1 pt-1.5 text-sm leading-snug font-medium break-words", it.done_at ? "text-slate-400 line-through" : "text-slate-50")}>{it.title}</p>
-          {v23 && <ReportToggle on={it.in_report} title={it.title} onChange={(on) => onReport(it, on)} />}
-          {evCounts && onEvidence && (
-            <button type="button" onClick={() => onEvidence(it)} aria-label={`Minh chứng của ${it.title}${ev ? `: ${ev}` : ""}`} title="Minh chứng"
-              className={cx("flex h-8 min-w-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1 text-xs hover:bg-white/10", ev ? "text-emerald-300" : "text-slate-500 hover:text-white")}>
-              <ShieldCheck size={15} aria-hidden />{ev > 0 && <span className="tabular-nums">{ev}</span>}
-            </button>
-          )}
-          <button className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white/10 hover:text-rose-300" aria-label={`Xoá ${it.title}`}
-            onClick={() => confirm(`Xoá “${it.title}”?`) && onChange(() => deleteItem(it.id))}>
-            <Trash2 size={15} aria-hidden />
+          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more}
+            className={cx("min-w-0 flex-1 pt-1.5 text-left text-[15px] leading-snug font-medium break-words", it.done_at ? "text-slate-400 line-through" : "text-slate-50")}>
+            {it.title}
+          </button>
+          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} aria-label={`Chi tiết: ${it.title}`}
+            className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10", more && "bg-white/10")}>
+            <MoreHorizontal size={17} aria-hidden />
           </button>
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
-          {v23 && it.kind === "task" && <StatusSelect value={it.status} title={it.title} onChange={(s) => onStatus(it, s)} />}
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-400">
+          {due ? <span className={cx("tabular-nums", due.late ? "font-medium text-rose-300" : "text-slate-300")}>{due.text}</span> : null}
           <span className="tabular-nums">{whenText(it)}</span>
-          {due && <span className={due.late ? "font-medium text-rose-300" : "text-slate-300"}>{due.text}</span>}
           {PRIO[it.priority] && <Badge tone={it.priority === "urgent" ? "rose" : "amber"}>{PRIO[it.priority]}</Badge>}
-          {v23 && types.length > 0 ? (
-            <TypePill value={it.type_id} types={types} typeOf={typeOf} title={it.title} onChange={(v) => onType(it, v)} />
-          ) : it.type_id && <TypeBadge type={typeOf.get(it.type_id)} typeOf={typeOf} />}
-          {!v23 && it.kind === "task" && it.status === "doing" && <Badge tone="amber">Đang làm</Badge>}
-          {it.source !== "manual" && <Badge tone="slate"><Mail size={11} aria-hidden /> {it.source === "ics" ? "Lời mời" : "Từ email"}</Badge>}
-          {it.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin size={11} className="shrink-0" aria-hidden /> <span className="break-words">{it.location}</span></span>}
+          {it.kind === "task" && it.status === "doing" && !it.done_at && <Badge tone="cyan">Đang làm</Badge>}
+          {it.repeat && <span className="inline-flex items-center gap-1 text-xs text-cyan-300" title="Việc lặp lại"><RepeatIcon size={12} aria-hidden /> {repeatLabel(it.repeat)}</span>}
+          {type && <span className="truncate text-xs">{type.name}</span>}
+          {it.kind === "event" && it.location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin size={12} className="shrink-0" aria-hidden /> <span className="break-words">{it.location}</span></span>}
         </div>
-        {it.notes && <p className="mt-1 line-clamp-2 text-xs whitespace-pre-wrap text-slate-400">{it.notes}</p>}
+        {more && (
+          <div className="mt-2 space-y-2 rounded-xl bg-white/[0.04] p-2.5 text-xs text-slate-400 ring-1 ring-white/10">
+            <div className="flex flex-wrap items-center gap-2">
+              {v23 && it.kind === "task" && <StatusSelect value={it.status} title={it.title} onChange={(s) => onStatus(it, s)} />}
+              {v23 && types.length > 0 ? (
+                <TypePill value={it.type_id} types={types} typeOf={typeOf} title={it.title} onChange={(v) => onType(it, v)} />
+              ) : type && <TypeBadge type={type} typeOf={typeOf} />}
+              {it.source !== "manual" && <Badge tone="slate"><Mail size={11} aria-hidden /> {it.source === "ics" ? "Lời mời" : "Từ email"}</Badge>}
+              {it.kind === "task" && it.location && !linkOf(it.location) && <span className="inline-flex items-center gap-1 break-all"><MapPin size={11} aria-hidden /> {it.location}</span>}
+            </div>
+            {linkOf(it.location) && (
+              <a href={linkOf(it.location)!} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 text-cyan-300 hover:underline" title={it.location ?? ""}>
+                <ExternalLink size={12} className="shrink-0" aria-hidden /> <span className="truncate">{linkLabel(it.location!)}</span>
+              </a>
+            )}
+            {it.notes && <p className="whitespace-pre-wrap text-slate-300">{it.notes}</p>}
+            {it.kind === "task" && !it.done_at && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-slate-400">Dời hạn:</span>
+                {([["mai", "Mai"], ["+1d", "+1 ngày"], ["+7d", "+1 tuần"]] as const).map(([k, label]) => (
+                  <button key={k} type="button" className="inline-flex h-8 items-center rounded-lg px-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10"
+                    onClick={() => onChange(() => updateItem(it.id, { starts_at: shiftDue(it.starts_at, k) }))} aria-label={`Dời hạn ${it.title}: ${label}`}>
+                    {label}
+                  </button>
+                ))}
+                {it.starts_at && !it.repeat && (
+                  <button type="button" className="inline-flex h-8 items-center rounded-lg px-2 text-slate-400 hover:bg-white/10" onClick={() => onChange(() => updateItem(it.id, { starts_at: null, all_day: false }))}>
+                    Bỏ hạn
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-1">
+              {onEdit && (
+                <button type="button" onClick={() => onEdit(it)} aria-label={`Sửa ${it.title}`} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-slate-200 hover:bg-white/10">
+                  <Pencil size={15} aria-hidden /> Sửa{it.kind === "task" ? " / lặp lại" : ""}
+                </button>
+              )}
+              <button type="button" onClick={() => onChange(() => duplicateItem(it))} aria-label={`Nhân bản ${it.title}`} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-slate-300 hover:bg-white/10">
+                <CopyPlus size={15} aria-hidden /> Nhân bản
+              </button>
+              {v23 && <ReportToggle text on={it.in_report} title={it.title} onChange={(on) => onReport(it, on)} />}
+              {evCounts && onEvidence && (
+                <button type="button" onClick={() => onEvidence(it)} aria-label={`Minh chứng của ${it.title}${ev ? `: ${ev}` : ""}`}
+                  className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 hover:bg-white/10", ev ? "text-emerald-300" : "text-slate-300")}>
+                  <ShieldCheck size={15} aria-hidden /> Minh chứng{ev > 0 && <span className="tabular-nums">({ev})</span>}
+                </button>
+              )}
+              <button className="ml-auto inline-flex h-8 items-center gap-1 rounded-lg px-2 text-slate-400 hover:bg-white/10 hover:text-rose-300" aria-label={`Xoá ${it.title}`}
+                onClick={() => confirm(`Xoá “${it.title}”?`) && onChange(() => deleteItem(it.id))}>
+                <Trash2 size={15} aria-hidden /> Xoá
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </li>
   );

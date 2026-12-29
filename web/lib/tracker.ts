@@ -4,7 +4,7 @@
 // Cột trạng thái có cờ `att` = cột điểm danh: app tự ghi bảng attendance (có mặt / vắng) từ các cột này
 // (`derivePresent`), nên điểm danh vẫn vào công thức điểm cũ như trước, không đổi công thức.
 
-export type TrackerColor = "emerald" | "teal" | "sky" | "blue" | "violet" | "amber" | "rose" | "slate";
+export type TrackerColor = "emerald" | "teal" | "sky" | "blue" | "violet" | "amber" | "orange" | "yellow" | "rose" | "slate";
 export const TRACKER_COLORS: { v: TrackerColor; label: string }[] = [
   { v: "emerald", label: "Xanh lá" },
   { v: "teal", label: "Xanh ngọc" },
@@ -12,6 +12,8 @@ export const TRACKER_COLORS: { v: TrackerColor; label: string }[] = [
   { v: "sky", label: "Xanh da trời" },
   { v: "violet", label: "Tím" },
   { v: "amber", label: "Vàng cam" },
+  { v: "orange", label: "Cam" },
+  { v: "yellow", label: "Vàng" },
   { v: "rose", label: "Đỏ" },
   { v: "slate", label: "Xám" },
 ];
@@ -23,6 +25,9 @@ export const COLOR_CLS: Record<TrackerColor, string> = {
   blue: "bg-[#2563eb] text-[#fff]",
   violet: "bg-[#7c3aed] text-[#fff]",
   amber: "bg-[#f59e0b] text-[#fff]",
+  orange: "bg-[#ea580c] text-[#fff]",
+  // Vàng sáng: chữ tối để đủ tương phản.
+  yellow: "bg-[#facc15] text-[#1f2937]",
   rose: "bg-[#e11d48] text-[#fff]",
   slate: "bg-[#64748b] text-[#fff]",
 };
@@ -42,20 +47,57 @@ export const NOTE_MAX = 500;
 const ID_RE = /^[a-z0-9_-]{1,20}$/;
 const COLOR_SET = new Set<string>(TRACKER_COLORS.map((c) => c.v));
 
+// Màu và thứ tự chuẩn điểm danh (thầy Kiên chốt 28/12/2026): Nghỉ không phép đỏ, Nghỉ có phép cam,
+// Đi trễ / về sớm vàng, Có mặt xanh dương.
 export const ATTEND: TrackerOption[] = [
-  { v: "cm", label: "Có mặt", color: "emerald", present: true },
-  { v: "cp", label: "Nghỉ có phép", color: "amber", present: false },
   { v: "kp", label: "Nghỉ không phép", color: "rose", present: false },
+  { v: "cp", label: "Nghỉ có phép", color: "orange", present: false },
+  { v: "tre", label: "Đi trễ/về sớm", color: "yellow", present: true },
+  { v: "cm", label: "Có mặt", color: "blue", present: true },
 ];
 const ATTEND2: TrackerOption[] = [
-  { v: "cm", label: "Có mặt", color: "emerald", present: true },
   { v: "v", label: "Vắng", color: "rose", present: false },
+  { v: "cm", label: "Có mặt", color: "blue", present: true },
 ];
-const LEVEL3: TrackerOption[] = [
-  { v: "m1", label: "Xanh lá", color: "emerald" },
-  { v: "m2", label: "Xanh ngọc", color: "teal" },
-  { v: "m3", label: "Xanh dương", color: "blue" },
+/** Mức tham gia hoạt động (28/12/2026): Có tham gia xanh lá, Tích cực xanh ngọc, Đỉnh xanh dương. */
+export const LEVEL3: TrackerOption[] = [
+  { v: "m1", label: "Có tham gia", color: "emerald" },
+  { v: "m2", label: "Tích cực", color: "teal" },
+  { v: "m3", label: "Đỉnh", color: "blue" },
 ];
+/** Mẫu cũ đặt tên mức theo màu: đổi sang tên mức tham gia khi đọc (lớp thầy Hải dùng mẫu này). */
+const OLD_LEVEL_LABEL: Record<string, string> = { "Xanh lá": "Có tham gia", "Xanh ngọc": "Tích cực", "Xanh dương": "Đỉnh" };
+
+const plain = (s: string) => ` ${s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+/**
+ * Màu chuẩn của một lựa chọn điểm danh theo nhãn (không dấu), null = nhãn lạ, giữ màu giảng viên chọn.
+ * Áp cho mọi lớp khi đọc mẫu, nên lớp cũ cũng đổi màu mà không cần sửa dữ liệu.
+ */
+export function standardAttColor(label: string): TrackerColor | null {
+  const t = plain(label);
+  if (t.includes(" khong phep ")) return "rose";
+  if (t.includes(" co phep ")) return "orange";
+  if (t.includes(" tre ") || t.includes(" som ")) return "yellow";
+  if (t.trim() === "co mat" || t.trim() === "cm") return "blue";
+  if (t.trim() === "vang" || t.trim() === "v") return "rose";
+  return null;
+}
+
+/** Thứ tự hiển thị chuẩn của trạng thái điểm danh: không phép → có phép → trễ / sớm → có mặt; nhãn lạ xếp sau, giữ thứ tự cũ. */
+const ATT_RANK: Partial<Record<TrackerColor, number>> = { rose: 0, orange: 1, yellow: 2, blue: 3 };
+export const attRank = (label: string) => ATT_RANK[standardAttColor(label) ?? "slate"] ?? 9;
+const byAttRank = (a: TrackerOption, b: TrackerOption) => attRank(a.label) - attRank(b.label);
+
+/** Lựa chọn "có mặt" chính của cột điểm danh (ưu tiên "Có mặt", không lấy "Đi trễ/về sớm"). */
+export function presentOption(col: TrackerCol): TrackerOption | undefined {
+  const opts = col.options ?? [];
+  return opts.find((o) => o.present && standardAttColor(o.label) === "blue") ?? opts.find((o) => o.present) ?? opts[0];
+}
+/** Lựa chọn "vắng chưa rõ lý do" của cột điểm danh (ưu tiên "Nghỉ không phép" / "Vắng"). */
+export function absentOption(col: TrackerCol): TrackerOption | undefined {
+  const abs = (col.options ?? []).filter((o) => o.present !== true);
+  return abs.find((o) => standardAttColor(o.label) === "rose") ?? abs.at(-1);
+}
 
 /** Mẫu có sẵn. Mẫu đầu = yêu cầu của anh Hải (Kỹ năng khám phá bản thân, 5 buổi). */
 export const ATTEND_SIMPLE: TrackerConfig = { cols: [{ id: "dd1", label: "Điểm danh", kind: "state", att: true, options: ATTEND2 }], rule: "all", v: 2 };
@@ -63,7 +105,7 @@ export const TRACKER_PRESETS: { key: string; name: string; hint: string; config:
   {
     key: "2dd-2hd-gc",
     name: "2 điểm danh + 2 hoạt động + ghi chú",
-    hint: "Mỗi buổi: 2 cột điểm danh (Có mặt / Nghỉ có phép / Nghỉ không phép), 2 cột kết quả hoạt động 3 mức màu (xanh lá, xanh ngọc, xanh dương), 1 cột ghi chú.",
+    hint: "Mỗi buổi: 2 cột điểm danh (Có mặt / Đi trễ, về sớm / Nghỉ có phép / Nghỉ không phép), 2 cột hoạt động 3 mức (Có tham gia, Tích cực, Đỉnh), 1 cột ghi chú.",
     config: {
       cols: [
         { id: "dd1", label: "Điểm danh 1", kind: "state", att: true, options: ATTEND },
@@ -78,14 +120,14 @@ export const TRACKER_PRESETS: { key: string; name: string; hint: string; config:
   },
   {
     key: "1dd-gc",
-    name: "1 điểm danh 3 trạng thái + ghi chú",
-    hint: "Mỗi buổi: 1 cột điểm danh 3 trạng thái và 1 cột ghi chú.",
+    name: "1 điểm danh 4 trạng thái + ghi chú",
+    hint: "Mỗi buổi: 1 cột điểm danh 4 trạng thái và 1 cột ghi chú.",
     config: { cols: [{ id: "dd1", label: "Điểm danh", kind: "state", att: true, options: ATTEND }, { id: "gc", label: "Ghi chú", kind: "note" }], rule: "all", v: 2 },
   },
   {
     key: "1dd-hd-gc",
     name: "Có mặt / Vắng + 1 hoạt động + ghi chú",
-    hint: "Mỗi buổi: điểm danh Có mặt / Vắng, 1 cột hoạt động 3 mức màu, 1 cột ghi chú.",
+    hint: "Mỗi buổi: điểm danh Có mặt / Vắng, 1 cột hoạt động 3 mức (Có tham gia, Tích cực, Đỉnh), 1 cột ghi chú.",
     config: { cols: [ATTEND_SIMPLE.cols[0], { id: "hd1", label: "Hoạt động", kind: "level", options: LEVEL3 }, { id: "gc", label: "Ghi chú", kind: "note" }], rule: "all", v: 2 },
   },
 ];
@@ -124,8 +166,11 @@ export function cleanTracker(raw: unknown): TrackerConfig | null {
       let v = typeof q.v === "string" && ID_RE.test(q.v) ? q.v : "";
       if (!v || vs.has(v)) v = nextId(vs, "o");
       vs.add(v);
-      const color = typeof q.color === "string" && COLOR_SET.has(q.color) ? (q.color as TrackerColor) : "slate";
-      const opt: TrackerOption = { v, label: l, color };
+      let color = typeof q.color === "string" && COLOR_SET.has(q.color) ? (q.color as TrackerColor) : "slate";
+      let label2 = l;
+      if (kind === "state" && o.att === true) color = standardAttColor(l) ?? color;
+      if (kind === "level" && OLD_LEVEL_LABEL[l]) label2 = OLD_LEVEL_LABEL[l];
+      const opt: TrackerOption = { v, label: label2, color };
       if (kind === "state" && o.att === true) opt.present = q.present === true;
       opts.push(opt);
     }
@@ -133,6 +178,8 @@ export function cleanTracker(raw: unknown): TrackerConfig | null {
     const col: TrackerCol = { id, label, kind, options: opts };
     if (kind === "state" && o.att === true) {
       col.att = true;
+      // Thứ tự chuẩn khi đọc (lớp cũ cũng đổi theo, không sửa dữ liệu): không phép, có phép, trễ / sớm, có mặt.
+      opts.sort(byAttRank);
       // Cột điểm danh phải có ít nhất 1 lựa chọn "có mặt": không có thì coi lựa chọn đầu là có mặt.
       if (!opts.some((x) => x.present)) opts[0].present = true;
     }
@@ -192,7 +239,7 @@ export function derivePresent(cfg: TrackerConfig, sessionId: string, enrollmentI
 export function attendanceToMark(cfg: TrackerConfig, present: boolean): { col: string; v: string } | null {
   const c = attCols(cfg)[0];
   // Vắng chưa rõ lý do: lấy lựa chọn vắng cuối (thường là "Nghỉ không phép"), không tự ghi thành "có phép".
-  const o = present ? c?.options?.find((x) => x.present === true) : c?.options?.filter((x) => x.present !== true).at(-1);
+  const o = c ? (present ? presentOption(c) : absentOption(c)) : undefined;
   return c && o ? { col: c.id, v: o.v } : null;
 }
 
@@ -206,9 +253,14 @@ export function nextId(used: Set<string>, prefix = "c"): string {
   for (let i = 1; ; i++) if (!used.has(`${prefix}${i}`)) return `${prefix}${i}`;
 }
 
-/** Bấm vào ô trạng thái / mức: chưa có → lựa chọn 1 → 2 → … → trống. */
+/**
+ * Bấm vào ô trạng thái / mức: chưa có → lựa chọn 1 → 2 → … → trống.
+ * Cột điểm danh bấm theo thứ tự dùng nhiều trước: Có mặt → Đi trễ/về sớm → Nghỉ có phép → Nghỉ không phép.
+ */
 export function cycleValue(col: TrackerCol, cur: string | undefined): string | null {
-  const opts = col.options ?? [];
+  const base = col.options ?? [];
+  const known = base.filter((o) => attRank(o.label) < 9).sort((x, y) => attRank(y.label) - attRank(x.label));
+  const opts = col.att ? [...known, ...base.filter((o) => attRank(o.label) === 9)] : base;
   if (!opts.length) return null;
   const i = cur ? opts.findIndex((o) => o.v === cur) : -1;
   return i + 1 < opts.length ? opts[i + 1].v : null;

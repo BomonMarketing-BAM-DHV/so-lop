@@ -2,6 +2,32 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-29 · Claude B — Cổng SV bỏ Học liệu, thêm Thuyết trình (0053)
+- Thầy Kiên: "Không cho svien check học liệu môn học trên sổ lớp. Cho svien check chủ đề thuyết trình thôi".
+- Cổng SV: mục Học liệu → Thuyết trình (`student-presentations.tsx`: chủ đề nhóm giữa kỳ theo buổi, ngày buổi, nhóm của mình tô xanh; `portal.show_topics = false` thì không hiện). Xoá `student-materials.tsx`.
+- `0053_sv_khong_xem_hoc_lieu.sql` + `nang-cap/2026-12-29-sv-khong-xem-hoc-lieu.sql`: khoá ở database (danh sách + file slide). File đề đính kèm bài tập vẫn đọc được. **Chưa chạy trên Supabase thật.** Chưa chạy thì Cổng SV vẫn không hiện học liệu, chỉ là API còn mở.
+- GV: gỡ nút ẩn / hiện học liệu với sinh viên ở thư mục môn, sửa chữ hướng dẫn ở tab Học liệu môn.
+- Kiểm thử: khối 0052 trong `tests/db.test.ts`, `presentationPlan` trong `tests/student-portal.test.ts`; bấm thử Chromium khổ iPhone trên Supabase local.
+## 2026-12-29 · Claude B — Hình thức thi + cơ cấu đánh giá HK2 theo ĐCCT (0052)
+- Thầy Kiên: "check các hình thức thi các môn học trong học kỳ này và cập nhật lên thông tin trong môn học".
+- Đã ghi `classes.exam_form` trên Supabase thật cho 10 lớp HK2 của thầy (đối chiếu ĐCCT trên Drive); Kỹ năng giao tiếp 06042 để trống vì chưa có ĐCCT.
+- `0052_co_cau_danh_gia.sql`: cột `classes.exam_note` (≤ 2000 ký tự), ô "Cơ cấu đánh giá (theo ĐCCT)" trong thẻ Thi & hạn nộp điểm. Thẻ đọc cột riêng nên lớp vẫn mở khi chưa chạy SQL. Không đổi công thức điểm.
+- Cột `exam_note` + ghi chú 11 lớp **đã thêm trên Supabase thật** (29/12, không đổi số phiên bản vì 0050, 0051 chưa chạy). File `nang-cap/2026-12-29-co-cau-danh-gia.sql` vẫn cần chạy sau 0050, 0051 để lên phiên bản 52.
+
+## 2026-12-28 · Claude B — Đi thử GV + SV, Cổng SV có "Việc cần làm" (không có SQL)
+- Thầy Kiên: "đóng vai cả giảng viên + sinh viên, tối ưu hoá các hoạt động trên sổ lớp". Bấm thử bằng Chromium trên Supabase local với lớp mẫu (không có dữ liệu thật).
+- Cổng SV (`student-todo.tsx`): thẻ Việc cần làm đầu lớp (chưa chọn nhóm khi lớp mở tự chọn; bài chưa nộp còn nộp được, gần hạn trước, trong 2 ngày tô cam), bấm là nhảy tới mục. Bấm là mở mục và cuộn tới thanh mục.
+- Điểm danh SV (`attLabel`): Nghỉ không phép đỏ / Nghỉ có phép cam / Đi trễ, về sớm vàng / Có mặt xanh dương (có phép, trễ, sớm lấy từ đơn đã duyệt vì SV không đọc được `tracker_marks`), dải đếm 4 ô.
+- Bài nhóm mà SV chưa có nhóm: báo trước, ẩn nút nộp (trước đây bấm nộp mới báo lỗi). Mục Nhóm: không hiện thẻ nhóm trống thừa.
+- `/sv/qr`: mã hết hạn (thường do đăng nhập / kích hoạt lâu hơn 1 phút) thì có nút quét lại ngay.
+- Bài nhóm phía GV và nút "Còn lại nghỉ không phép" ở PR riêng (xem mô tả PR).
+
+## 2026-12-28 · Claude B — Màu điểm danh, hoạt động chấm mức tham gia, điểm quá trình (0050)
+- Thầy Kiên: điểm danh Nghỉ không phép đỏ, Nghỉ có phép cam, Đi trễ/về sớm vàng, Có mặt xanh dương; tab Bài tập tạo "Bài tập / Hoạt động" có đề bài, chọn "Không cần nộp bài" thì chấm mức Có tham gia / Tích cực / Đỉnh (áp cho lớp thầy Hải); đổi "điểm giữa kỳ" thành "điểm quá trình".
+- Màu chuẩn áp khi đọc mẫu (không sửa dữ liệu). Mẫu lớp thầy Hải (2 điểm danh + 2 hoạt động) tự hiện mức "Có tham gia / Tích cực / Đỉnh". Thêm màu Cam, Vàng.
+- `0050_muc_tham_gia.sql` + `nang-cap/2026-12-28-muc-tham-gia.sql`: **chưa chạy trên Supabase thật**, chờ thầy.
+- Kiểm thử: `tests/participation.test.ts`, khối 0050 trong `tests/db.test.ts`, cập nhật `tracker` / `att-requests` / `school-paste`. Chưa bấm thử trên trình duyệt (xem bản xem trước Vercel).
+
 ## 2026-12-24 · Claude B — Điểm danh nhiều cột canh thẳng hàng (không có SQL)
 - Thầy Kiên (lớp Quản trị thương hiệu của thầy Hải, mẫu 2 điểm danh + 2 hoạt động + ghi chú): màn 1 buổi rối, các nút không thẳng hàng. Thầy chốt: giữ nút chữ, Điểm danh 1 / 2 xếp 2 dòng, Hoạt động 1 / 2 xếp 2 dòng ở khối kế bên, Ghi chú bên phải.
 - `components/att-session.tsx`: mẫu nhiều cột gom cột theo loại (trạng thái / mức / ghi chú) thành khối xếp chồng; từ màn hình sm nhãn rộng 4.5rem, nút trạng thái 7rem, nút mức 6.25rem, mỗi dòng của khối rộng = nhãn + số lựa chọn nhiều nhất trong khối → nút thẳng hàng tuyệt đối giữa các bạn. Mẫu 1 cột giữ như cũ; điện thoại giữ như cũ.

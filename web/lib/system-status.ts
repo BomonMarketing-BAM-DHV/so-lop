@@ -40,6 +40,14 @@ export const SQL_STEPS: SqlStep[] = [
   { v: 42, file: "2026-12-24-sv-ghi-de-tai.sql", label: "Nhóm sinh viên tự ghi tên đề tài", probe: () => sb().rpc("set_my_group_topic", { p_class: "00000000-0000-0000-0000-000000000000", p_kind: "TT", p_topic: null }).then((r) => (r.error && /Could not find|PGRST202/.test(r.error.message + (r.error.code ?? "")) ? r : { data: null, error: null })) },
   { v: 43, file: "2026-12-24-lich-nghi-bu.sql", label: "Lịch nghỉ / bù: buổi nghỉ trên Thời khoá biểu, sửa, huỷ", probe: () => sb().from("session_moves").select("id").limit(0) },
   { v: 45, file: "2026-12-25-thu-vien-hoc-phan.sql", label: "Thư viện học phần: slide, tài liệu, bài tập mẫu theo môn", probe: () => sb().from("course_materials").select("id").limit(0) },
+  { v: 46, file: "2026-12-25-thu-muc-mon.sql", label: "Thư mục môn, lớp tích chọn thư mục học liệu", probe: () => sb().from("library_folders").select("id").limit(0) },
+  { v: 47, file: "2026-12-26-cham-rubric.sql", label: "Chấm theo tiêu chí (rubric), chấm lần lượt từng bài", probe: () => sb().from("assignments").select("rubric").limit(0) },
+  { v: 48, file: "2026-12-27-viec-lap-lai.sql", label: "Việc lặp lại (hằng ngày / tuần / tháng) trong Việc của tôi", probe: () => sb().from("my_items").select("repeat").limit(0) },
+  { v: 49, file: "2026-12-27-chi-tieu.sql", label: "Chỉ tiêu cho danh mục việc (vd 8 hội thảo NCS)", probe: () => sb().from("my_item_types").select("target").limit(0) },
+  { v: 50, file: "2026-12-28-muc-tham-gia.sql", label: "Hoạt động không cần nộp bài, chấm mức tham gia", probe: () => sb().from("assignments").select("participation").limit(0) },
+  { v: 51, file: "2026-12-28-nhom-tu-khop-si-so.sql", label: "Tự chọn nhóm: tối đa mỗi nhóm tự khớp sĩ số", probe: () => atLeast(51) },
+  { v: 52, file: "2026-12-29-co-cau-danh-gia.sql", label: "Cơ cấu đánh giá theo ĐCCT ở thẻ Thi & hạn nộp điểm", probe: () => sb().from("classes").select("exam_note").limit(0) },
+  { v: 53, file: "2026-12-29-sv-khong-xem-hoc-lieu.sql", label: "Sinh viên không xem học liệu môn (chỉ xem chủ đề thuyết trình)", probe: () => atLeast(53) },
 ];
 
 /** Lỗi do database chưa có bảng / cột / hàm (chưa chạy file SQL), khác với lỗi mạng hay lỗi quyền. */

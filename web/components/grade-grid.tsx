@@ -2,7 +2,8 @@
 // Bảng điểm sửa trực tiếp. Ô sửa được: nhóm TT/CK (chọn nhanh), %TT/%CK, điểm khuyến khích, điểm trừ.
 // Điểm nhóm nhập ở "Quản lý nhóm". GK/CK hiện ngay bằng compute.ts (cùng công thức với v_grades),
 // sau đó đồng bộ lại từ database.
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Download, FileSpreadsheet, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Download, FileSpreadsheet, Send, UsersRound, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { computeGrade, type GradeResult } from "@/lib/grading/compute";
 import { withDefaults } from "@/lib/grading/config";
@@ -16,6 +17,11 @@ import { GroupManager } from "./group-manager";
 import { HocGhepBadge } from "./hoc-ghep";
 import { gradeFromRow, type HocGhep } from "@/lib/hoc-ghep";
 import { Badge, Button, Card, cx, Dialog, ErrorText, FloatingDock, Input } from "./ui";
+import type { ClassScore } from "@/lib/school-paste";
+import { byVnName } from "@/lib/vn-name";
+
+// Hộp "Đưa điểm sang cổng trường" chỉ tải khi bấm.
+const SchoolPasteDialog = dynamic(() => import("./school-paste").then((m) => m.SchoolPasteDialog), { ssr: false });
 
 type Props = {
   cls: ClassRow & { semesters?: { code: string } | null };
@@ -38,7 +44,6 @@ type SortKey = "mssv" | "name";
 
 /** Mọi cột điểm: đúng 2 chữ số thập phân, dấu phẩy. */
 const f2 = (v: number | null | undefined) => fmt(v, 2);
-const lastName = (s: string) => s.trim().split(/\s+/).at(-1) ?? "";
 const SEP = "border-r border-white/10";
 
 export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups, grades, hocGhep, reloadGrades, reloadGroups, reloadEnrollments, onPortal }: Props) {
@@ -48,9 +53,11 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "mssv", dir: 1 });
+  // Mặc định ABC theo tên (28/12/2026); bấm MSSV để xếp theo mã.
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
   const [managing, setManaging] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [toSchool, setToSchool] = useState(false);
   const g = useMemo(() => withDefaults(cls.grading), [cls.grading]);
   const groupById = useMemo(() => new Map(groups.map((x) => [x.id, x])), [groups]);
   const groupsOf = useMemo(
@@ -86,9 +93,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     const cmp =
       sort.key === "mssv"
         ? (a: (typeof list)[0], b: (typeof list)[0]) => a.e.students.student_code.localeCompare(b.e.students.student_code, "vi", { numeric: true })
-        : (a: (typeof list)[0], b: (typeof list)[0]) =>
-            lastName(a.e.students.full_name).localeCompare(lastName(b.e.students.full_name), "vi") ||
-            a.e.students.full_name.localeCompare(b.e.students.full_name, "vi");
+        : (a: (typeof list)[0], b: (typeof list)[0]) => byVnName(a.e, b.e);
     list.sort((a, b) => cmp(a, b) * sort.dir);
     return list;
   }, [enrollments, grades, hocGhep, groupById, g, cls.session_total, sort]);
@@ -220,6 +225,14 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
     });
   }
 
+  const schoolList = (): ClassScore[] =>
+    allRows.map(({ e, r }) => ({
+      mssv: e.students.student_code,
+      name: e.students.full_name,
+      scores: { tx: r.tx, tt: r.tt, bt: r.bt, gk: r.gk, ck: r.ck },
+      banned: r.status === "Rớt môn",
+    }));
+
   const pickedRows = () => allRows.filter(({ e }) => selected.has(e.id));
   function detailRows() {
     return pickedRows().map(({ e, db, tt, ck, r }) => ({
@@ -263,7 +276,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
           <Badge>{rows.length} sinh viên</Badge>
-          {stats.avgGk != null && <Badge tone="blue">GK trung bình {f2(stats.avgGk)}</Badge>}
+          {stats.avgGk != null && <Badge tone="blue">Điểm quá trình TB {f2(stats.avgGk)}</Badge>}
           {stats.fail > 0 && <Badge tone="red">{stats.fail} cấm thi</Badge>}
           {stats.warn > 0 && <Badge tone="amber">{stats.warn} cần cải thiện chuyên cần</Badge>}
           {stats.noCk > 0 && <Badge>{stats.noCk} chưa có điểm CK</Badge>}
@@ -275,6 +288,9 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
           </Button>
           <Button variant="secondary" onClick={doExport} disabled={rows.length === 0}>
             <FileSpreadsheet size={16} /> Xuất phiếu điểm (Excel)
+          </Button>
+          <Button variant="secondary" onClick={() => setToSchool(true)} disabled={rows.length === 0} title="Dán danh sách MSSV của LMS / trang đào tạo, nhận cột điểm đúng thứ tự">
+            <Send size={16} /> Đưa điểm sang cổng trường
           </Button>
           <Button variant="ghost" disabled={fullBusy || enrollments.length === 0} title="Danh sách, điểm danh, bài nộp, điểm, nhóm, đơn từ: mỗi mục 1 trang"
             onClick={async () => {
@@ -293,6 +309,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
         </div>
       </div>
       <ErrorText>{err}</ErrorText>
+      {toSchool && <SchoolPasteDialog open onClose={() => setToSchool(false)} list={schoolList()} sectionCode={cls.section_code} />}
 
       {/* Điện thoại: mỗi sinh viên một dòng gọn, bấm để mở thẻ sửa điểm; không còn bảng rộng phải kéo ngang */}
       <div className="md:hidden">
@@ -332,7 +349,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
                     </span>
                   </span>
                   <span className="shrink-0 text-right text-xs leading-tight tabular-nums">
-                    <span className="block"><span className="text-slate-400">GK </span><b className="text-sm text-slate-50">{r.gk == null ? "–" : f2(r.gk)}</b></span>
+                    <span className="block"><span className="text-slate-400">QT </span><b className="text-sm text-slate-50">{r.gk == null ? "–" : f2(r.gk)}</b></span>
                     <span className="block"><span className="text-slate-400">CK </span><b className="text-sm text-slate-50">{r.ck == null ? "–" : f2(r.ck)}</b></span>
                   </span>
                   <ChevronRight size={16} className="shrink-0 text-slate-500" aria-hidden />
@@ -351,7 +368,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
               <tr className="border-b border-white/10 text-[11px] uppercase tracking-wide text-slate-400">
                 <th colSpan={4} className={cx(SEP, "px-2 py-1.5 text-left")}>Sinh viên</th>
                 <th colSpan={4} className={cx(SEP, "px-2 py-1.5")}>Chuyên cần</th>
-                <th colSpan={7} className={cx(SEP, "px-2 py-1.5 text-violet-200")}>Giữa kỳ</th>
+                <th colSpan={7} className={cx(SEP, "px-2 py-1.5 text-violet-200")}>Quá trình</th>
                 <th colSpan={3} className={cx(SEP, "px-2 py-1.5 text-cyan-200")}>Cuối kỳ</th>
                 <th className="px-2 py-1.5">Trạng thái</th>
               </tr>
@@ -384,10 +401,10 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
                 <th className="px-2 py-2 text-right">TT</th>
                 <th className="px-2 py-2 text-right" title="Trung bình điểm bài tập">BT</th>
                 <th className="w-20 bg-cyan-400/[0.07] px-2 py-2 text-right text-cyan-100" title="Điểm khuyến khích">KK ✎</th>
-                <th className={cx(SEP, "px-2 py-2 text-right font-semibold text-slate-50")}>GK</th>
+                <th className={cx(SEP, "px-2 py-2 text-right font-semibold text-slate-50")} title="Điểm quá trình">Điểm QT</th>
                 <th className="w-28 bg-cyan-400/[0.07] px-2 py-2 text-center text-cyan-100">Nhóm CK ✎</th>
                 <th className="w-20 bg-cyan-400/[0.07] px-2 py-2 text-center text-cyan-100">%CK ✎</th>
-                <th className={cx(SEP, "px-2 py-2 text-right font-semibold text-slate-50")}>CK</th>
+                <th className={cx(SEP, "px-2 py-2 text-right font-semibold text-slate-50")} title="Điểm cuối kỳ">Điểm CK</th>
                 <th className="px-2 py-2 text-left">Chuyên cần</th>
               </tr>
             </thead>
@@ -462,8 +479,8 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
           ["TX", f2(r.tx)],
           ["TT", f2(r.tt)],
           ["BT", f2(r.bt)],
-          ["GK", f2(r.gk)],
-          ["CK", f2(r.ck)],
+          ["Điểm QT", f2(r.gk)],
+          ["Điểm CK", f2(r.ck)],
         ];
         const box = "rounded-lg border border-white/20 bg-white/[0.03] px-3 py-2 text-base";
         return (
@@ -477,7 +494,7 @@ export function GradeGrid({ cls, enrollments, setEnrollments, groups, setGroups,
                 {facts.map(([k, v]) => (
                   <div key={k} className="rounded-lg bg-white/[0.04] px-1 py-1.5">
                     <dt className="text-[11px] text-slate-400">{k}</dt>
-                    <dd className={cx("tabular-nums", k === "GK" || k === "CK" ? "text-base font-bold text-slate-50" : "text-sm text-slate-100")}>{v}</dd>
+                    <dd className={cx("tabular-nums", k === "Điểm QT" || k === "Điểm CK" ? "text-base font-bold text-slate-50" : "text-sm text-slate-100")}>{v}</dd>
                   </div>
                 ))}
               </dl>

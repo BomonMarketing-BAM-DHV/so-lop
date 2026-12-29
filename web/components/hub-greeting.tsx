@@ -1,11 +1,11 @@
 "use client";
 // Lời chào đầu Trung tâm lớp học, cùng phong cách trang mở đầu (mẫu MotionSites, 24/12/2026): chữ gõ dần.
 // Chỉ gõ lần đầu mở trong phiên; quay lại trang chủ thì hiện ngay để không làm chậm việc.
-import { motion, useReducedMotion } from "framer-motion";
+import { m as motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { todayVN } from "@/lib/schedule";
 import { useAuth } from "./auth";
-import { useTypewriter } from "./motion-landing";
+import { useTypewriter } from "@/lib/typewriter";
 
 const SEEN_KEY = "solop.greeted";
 const THU = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -41,15 +41,15 @@ export function HubGreeting() {
   const shown = seen === null ? "" : displayed;
 
   return (
-    <div className="min-h-[3.25rem] select-none">
-      <p className="text-2xl leading-tight font-normal tracking-tight text-[#16181d] md:text-[28px]" aria-label={text}>
+    <div className="min-h-[4.25rem] select-none">
+      <p className="text-3xl leading-tight font-semibold tracking-[-0.035em] text-[var(--ink)] md:text-[40px]" aria-label={text}>
         <span aria-hidden>
           {shown}
-          {seen !== null && !done && <span className="animate-blink ml-[2px] inline-block h-[1em] w-[2px] bg-[#16181d] align-middle" />}
+          {seen !== null && !done && <span className="animate-blink ml-[2px] inline-block h-[1em] w-[2px] bg-[var(--ink)] align-middle" />}
         </span>
       </p>
       <motion.p
-        className="text-sm text-slate-400"
+        className="mt-0.5 text-sm text-[var(--ink-3)]"
         initial={instant ? false : { opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.6 }}

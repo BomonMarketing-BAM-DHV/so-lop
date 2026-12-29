@@ -11,6 +11,8 @@ import { CONF_LABEL } from "../confirm-tab";
 import { REQ_LABEL, STATUS_LABEL, type Req, type ReqType } from "../requests-tab";
 import { Badge, Button, Card, cx, ErrorText, Field, Input, LoadError, Notice, Select, Spinner, Textarea } from "../ui";
 import type { MyClass } from "./portal";
+import { fitCaps, fitPlan, fitText, type FitPlan } from "@/lib/group-fit";
+import { COLOR_CLS } from "@/lib/tracker";
 
 /** Gọi hàm tải dữ liệu sau khi gắn component (tránh setState đồng bộ trong effect). */
 function useLoad(load: () => Promise<void>) {
@@ -43,8 +45,8 @@ export function StudentGrades({ cls }: { cls: MyClass }) {
     ["Chuyên cần (TX)", n(g.tx), 2],
     ["Bài tập (BT)", n(g.bt), 2],
     ["Thuyết trình (TT)", n(g.tt), 2],
-    ["Giữa kỳ (GK)", n(g.gk), 1, "text-cyan-200"],
-    ["Cuối kỳ (CK)", n(g.ck), 1, "text-cyan-200"],
+    ["Điểm quá trình (QT)", n(g.gk), 1, "text-cyan-200"],
+    ["Điểm cuối kỳ (CK)", n(g.ck), 1, "text-cyan-200"],
   ];
   return (
     <div className="space-y-3">
@@ -70,16 +72,38 @@ export function StudentGrades({ cls }: { cls: MyClass }) {
 
 /* --------------------------- Điểm danh --------------------------- */
 
+type AttRow = { no: number; date: string | null; counted: boolean; present: boolean | null; source: string | null };
+type AttReq = { type: "leave" | "late" | "early"; for_date: string };
+/** Trạng thái hiện cho sinh viên, cùng màu với sổ điểm danh của giảng viên:
+ *  Nghỉ không phép đỏ · Nghỉ có phép cam · Đi trễ / về sớm vàng · Có mặt xanh dương.
+ *  Sinh viên không đọc được sổ theo mẫu, nên "có phép / trễ / sớm" lấy từ đơn đã duyệt của buổi đó
+ *  (giảng viên bấm Nghỉ có phép / Đi trễ trong sổ thì app cũng ghi kèm một đơn đã duyệt). */
+export function attLabel(r: AttRow, reqs: AttReq[], today: string): { text: string; color: "rose" | "orange" | "yellow" | "blue" | null } {
+  const mine = r.date ? reqs.filter((x) => x.for_date === r.date) : [];
+  if (r.present === true) {
+    const late = mine.some((x) => x.type === "late");
+    const early = mine.some((x) => x.type === "early");
+    if (late || early) return { text: late && early ? "Đi trễ, về sớm" : late ? "Đi trễ" : "Về sớm", color: "yellow" };
+    return { text: r.source === "qr" ? "Có mặt (QR)" : "Có mặt", color: "blue" };
+  }
+  if (r.present === false) return mine.some((x) => x.type === "leave") ? { text: "Nghỉ có phép", color: "orange" } : { text: "Nghỉ không phép", color: "rose" };
+  if (r.date && r.date < today) return { text: "Chưa ghi", color: null };
+  return { text: "", color: null };
+}
+
 export function StudentAttendance({ cls }: { cls: MyClass }) {
-  const [rows, setRows] = useState<{ no: number; date: string | null; counted: boolean; present: boolean | null; source: string | null }[] | null>(null);
+  const [rows, setRows] = useState<AttRow[] | null>(null);
+  const [reqs, setReqs] = useState<AttReq[]>([]);
   const [err, setErr] = useState("");
   const load = useCallback(async () => {
-    const [s, a] = await Promise.all([
+    const [s, a, r] = await Promise.all([
       sb().from("sessions").select("id, no, date, counted").eq("class_id", cls.class_id).order("no"),
       sb().from("attendance").select("session_id, present, source").eq("enrollment_id", cls.enrollment_id),
+      sb().from("requests").select("type, for_date").eq("enrollment_id", cls.enrollment_id).eq("status", "approved").in("type", ["leave", "late", "early"]).not("for_date", "is", null),
     ]);
     if (s.error || a.error) return setErr(viError(s.error ?? a.error));
     const m = new Map((a.data as { session_id: string; present: boolean; source: string }[]).map((x) => [x.session_id, x]));
+    setReqs(r.error ? [] : (r.data as AttReq[]));
     setRows((s.data as { id: string; no: number; date: string | null; counted: boolean }[]).map((x) => ({ ...x, present: m.get(x.id)?.present ?? null, source: m.get(x.id)?.source ?? null })));
   }, [cls.class_id, cls.enrollment_id]);
   useLoad(load);
@@ -87,29 +111,52 @@ export function StudentAttendance({ cls }: { cls: MyClass }) {
   if (err) return <ErrorText>{err}</ErrorText>;
   if (!rows) return <Spinner />;
   const today = todayVN();
+  const labels = rows.map((r) => attLabel(r, reqs, today));
+  const counted = rows.map((r, i) => ({ r, l: labels[i] })).filter((x) => x.r.counted);
+  const n = (c: string) => counted.filter((x) => x.l.color === c).length;
+  const sum: [string, number, string][] = [
+    ["Có mặt", n("blue"), "text-[#2563eb]"],
+    ["Trễ / sớm", n("yellow"), "text-[#a16207]"],
+    ["Có phép", n("orange"), "text-[#ea580c]"],
+    ["Không phép", n("rose"), "text-[#e11d48]"],
+  ];
   return (
-    <Card dense className="overflow-hidden">
-      <ul className="divide-y divide-white/[0.06]">
-        {rows.map((r) => (
-          <li key={r.no} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-            <span>
-              <b>Buổi {r.no}</b> <span className="text-slate-400">{dmy(r.date)}</span>
-              {!r.counted && <span className="ml-2 text-xs text-slate-500">(không tính)</span>}
-            </span>
-            {r.present ? (
-              <Badge tone="green">Có mặt{r.source === "qr" && " (QR)"}</Badge>
-            ) : r.present === false ? (
-              <Badge tone="rose">Vắng</Badge>
-            ) : r.date && r.date < today ? (
-              <Badge>Chưa ghi</Badge>
-            ) : (
-              <span className="text-xs text-slate-500">—</span>
-            )}
-          </li>
+    <div className="space-y-3">
+      <Card dense className="grid grid-cols-4 gap-px overflow-hidden text-center">
+        {sum.map(([label, v, c]) => (
+          <div key={label} className="bg-galaxy-panel/60 px-1 py-2.5">
+            <div className={cx("text-xl font-semibold tabular-nums", v ? c : "text-slate-400")}>{v}</div>
+            <div className="text-[11px] text-slate-400">{label}</div>
+          </div>
         ))}
-      </ul>
-      {cls.portal?.qr === true && <p className="border-t border-white/10 px-4 py-2 text-xs text-slate-400">Điểm danh QR: quét mã giảng viên chiếu trên lớp bằng camera điện thoại.</p>}
-    </Card>
+      </Card>
+      <Card dense className="overflow-hidden">
+        <ul className="divide-y divide-white/[0.06]">
+          {rows.map((r, i) => {
+            const l = labels[i];
+            return (
+              <li key={r.no} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                <span>
+                  <b>Buổi {r.no}</b> <span className="text-slate-400">{dmy(r.date)}</span>
+                  {!r.counted && <span className="ml-2 text-xs text-slate-500">(không tính)</span>}
+                </span>
+                {l.color ? (
+                  <span className={cx("rounded-md px-2 py-0.5 text-xs font-medium", COLOR_CLS[l.color])}>{l.text}</span>
+                ) : l.text ? (
+                  <Badge>{l.text}</Badge>
+                ) : (
+                  <span className="text-xs text-slate-500">—</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="border-t border-white/10 px-4 py-2 text-xs text-slate-400">
+          {cls.portal?.qr === true && "Điểm danh QR: quét mã giảng viên chiếu trên lớp. "}
+          Ghi sai thì gửi đơn ở mục Đơn từ hoặc báo giảng viên.
+        </p>
+      </Card>
+    </div>
   );
 }
 
@@ -243,8 +290,9 @@ export function StudentGroups({ cls }: { cls: MyClass }) {
   return (
     <div className="space-y-3">
       {picking && <GroupPicker cls={cls} kind={pickKind} onChanged={() => setVer((v) => v + 1)} />}
-      <GroupCard key={`TT${ver}`} cls={cls} kind="TT" title="Nhóm giữa kỳ (Thuyết trình)" open={cls.portal?.peer_tt === true} />
-      <GroupCard key={`CK${ver}`} cls={cls} kind="CK" title="Nhóm cuối kỳ (Tiểu luận)" open={cls.portal?.peer_ck === true} />
+      {/* Thẻ nhóm trống chỉ hiện khi không còn gì khác để xem: lớp đang mở tự chọn nhóm thì khung chọn đã nói "chưa có nhóm". */}
+      <GroupCard key={`TT${ver}`} cls={cls} kind="TT" title="Nhóm giữa kỳ (Thuyết trình)" open={cls.portal?.peer_tt === true} hideEmpty={picking} />
+      <GroupCard key={`CK${ver}`} cls={cls} kind="CK" title="Nhóm cuối kỳ (Tiểu luận)" open={cls.portal?.peer_ck === true} hideEmpty />
     </div>
   );
 }
@@ -259,17 +307,26 @@ function GroupPicker({ cls, kind, onChanged }: { cls: MyClass; kind: "TT" | "CK"
   const [busy, setBusy] = useState("");
   const raw = Number(cls.portal?.pick_max);
   const max = Number.isInteger(raw) && raw > 0 ? raw : null;
+  // Tự khớp sĩ số (0051): số chỗ từng nhóm theo sĩ số lớp; database chưa có hàm thì dùng max chung như cũ.
+  const [plan, setPlan] = useState<FitPlan | null>(null);
+  const fitOn = cls.portal?.pick_fit === true;
   const peer = cls.portal?.[kind === "TT" ? "peer_tt" : "peer_ck"] === true;
   const load = useCallback(async () => {
     const { data, error } = await sb().rpc("group_pick_board", { p_class: cls.class_id });
     if (error) return setErr(viError(error));
     setErr("");
     setRows(data as PickRow[]);
-  }, [cls.class_id]);
+    if (fitOn) {
+      const f = await sb().rpc("group_pick_fit", { p_class: cls.class_id });
+      const r = !f.error && Array.isArray(f.data) ? (f.data[0] as { n: number; k: number } | undefined) : undefined;
+      setPlan(r ? fitPlan(r.n, r.k) : null);
+    }
+  }, [cls.class_id, fitOn]);
   useLoad(load);
 
   const mine = rows?.find((r) => r.is_mine) ?? null;
   const lead = rows?.find((r) => r.is_leader) ?? null;
+  const caps = plan && rows ? fitCaps(plan, rows.map((r) => r.members)) : null;
 
   async function pick(r: PickRow | null) {
     if (mine && r && !confirm(`Chuyển từ ${mine.name} sang ${r.name}?`)) return;
@@ -296,7 +353,7 @@ function GroupPicker({ cls, kind, onChanged }: { cls: MyClass; kind: "TT" | "CK"
             : mine
               ? `Bạn đang ở ${mine.name}. Đổi nhóm thì bấm "Vào" ở nhóm khác còn chỗ.`
               : "Bạn chưa có nhóm. Hỏi nhóm trưởng số nhóm rồi bấm \"Vào\" ở nhóm đó."}
-          {max && ` Mỗi nhóm tối đa ${max} bạn.`}
+          {plan ? ` Chia đều theo sĩ số: ${fitText(plan)}.` : max && ` Mỗi nhóm tối đa ${max} bạn.`}
         </p>
         {peer && <p className="mt-1 text-xs text-amber-200">Giảng viên đã mở đánh giá % đóng góp, nên không tự đổi nhóm được nữa.</p>}
       </div>
@@ -304,15 +361,16 @@ function GroupPicker({ cls, kind, onChanged }: { cls: MyClass; kind: "TT" | "CK"
         <p className="text-sm text-slate-400">Giảng viên chưa tạo nhóm. Bạn quay lại sau nhé.</p>
       ) : (
         <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10">
-          {rows.map((r) => {
-            const full = max != null && r.members >= max;
+          {rows.map((r, i) => {
+            const cap = caps?.[i] ?? max;
+            const full = cap != null && r.members >= cap;
             return (
               <li key={r.group_id} className={cx("flex items-center gap-3 px-3 py-2.5", r.is_mine && "bg-violet-500/[0.12]")}>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <Badge tone={kind === "TT" ? "violet" : "cyan"}>{r.name}</Badge>
                     <span className={cx("text-xs tabular-nums", full ? "text-amber-200" : "text-slate-300")}>
-                      {r.members}{max ? `/${max}` : ""} bạn{full ? " · đủ" : ""}
+                      {r.members}{cap ? `/${cap}` : ""} bạn{full ? " · đủ" : ""}
                     </span>
                   </div>
                   <div className="mt-0.5 truncate text-xs text-slate-400">
@@ -344,7 +402,7 @@ function GroupPicker({ cls, kind, onChanged }: { cls: MyClass; kind: "TT" | "CK"
   );
 }
 
-function GroupCard({ cls, kind, title, open }: { cls: MyClass; kind: "TT" | "CK"; title: string; open: boolean }) {
+function GroupCard({ cls, kind, title, open, hideEmpty }: { cls: MyClass; kind: "TT" | "CK"; title: string; open: boolean; hideEmpty?: boolean }) {
   const [m, setM] = useState<Member[] | null>(null);
   const [rate, setRate] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
@@ -383,11 +441,12 @@ function GroupCard({ cls, kind, title, open }: { cls: MyClass; kind: "TT" | "CK"
 
   if (err && !m) return <ErrorText>{err}</ErrorText>;
   if (!m) return <Spinner />;
+  if (!m.length && hideEmpty) return null;
   return (
     <Card className="p-4">
       <h3 className="font-semibold">{title}</h3>
       {m.length === 0 ? (
-        <p className="mt-1 text-sm text-slate-400">Bạn chưa có nhóm.</p>
+        <p className="mt-1 text-sm text-slate-400">Bạn chưa có nhóm. Giảng viên xếp nhóm xong thì nhóm của bạn hiện ở đây.</p>
       ) : (
         <>
           <div className="mt-1 text-sm text-slate-300">

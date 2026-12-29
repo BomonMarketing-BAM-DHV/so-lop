@@ -14,7 +14,7 @@ const ONE = cleanTracker({
     { v: "o3", color: "blue", label: "Vào trễ" },
   ] }],
 }) as TrackerConfig;
-const TWO = TRACKER_PRESETS[0].config; // 2 điểm danh (Có mặt / Nghỉ có phép / Nghỉ không phép)
+const TWO = TRACKER_PRESETS[0].config; // 2 điểm danh (Có mặt / Đi trễ/về sớm / Nghỉ có phép / Nghỉ không phép)
 
 describe("reqKindOfLabel", () => {
   it("nhận trễ / sớm / có phép theo nhãn, bỏ không phép", () => {
@@ -36,9 +36,16 @@ describe("cellsForRequest", () => {
     expect(cellsForRequest(ONE, "early")).toEqual([{ col: "dd1", v: "o2" }]);
     expect(cellsForRequest(ONE, "leave")).toEqual([{ col: "dd1", v: "o1" }]);
   });
-  it("2 cột điểm danh: xin phép vắng → cả 2 cột; mẫu không có lựa chọn trễ thì bỏ qua", () => {
+  it("2 cột điểm danh: xin phép vắng → cả 2 cột; trễ → cột đầu, sớm → cột cuối (lựa chọn chung Đi trễ/về sớm)", () => {
     expect(cellsForRequest(TWO, "leave")).toEqual([{ col: "dd1", v: "cp" }, { col: "dd2", v: "cp" }]);
-    expect(cellsForRequest(TWO, "late")).toEqual([]);
+    expect(cellsForRequest(TWO, "late")).toEqual([{ col: "dd1", v: "tre" }]);
+    expect(cellsForRequest(TWO, "early")).toEqual([{ col: "dd2", v: "tre" }]);
+  });
+  it("mẫu không có lựa chọn trễ thì bỏ qua", () => {
+    const noLate = cleanTracker({ v: 2, cols: [{ id: "dd1", att: true, kind: "state", label: "Điểm danh", options: [
+      { v: "cm", color: "blue", label: "Có mặt", present: true }, { v: "v", color: "rose", label: "Vắng" },
+    ] }] }) as TrackerConfig;
+    expect(cellsForRequest(noLate, "late")).toEqual([]);
   });
 });
 

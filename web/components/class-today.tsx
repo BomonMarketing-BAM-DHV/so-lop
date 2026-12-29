@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { groupKeyOf, groupProgress } from "@/lib/group-progress";
 import { dueIn, vnDateTime } from "@/lib/datetime";
 import { dmy, slotText, todayVN, weekdayOf } from "@/lib/schedule";
 import { pickSession } from "@/lib/class-nav";
@@ -28,7 +29,7 @@ type Sess = SessionRow & {
   period_to?: number | null;
 };
 type TGroup = { id: string; kind: "TT" | "CK"; name: string; topic: string | null; present_session: number | null; leader_id: string | null; detail: Record<string, unknown> | null };
-type Asg = { id: string; no: number; title: string; due_at: string | null; published: boolean; mode: string };
+type Asg = { id: string; no: number; title: string; due_at: string | null; published: boolean; mode: string; kind: string };
 type TodayRow = { kind: "unmarked" | "request" | "ungraded" | "dispute"; class_id: string; n: number };
 
 const DAY_NAMES = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -47,6 +48,7 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
   const [groups, setGroups] = useState<TGroup[]>([]);
   const [asgs, setAsgs] = useState<Asg[]>([]);
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
+  const [who, setWho] = useState<Map<string, Set<string>>>(new Map()); // bài nhóm: ai đã nộp
   const [todo, setTodo] = useState<TodayRow[]>([]);
   const [pinned, setPinned] = useState<{ body: string } | null>(null);
   const [sel, setSel] = useState<number | null>(null);
@@ -61,7 +63,7 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
     const [s, g, a, p, t] = await Promise.all([
       c.from("sessions").select("*").eq("class_id", cls.id).order("no"),
       c.from("class_groups").select("id, kind, name, topic, present_session, leader_id, detail").eq("class_id", cls.id),
-      c.from("assignments").select("id, no, title, due_at, published, mode").eq("class_id", cls.id).order("no"),
+      c.from("assignments").select("id, no, title, due_at, published, mode, kind").eq("class_id", cls.id).order("no"),
       c.from("class_posts").select("body").eq("class_id", cls.id).eq("pinned", true).order("created_at", { ascending: false }).limit(1),
       c.rpc("my_today"),
     ]);
@@ -77,9 +79,12 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
     setSel((cur) => cur ?? pickSession(ss, today));
     // Số bài đã nộp của các bài đang mở (thường chỉ vài bài): đếm từng bài cho nhẹ
     const open = list.filter((x) => isOpen(x));
-    const res = await Promise.all(open.map((x) =>
-      c.from("submissions").select("assignment_id", { count: "exact", head: true }).eq("assignment_id", x.id).eq("submitted", true)));
+    // Bài cá nhân: đếm số bạn; bài nhóm: cần biết ai đã nộp để đếm theo nhóm.
+    const res = await Promise.all(open.map((x) => groupKeyOf(x.kind)
+      ? c.from("submissions").select("enrollment_id").eq("assignment_id", x.id).eq("submitted", true)
+      : c.from("submissions").select("assignment_id", { count: "exact", head: true }).eq("assignment_id", x.id).eq("submitted", true)));
     setCounts(new Map(open.map((x, i) => [x.id, res[i].count ?? 0])));
+    setWho(new Map(open.flatMap((x, i) => groupKeyOf(x.kind) ? [[x.id, new Set(((res[i].data ?? []) as { enrollment_id: string }[]).map((r) => r.enrollment_id))] as const] : [])));
   }, [cls.id, today]);
 
   useEffect(() => {
@@ -146,58 +151,64 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
     <div className="space-y-3">
       <ErrorText>{err}</ErrorText>
 
-      {/* Buổi học */}
-      <Card className="space-y-3 p-4">
-        {cur ? (
-          <>
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={state === "Hôm nay" ? "emerald" : state === "Buổi đã qua" ? "slate" : "blue"}>{state}</Badge>
-                  {!cur.counted && <Badge tone="amber">Không tính điểm danh</Badge>}
+      {/* Buổi học (26/12/2026, "bên trong lớp gọn còn một nút chính"): bên trái thông tin buổi + nội dung buổi,
+          bên phải ô điểm danh với một nút chính thật to (Chiếu QR); các việc khác là hàng nút nhỏ bên dưới. */}
+      <Card className="space-y-4 p-4 sm:p-5">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-5">
+          <div className="min-w-0 space-y-3">
+            {cur ? (
+              <>
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={state === "Hôm nay" ? "emerald" : state === "Buổi đã qua" ? "slate" : "blue"}>{state}</Badge>
+                      {!cur.counted && <Badge tone="amber">Không tính điểm danh</Badge>}
+                    </div>
+                    <h2 className="mt-1 text-[28px] leading-tight font-semibold tracking-[-0.02em] text-slate-50">Buổi {cur.no}<span className="font-normal text-slate-400">/{Math.max(cls.session_total, sessions.length)}</span></h2>
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-200">
+                      <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} className="text-[#0f766e]" aria-hidden />{cur.date ? longDate(cur.date) : "Chưa có ngày"}</span>
+                      {slot && <span className="inline-flex items-center gap-1.5"><Clock size={15} className="text-[#0f766e]" aria-hidden />{slot}</span>}
+                      {(cur.room ?? roomOf(cur, schedules)) && <span className="inline-flex items-center gap-1.5"><MapPin size={15} className="text-[#0f766e]" aria-hidden />{cur.room ?? roomOf(cur, schedules)}</span>}
+                    </div>
+                    {cur.note && <div className="mt-1 text-sm text-amber-200">{cur.note}</div>}
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <NavBtn label="Buổi trước" disabled={!prev} onClick={() => prev && setSel(prev.no)}><ChevronLeft size={18} aria-hidden /></NavBtn>
+                    <NavBtn label="Buổi sau" disabled={!next} onClick={() => next && setSel(next.no)}><ChevronRight size={18} aria-hidden /></NavBtn>
+                  </div>
                 </div>
-                <h2 className="mt-1 text-xl font-bold leading-snug text-slate-50">Buổi {cur.no}<span className="font-normal text-slate-400">/{Math.max(cls.session_total, sessions.length)}</span></h2>
-                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-200">
-                  <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} className="text-[#0f766e]" aria-hidden />{cur.date ? longDate(cur.date) : "Chưa có ngày"}</span>
-                  {slot && <span className="inline-flex items-center gap-1.5"><Clock size={15} className="text-[#0f766e]" aria-hidden />{slot}</span>}
-                  {(cur.room ?? roomOf(cur, schedules)) && <span className="inline-flex items-center gap-1.5"><MapPin size={15} className="text-[#0f766e]" aria-hidden />{cur.room ?? roomOf(cur, schedules)}</span>}
-                </div>
-                {cur.note && <div className="mt-1 text-sm text-amber-200">{cur.note}</div>}
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <NavBtn label="Buổi trước" disabled={!prev} onClick={() => prev && setSel(prev.no)}><ChevronLeft size={18} aria-hidden /></NavBtn>
-                <NavBtn label="Buổi sau" disabled={!next} onClick={() => next && setSel(next.no)}><ChevronRight size={18} aria-hidden /></NavBtn>
-              </div>
-            </div>
-            {"topic" in cur && (
-              <label className="block">
-                <span className="mb-1 flex items-center gap-2 text-sm font-medium text-slate-200">Nội dung buổi {saved && <span className="text-xs text-emerald-300">✓ Đã lưu</span>}</span>
-                <Input key={`${cur.id}:${cur.topic ?? ""}`} defaultValue={cur.topic ?? ""} placeholder="Chưa ghi nội dung. Gõ vào đây, rời ô là tự lưu…" onBlur={(e) => saveTopic(e.target.value)} />
-              </label>
-            )}
-            {cur.date && cur.date <= today && (
+                {"topic" in cur && (
+                  <label className="block">
+                    <span className="mb-1 flex items-center gap-2 text-sm font-medium text-slate-200">Nội dung buổi {saved && <span className="text-xs text-emerald-300">✓ Đã lưu</span>}</span>
+                    <Input key={`${cur.id}:${cur.topic ?? ""}`} defaultValue={cur.topic ?? ""} placeholder="Chưa ghi nội dung. Gõ vào đây, rời ô là tự lưu…" onBlur={(e) => saveTopic(e.target.value)} />
+                  </label>
+                )}
+              </>
+            ) : (
               <div className="text-sm text-slate-300">
-                Điểm danh: {att && att.marked > 0 ? <b className="text-slate-50">{att.present}/{total} có mặt</b> : <span className="text-amber-200">chưa điểm danh</span>}
+                {sessions.length === 0 ? "Lớp chưa có buổi học nào." : dated.length === 0 ? "Các buổi chưa có ngày." : "Chưa chọn được buổi."}{" "}
+                Thêm lịch học cố định ở <button type="button" className="font-medium text-cyan-300 underline" onClick={() => go("cai-dat")}>Cài đặt lớp</button> để app tự xếp ngày.
               </div>
             )}
-          </>
-        ) : (
-          <div className="text-sm text-slate-300">
-            {sessions.length === 0 ? "Lớp chưa có buổi học nào." : dated.length === 0 ? "Các buổi chưa có ngày." : "Chưa chọn được buổi."}{" "}
-            Thêm lịch học cố định ở <button type="button" className="font-medium text-cyan-300 underline" onClick={() => go("cai-dat")}>Cài đặt lớp</button> để app tự xếp ngày.
           </div>
-        )}
+          <AttendancePanel
+            cur={cur}
+            today={today}
+            att={att}
+            total={total}
+            onQr={() => setQr(true)}
+            onManual={() => go("diem-danh")}
+          />
+        </div>
 
-        {/* Nút làm nhanh: khung rõ, chạm dễ trên điện thoại */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          <QuickBtn icon={QrCode} label="Chiếu QR điểm danh" primary disabled={!cur} onClick={() => setQr(true)} />
-          <QuickBtn icon={ListChecks} label="Điểm danh tay" onClick={() => go("diem-danh")} />
+        {/* Việc khác của buổi: nút nhỏ, không tranh chỗ với nút chính */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
           <QuickLink icon={Dices} label="Gọi tên ngẫu nhiên" href={`/len-lop?lop=${cls.id}`} />
           <QuickBtn icon={Presentation} label="Thuyết trình" onClick={() => go("thuyet-trinh")} />
           <QuickBtn icon={FileText} label="Bài tập & Form" onClick={() => go("bai-tap")} />
           <QuickBtn icon={Megaphone} label="Bảng tin lớp" onClick={() => go("bang-tin")} />
+          <span className="ml-auto empty:hidden"><NoticeAiButton classId={cls.id} /></span>
         </div>
-        <div className="flex justify-end empty:hidden"><NoticeAiButton classId={cls.id} /></div>
       </Card>
 
       <div className="grid gap-3 lg:grid-cols-2">
@@ -243,13 +254,15 @@ export function ClassToday({ cls, schedules, enrollments, grades, go, onPortal }
             <ul className="space-y-2">
               {openAsg.map((a) => {
                 const d = dueIn(a.due_at, now);
-                const done = counts.get(a.id) ?? 0;
+                const gp = groupProgress(a.kind, enrollments, who.get(a.id) ?? new Set());
+                const done = gp ? gp.done : counts.get(a.id) ?? 0;
+                const total = gp ? gp.total : enrollments.length;
                 return (
                   <li key={a.id}>
                     <button type="button" onClick={() => go("bai-tap")} className="tap w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-left hover:border-[#0f766e]/50 hover:bg-[#0f766e]/[0.04]">
                       <div className="flex items-start gap-2">
                         <span className="min-w-0 flex-1 font-medium text-slate-50">{a.title}</span>
-                        {a.mode !== "offline" && <span className="shrink-0 text-sm tabular-nums text-slate-200">{done}/{total} đã nộp</span>}
+                        {a.mode !== "offline" && <span className="shrink-0 text-sm tabular-nums text-slate-200">{done}/{total}{gp ? " nhóm" : ""} đã nộp</span>}
                       </div>
                       <div className="mt-0.5 text-xs text-slate-400">
                         {a.due_at ? <>Hạn {vnDateTime(a.due_at)}{d && <span className={cx("ml-1", d.late ? "text-rose-300" : "text-amber-200")}>({d.text})</span>}</> : "Không có hạn"}
@@ -352,23 +365,58 @@ function NavBtn({ label, disabled, onClick, children }: { label: string; disable
   );
 }
 
-const quickCls = "tap flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[13px] font-medium leading-tight";
-const quickTone = (primary?: boolean) =>
-  primary
-    ? "border-[#0f766e] bg-[#0f766e] text-[#fff] hover:bg-[#115e59] disabled:border-[#b9bcc2] disabled:bg-[#b9bcc2]"
-    : "border-white/15 bg-white/[0.02] text-slate-100 hover:border-[#0f766e]/60 hover:bg-[#0f766e]/[0.06]";
-
-function QuickBtn({ icon: Icon, label, onClick, primary, disabled }: { icon: typeof Inbox; label: string; onClick: () => void; primary?: boolean; disabled?: boolean }) {
+const quickCls = "tap inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.02] px-3.5 text-[13px] font-medium text-slate-100 hover:border-[#0f766e]/60 hover:bg-[#0f766e]/[0.06]";
+function QuickBtn({ icon: Icon, label, onClick }: { icon: typeof Inbox; label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={cx(quickCls, quickTone(primary))}>
-      <Icon size={19} className={primary ? "text-[#fff]" : "text-[#0f766e]"} aria-hidden />{label}
+    <button type="button" onClick={onClick} className={quickCls}>
+      <Icon size={16} className="text-[var(--accent)]" aria-hidden />{label}
     </button>
   );
 }
 function QuickLink({ icon: Icon, label, href }: { icon: typeof Inbox; label: string; href: string }) {
   return (
-    <Link href={href} className={cx(quickCls, quickTone())}>
-      <Icon size={19} className="text-[#0f766e]" aria-hidden />{label}
+    <Link href={href} className={quickCls}>
+      <Icon size={16} className="text-[var(--accent)]" aria-hidden />{label}
     </Link>
+  );
+}
+
+/** Ô điểm danh: vòng tỉ lệ có mặt + một nút chính thật to (Chiếu QR), điểm danh tay là nút phụ. */
+function AttendancePanel({ cur, today, att, total, onQr, onManual }: { cur: Sess | null; today: string; att: { present: number; marked: number } | null; total: number; onQr: () => void; onManual: () => void }) {
+  const past = !!cur?.date && cur.date <= today;
+  const done = past && !!att && att.marked > 0;
+  const pct = done && total ? Math.min(1, att!.present / total) : 0;
+  const R = 34;
+  const C = 2 * Math.PI * R;
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-[#0f766e]/25 bg-[#0f766e]/[0.06] p-4">
+      <div className="flex items-center gap-4">
+        <svg viewBox="0 0 80 80" className="h-20 w-20 shrink-0 -rotate-90" aria-hidden>
+          <circle cx="40" cy="40" r={R} fill="none" strokeWidth="7" className="stroke-white/10" />
+          <circle cx="40" cy="40" r={R} fill="none" strokeWidth="7" strokeLinecap="round" stroke="var(--accent)" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} className="transition-[stroke-dashoffset] duration-300 ease-out" />
+        </svg>
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-[var(--ink-3)]">Điểm danh buổi {cur?.no ?? "–"}</p>
+          {done ? (
+            <p className="text-[26px] leading-tight font-semibold tracking-[-0.02em] text-[var(--ink)] tabular-nums">
+              {att!.present}<span className="text-base font-normal text-[var(--ink-3)]">/{total} có mặt</span>
+            </p>
+          ) : (
+            <p className={cx("text-lg leading-snug font-semibold", past ? "text-amber-200" : "text-[var(--ink-2)]")}>{past ? "Chưa điểm danh" : cur?.date ? "Buổi chưa tới" : "Chưa có ngày"}</p>
+          )}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onQr}
+        disabled={!cur}
+        className="tap inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#0f766e] px-4 text-base font-semibold text-[#fff] shadow-[0_12px_30px_-12px_rgba(15,118,110,0.7)] transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-[#115e59] active:translate-y-0 disabled:bg-[#b9bcc2] disabled:shadow-none motion-reduce:hover:translate-y-0"
+      >
+        <QrCode size={20} aria-hidden /> Chiếu QR điểm danh
+      </button>
+      <button type="button" onClick={onManual} className="tap inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-[var(--accent)] hover:bg-[#0f766e]/[0.07]">
+        <ListChecks size={16} aria-hidden /> Điểm danh tay
+      </button>
+    </div>
   );
 }

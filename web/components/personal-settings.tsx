@@ -1,7 +1,7 @@
 "use client";
 // Cài đặt cá nhân: tên hiển thị, kết nối lịch Outlook (.ics), widget iPhone, bật thông báo trên trình duyệt, ghi chú Zalo.
 import { publicOrigin } from "@/lib/brand";
-import { ArrowDown, ArrowUp, Bell, BellOff, CalendarRange, LayoutList, Orbit, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, CalendarRange, LayoutList, Orbit, SunMoon, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CAT_COLORS, type CatColor } from "@/lib/dept";
 import { FeedError, normalizeFeedUrl } from "@/lib/feed-url";
@@ -18,6 +18,7 @@ import { TEACHER_NAV } from "./app-shell";
 import { applyNav, NAV_LOCKED, saveNav, useNavPrefs, type NavPrefs } from "@/lib/prefs";
 import { isMissingObject } from "@/lib/system-status";
 import { FX_OPTIONS, getFx, setFx, type FxLevel } from "@/lib/fx";
+import { THEME_OPTIONS, getTheme, setTheme, type ThemeMode } from "@/lib/theme";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Spinner, cx } from "./ui";
 import { WidgetSection } from "./widget-settings";
 
@@ -31,6 +32,7 @@ export function PersonalSettings() {
       <ExportSection />
       <WidgetSection />
       <NotifySection />
+      <ThemeSection />
       <FxSection />
       <Card dense className="space-y-2 p-5 text-sm">
         <h2 className="flex items-center gap-2 font-semibold"><MessageCircle size={18} className="text-cyan-300" aria-hidden /> Gửi nhắc việc qua Zalo</h2>
@@ -84,6 +86,30 @@ export function MenuSection() {
       </ul>
       {(prefs.order || prefs.hidden) && <Button variant="ghost" onClick={() => save({})}>Về như mặc định</Button>}
       <ErrorText>{err}</ErrorText>
+    </Card>
+  );
+}
+
+// Sáng / Tối / Theo máy: lưu trên từng máy (lib/theme.ts).
+export function ThemeSection() {
+  const [mode, set] = useState<ThemeMode>("light");
+  useEffect(() => {
+    Promise.resolve().then(() => set(getTheme()));
+  }, []);
+  return (
+    <Card dense className="space-y-3 p-5 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold"><SunMoon size={18} className="text-[var(--accent)]" aria-hidden /> Giao diện</h2>
+      <div role="radiogroup" aria-label="Giao diện sáng hay tối" className="grid gap-2 sm:grid-cols-3">
+        {THEME_OPTIONS.map((o) => (
+          <button key={o.v} type="button" role="radio" aria-checked={mode === o.v} onClick={() => { setTheme(o.v); set(o.v); }}
+            className={cx("tap rounded-xl p-3 text-left ring-1",
+              mode === o.v ? "bg-[var(--accent-soft)] ring-[var(--accent-ring)]" : "ring-white/10 hover:bg-white/5")}>
+            <span className="block font-medium">{o.label}</span>
+            <span className="mt-0.5 block text-xs text-slate-400">{o.hint}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-slate-400">Chỉ áp cho máy này. Cũng đổi nhanh được ở nút mặt trời / mặt trăng góc dưới thanh menu bên trái.</p>
     </Card>
   );
 }

@@ -65,3 +65,84 @@ export function sessionEnd(start: number, periodFrom: number | null, periodTo: n
   const n = periodFrom && periodTo && periodTo >= periodFrom ? periodTo - periodFrom + 1 : 2;
   return start + n * 45 + (n - 1) * 5;
 }
+
+/** Chiều cao một chip nổi (việc, hạn chót) tính bằng phút trên lưới: ~24px khi 1 giờ = 56px. */
+export const FLOAT_MIN = 25;
+/** Mục kéo dài từ mức này trở lên được coi là "khối" (buổi dạy, cuộc họp); ngắn hơn là chip nhỏ. */
+export const BLOCK_MIN = 30;
+
+export type DayPlace =
+  | { mode: "block"; lane: number; lanes: number; clash: boolean }
+  | { mode: "float"; top: number; group: number; index: number; size: number };
+
+/**
+ * Xếp một ngày trên lưới giờ (25/12/2026, thầy báo ô buổi dạy bị bóp còn nửa bề ngang vì một "Việc" trùng giờ):
+ * - Khối (buổi dạy, cuộc họp có thời lượng) chỉ chia cột với khối khác; trùng nhau thì `clash` để tô cảnh báo.
+ * - Chip nhỏ (việc, hạn chót, sự kiện không có giờ kết thúc) nằm trong giờ của một khối thì nổi lên ở mép phải
+ *   khối đó (`float`), không lấy bề ngang của khối. Nhiều chip sát nhau thì xếp chồng xuống dưới (`top`, phút),
+ *   cùng `group`; `size` là số chip của nhóm để giao diện gom thành "+N" khi quá nhiều.
+ * - Chip nhỏ không trùng khối nào thì xếp như cũ (dùng cả bề ngang, trùng nhau thì chia cột).
+ */
+export function placeDay<T extends { key: string; start: number; end: number; block?: boolean }>(items: T[]): Map<string, DayPlace> {
+  const span = (x: T) => Math.max(x.end, x.start + MIN_SPAN);
+  const isBlock = (x: T) => x.block ?? x.end - x.start >= BLOCK_MIN;
+  const blocks = items.filter(isBlock);
+  const out = new Map<string, DayPlace>();
+  for (const [key, p] of layoutDay(blocks)) out.set(key, { mode: "block", ...p, clash: p.lanes > 1 });
+
+  const smalls = items.filter((x) => !isBlock(x)).sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
+  const under = (x: T) => blocks.some((b) => x.start >= b.start && x.start < span(b));
+  const floats = smalls.filter(under);
+  for (const [key, p] of layoutDay(smalls.filter((x) => !under(x)))) out.set(key, { mode: "block", ...p, clash: false });
+
+  let group = -1;
+  let members: string[] = [];
+  let prevTop = -Infinity;
+  const tops = new Map<string, number>();
+  const close = () => {
+    members.forEach((key, index) => out.set(key, { mode: "float", top: tops.get(key)!, group, index, size: members.length }));
+    members = [];
+  };
+  for (const x of floats) {
+    if (x.start >= prevTop + FLOAT_MIN) {
+      close();
+      group++;
+    }
+    const top = Math.max(x.start, prevTop + FLOAT_MIN);
+    tops.set(x.key, top);
+    members.push(x.key);
+    prevTop = top;
+  }
+  close();
+  return out;
+}
+
+/** Một chồng lịch trên lưới tuần (27/12/2026, thầy Kiên: "chồng thành nhiều lớp, trỏ chuột vào thì nó sẽ tách ra để xem"):
+ *  các mục có giờ chồng lên nhau gom thành một chồng; `primary` là mục nằm trên cùng (khối dài nhất, rồi sớm nhất),
+ *  `keys` theo giờ bắt đầu, `start` / `end` là khoảng giờ cả chồng, `clash` = có từ 2 khối (buổi dạy / họp) trở lên. */
+export type DayStack = { keys: string[]; primary: string; start: number; end: number; clash: boolean };
+
+export function stackDay<T extends { key: string; start: number; end: number; block?: boolean }>(items: T[]): DayStack[] {
+  const span = (x: T) => Math.max(x.end, x.start + MIN_SPAN);
+  const isBlock = (x: T) => x.block ?? x.end - x.start >= BLOCK_MIN;
+  const sorted = [...items].sort((a, b) => a.start - b.start || span(b) - span(a) || a.key.localeCompare(b.key));
+  const out: DayStack[] = [];
+  let cur: T[] = [];
+  let end = -Infinity;
+  const close = () => {
+    if (!cur.length) return;
+    const primary = [...cur].sort((a, b) => Number(isBlock(b)) - Number(isBlock(a)) || span(b) - span(a) || a.start - b.start)[0];
+    out.push({ keys: cur.map((x) => x.key), primary: primary.key, start: cur[0].start, end, clash: cur.filter(isBlock).length > 1 });
+    cur = [];
+  };
+  for (const x of sorted) {
+    if (x.start >= end) {
+      close();
+      end = -Infinity;
+    }
+    cur.push(x);
+    end = Math.max(end, span(x));
+  }
+  close();
+  return out;
+}

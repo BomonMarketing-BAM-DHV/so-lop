@@ -21,9 +21,15 @@ export function reqKindOfLabel(label: string): ReqKind | null {
   return null;
 }
 
-/** Lựa chọn của 1 cột ứng với loại đơn (mã lựa chọn), hoặc undefined. */
+/**
+ * Lựa chọn của 1 cột ứng với loại đơn (mã lựa chọn), hoặc undefined. Không có lựa chọn riêng cho về sớm / đi trễ
+ * thì dùng lựa chọn chung "Đi trễ/về sớm" (mẫu có sẵn từ 28/12/2026).
+ */
 export function optionForKind(col: TrackerCol, kind: ReqKind): string | undefined {
-  return col.options?.find((o) => reqKindOfLabel(o.label) === kind)?.v;
+  const exact = col.options?.find((o) => reqKindOfLabel(o.label) === kind)?.v;
+  if (exact || kind === "leave") return exact;
+  const word = kind === "late" ? " tre " : " som ";
+  return col.options?.find((o) => ` ${norm(o.label).replace(/[^a-z0-9]+/g, " ")} `.includes(word))?.v;
 }
 
 /**

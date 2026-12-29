@@ -3,6 +3,7 @@ import { pathLabel, pathOf } from "./tree";
 import { postAi } from "./ai-client";
 import { sb } from "./supabase/client";
 import { isMissingObject } from "./system-status";
+import { parseRepeat, type Repeat } from "./repeat";
 
 /** Trạng thái việc (0023). Trước 0023 suy ra từ done_at. */
 export type ItemStatus = "todo" | "doing" | "done";
@@ -30,6 +31,8 @@ export type MyItem = {
   type_id: string | null;
   status: ItemStatus;
   in_report: boolean;
+  /** 0048: cách lặp (null = không lặp). Database chưa chạy 0048 thì luôn null. */
+  repeat?: Repeat | null;
 };
 
 export type ItemDraft = Pick<MyItem, "kind" | "title" | "notes" | "starts_at" | "ends_at" | "all_day" | "location" | "priority"> & {
@@ -39,7 +42,11 @@ export type ItemDraft = Pick<MyItem, "kind" | "title" | "notes" | "starts_at" | 
 };
 
 /** Loại việc riêng của giảng viên (0023). 0025: parent_id = mục con. 0026: nhiều cấp (tối đa 5), hidden = ẩn khỏi bộ lọc / ô chọn. */
-export type ItemType = { id: string; name: string; color: TypeColor; in_report: boolean; sort_order: number; parent_id: string | null; hidden?: boolean };
+export type ItemType = {
+  id: string; name: string; color: TypeColor; in_report: boolean; sort_order: number; parent_id: string | null; hidden?: boolean;
+  /** 0049: chỉ tiêu số việc xong (vd 8 hội thảo) và hạn đạt chỉ tiêu (yyyy-mm-dd). */
+  target?: number | null; target_due?: string | null;
+};
 export type TypeColor = "cyan" | "violet" | "emerald" | "amber" | "rose" | "fuchsia" | "sky" | "lime";
 
 export type MailItem = {
@@ -64,13 +71,26 @@ export type Inbox = { token: string; auto_create: boolean; last_received_at: str
 
 const COLS = "id, kind, title, notes, starts_at, ends_at, all_day, location, priority, done_at, source, mail_id, created_at";
 const COLS_23 = `${COLS}, type_id, status, in_report`;
+const COLS_48 = `${COLS_23}, repeat`;
 
 /** Database đã chạy file 0023 chưa (đoán từ lần đọc gần nhất). */
 let has23: boolean | null = null;
 export const hasReportColumns = () => has23 !== false;
+/** Database đã chạy file 0048 (việc lặp lại) chưa. */
+let has48: boolean | null = null;
+export const hasRepeat = () => has48 === true;
 
-/** Đọc bằng cột mới; database chưa chạy 0023 thì đọc cột cũ và suy ra trạng thái. */
+/** Đọc bằng cột mới; database chưa chạy 0048 / 0023 thì lùi dần về cột cũ và suy ra trạng thái. */
 async function selectItems(build: (cols: string) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>): Promise<MyItem[]> {
+  if (has48 !== false && has23 !== false) {
+    const r = await build(COLS_48);
+    if (!r.error) {
+      has48 = has23 = true;
+      return ((r.data ?? []) as MyItem[]).map((i) => ({ ...i, repeat: parseRepeat(i.repeat) }));
+    }
+    if (!isMissingObject(r.error)) throw r.error;
+    has48 = false;
+  }
   if (has23 !== false) {
     const r = await build(COLS_23);
     if (!r.error) {
@@ -166,6 +186,18 @@ export async function fetchItem(id: string): Promise<MyItem | null> {
   return rows[0] ?? null;
 }
 
+/** Nhân bản một việc / sự kiện (chưa xong, cùng hạn, cùng danh mục, cách lặp). */
+export async function duplicateItem(it: MyItem) {
+  const { error } = await sb().from("my_items").insert({
+    kind: it.kind, title: `${it.title} (bản sao)`.slice(0, 300), notes: it.notes, starts_at: it.starts_at, ends_at: it.ends_at,
+    all_day: it.all_day, location: it.location, priority: it.priority, source: "manual",
+    ...(it.type_id ? { type_id: it.type_id } : {}),
+    ...(it.in_report ? { in_report: true } : {}),
+    ...(it.repeat && has48 ? { repeat: it.repeat } : {}),
+  });
+  if (error) throw error;
+}
+
 export async function deleteItem(id: string) {
   const { error } = await sb().from("my_items").delete().eq("id", id);
   if (error) throw error;
@@ -231,7 +263,7 @@ export async function calendarCronOn(): Promise<boolean> {
 export async function fetchTypes(): Promise<ItemType[]> {
   const cols = "id, name, color, in_report, sort_order";
   // 0026 (hidden) → 0025 (parent_id) → 0023: thử lần lượt, database chưa chạy file mới vẫn dùng được.
-  for (const [extra, v] of [[", parent_id, hidden", 26], [", parent_id", 25], ["", 23]] as const) {
+  for (const [extra, v] of [[", parent_id, hidden, target, target_due", 49], [", parent_id, hidden", 26], [", parent_id", 25], ["", 23]] as const) {
     const r = await sb().from("my_item_types").select(`${cols}${extra}`).order("sort_order").order("name");
     if (r.error && isMissingObject(r.error)) continue;
     if (r.error) throw r.error;
@@ -246,6 +278,8 @@ export async function saveType(t: Partial<ItemType> & { name: string }) {
   const row: Record<string, unknown> = { name: t.name.trim().slice(0, 60), color: t.color ?? "cyan", in_report: !!t.in_report, sort_order: t.sort_order ?? 0 };
   if (t.parent_id !== undefined) row.parent_id = t.parent_id;
   if (t.hidden !== undefined && typesVersion >= 26) row.hidden = t.hidden;
+  if (t.target !== undefined && typesVersion >= 49) row.target = t.target;
+  if (t.target_due !== undefined && typesVersion >= 49) row.target_due = t.target_due;
   const q = t.id ? sb().from("my_item_types").update(row).eq("id", t.id) : sb().from("my_item_types").insert(row);
   const { error } = await q;
   if (error) throw error;
@@ -279,6 +313,7 @@ export async function deleteType(id: string) {
 /** Phiên bản bảng danh mục: 25 trở lên mới có mục con, 26 mới có nhiều cấp và ẩn. */
 let typesVersion = -1;
 export const hasSubtypes = () => typesVersion === -1 || typesVersion >= 25;
+export const hasTargets = () => typesVersion === -1 || typesVersion >= 49;
 export const hasDeepTypes = () => typesVersion === -1 || typesVersion >= 26;
 
 /** Tên đầy đủ: "Nghiên cứu › Bài báo › Hội thảo". */
@@ -335,5 +370,39 @@ export async function setDeptTaskStatus(id: string, status: MyDeptTask["status"]
 
 export async function setDeptTaskReport(id: string, on: boolean) {
   const { error } = await sb().rpc("dept_task_set_report", { p_task: id, p_on: on });
+  if (error) throw error;
+}
+
+// ===== Tiến độ theo danh mục + chỉ tiêu (0049) =====
+/** Ghi một lần cho chỉ tiêu (vd một hội thảo). Ngày giờ tuỳ chọn: có ngày thì việc hiện lên Thời khoá biểu.
+ *  done = đã dự (tính vào chỉ tiêu); chưa dự (đăng ký trước) thì tick sau. Trả về việc mới để gắn minh chứng. */
+export async function addGoalEntry(d: { type_id: string; title: string; starts_at: string | null; all_day: boolean; done: boolean; notes?: string | null; in_report?: boolean }): Promise<MyItem> {
+  const { data, error } = await sb().from("my_items").insert({
+    kind: "task", title: d.title.trim().slice(0, 300), notes: d.notes?.trim() || null, starts_at: d.starts_at,
+    all_day: d.all_day, priority: "normal", source: "manual", type_id: d.type_id, status: d.done ? "done" : "todo", in_report: !!d.in_report,
+  }).select(COLS_23).single();
+  if (error) throw error;
+  return { ...(data as unknown as MyItem), repeat: null };
+}
+
+/** Thêm việc ngay trong thẻ hạng mục (Theo dự án). */
+export async function addTaskIn(d: { type_id: string; title: string; starts_at: string | null; all_day: boolean; priority: MyItem["priority"]; location: string | null; in_report?: boolean }) {
+  const { error } = await sb().from("my_items").insert({
+    kind: "task", title: d.title.trim().slice(0, 300), starts_at: d.starts_at, all_day: d.all_day, priority: d.priority,
+    location: d.location, source: "manual", type_id: d.type_id, ...(d.in_report ? { in_report: true } : {}),
+  });
+  if (error) throw error;
+}
+
+/** Mọi việc (cả đã xong lâu) của các danh mục này, cho xem Theo dự án. */
+export async function fetchItemsOfTypes(typeIds: string[]): Promise<MyItem[]> {
+  if (!typeIds.length) return [];
+  return selectItems((cols) => sb().from("my_items").select(cols).eq("kind", "task").in("type_id", typeIds)
+    .order("starts_at", { ascending: true, nullsFirst: false }).limit(1000));
+}
+
+/** Chuyển mọi việc của một danh mục sang danh mục khác (xoá / gộp danh mục ở xem Theo dự án). to = null: chưa có danh mục. */
+export async function moveItemsType(from: string, to: string | null) {
+  const { error } = await sb().from("my_items").update({ type_id: to }).eq("type_id", from);
   if (error) throw error;
 }

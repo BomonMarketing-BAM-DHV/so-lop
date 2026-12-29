@@ -123,7 +123,7 @@ export function SyllabusAiDialog({ classId, sessions, onClose, onSaved }: { clas
                 ))}
               </section>
             )}
-            {(nS > 0 || nA > 0) && <Notice>Bài tập mới ở trạng thái <b>chưa công bố</b>: sinh viên chưa thấy cho tới khi thầy cô bấm Công bố. Bài chưa có điểm không ảnh hưởng điểm giữa kỳ.</Notice>}
+            {(nS > 0 || nA > 0) && <Notice>Bài tập mới ở trạng thái <b>chưa công bố</b>: sinh viên chưa thấy cho tới khi thầy cô bấm Công bố. Bài chưa có điểm không ảnh hưởng điểm quá trình.</Notice>}
           </>
         )}
         <ErrorText>{err}</ErrorText>

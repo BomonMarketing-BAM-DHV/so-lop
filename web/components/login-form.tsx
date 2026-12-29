@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
-import { Presentation, Sparkles } from "lucide-react";
+import { CalendarClock, ClipboardCheck, Presentation, QrCode, Sparkles, Table2 } from "lucide-react";
 import { MotionLanding } from "./motion-landing";
 import { Button, Card, cx, ErrorText, Field, Input, Notice } from "./ui";
 
@@ -17,7 +17,24 @@ export function LoginForm() {
       label="Trang giảng viên"
       icon={Presentation}
       homeHref="/"
+      eyebrow="Sổ lớp của bộ môn · dành cho giảng viên"
       headline={"Chào thầy cô,\nlớp đã sẵn sàng."}
+      features={["Điểm danh bằng mã QR", "Bảng điểm nhập như Excel", "Thời khoá biểu tuần / tháng", "Báo nghỉ, dạy bù bằng AI", "Giao bài, chấm bài", "Việc bộ môn, hạn chót", "Cổng sinh viên bằng MSSV", "Nhắc việc trên điện thoại"]}
+      previews={[
+        { icon: QrCode, title: "Điểm danh buổi 9", value: "42 / 45 có mặt", pct: 93 },
+        { icon: CalendarClock, title: "Hạn nộp điểm", value: "Còn 6 ngày" },
+      ]}
+      showcase={{
+        eyebrow: "Bên trong sổ lớp",
+        title: "Mọi việc của một buổi dạy,\ntrên một màn hình.",
+        image: { src: "/landing/so-lop-tong-quan.webp", small: "/landing/so-lop-tong-quan-720.webp", alt: "Trang Tổng quan của sổ lớp: buổi dạy tiếp theo, lịch hôm nay, việc tồn và hạn chót (dữ liệu mẫu)" },
+        points: [
+          { icon: QrCode, title: "Điểm danh trong một phút", text: "Chiếu mã QR, sinh viên quét bằng điện thoại, sĩ số cập nhật ngay trên màn hình." },
+          { icon: Table2, title: "Bảng điểm như Excel", text: "Gõ điểm, dán cả cột từ Excel, công thức điểm tổng kết tự tính theo đề cương." },
+          { icon: ClipboardCheck, title: "Lịch dạy và việc tự nhắc", text: "Thời khoá biểu, báo nghỉ dạy bù, hạn nộp điểm và việc bộ môn nằm chung một chỗ." },
+        ],
+        cta: "Vào trang giảng viên",
+      }}
       description={
         <>
           Điểm danh, nhập điểm, giao bài và theo dõi lịch dạy, việc của bộ môn ở cùng một chỗ.
@@ -35,7 +52,7 @@ export function LoginForm() {
       initialMode="login"
       focusId={EMAIL_INPUT_ID}
       card={(mode, setMode) => (
-        <LoginCard className="w-full max-w-md shadow-[0_30px_80px_rgba(0,0,0,0.45)] ring-1 ring-[#fff]/10" title="Vào trang giảng viên" mode={mode} onModeChange={setMode} />
+        <LoginCard className="landing-glass w-full max-w-md shadow-[0_30px_80px_rgba(0,0,0,0.45)]" title="Vào trang giảng viên" mode={mode} onModeChange={setMode} />
       )}
     />
   );

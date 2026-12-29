@@ -89,7 +89,7 @@ export async function exportWholeClass(cls: ClassRow, enrollments: Enrollment[])
 
   const g = new Map(grades.map((x) => [x.enrollment_id, x]));
   sheet(XLSX, wb, "Điểm", [
-    ["STT", "MSSV", "Họ tên", "Có mặt", "Vắng P", "Vắng KP", "TX", "TT", "BT", "GK", "CK", "Chuyên cần"],
+    ["STT", "MSSV", "Họ tên", "Có mặt", "Vắng P", "Vắng KP", "TX", "TT", "BT", "Điểm QT", "Điểm CK", "Chuyên cần"],
     ...roster.map((e, i) => {
       const r = g.get(e.id);
       return [i + 1, e.students.student_code, e.students.full_name, r?.present_n ?? null, r?.absent_ok ?? null, r?.absent_ko ?? null,

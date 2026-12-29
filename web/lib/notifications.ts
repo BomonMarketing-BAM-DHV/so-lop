@@ -1,4 +1,5 @@
 // Trung tâm thông báo (bảng notifications, 0011). Không gửi email.
+import { ensureReminderDaily } from "./report-reminder";
 import { sb } from "./supabase/client";
 
 export type NotifKind = "task" | "task_due" | "event" | "outlook" | "teaching" | "deadline" | "qa" | "evidence" | "class";
@@ -33,6 +34,7 @@ export async function fetchNotifications(limit = 60): Promise<Notif[]> {
 
 /** Tạo nhắc "trong 24 giờ tới" cho tôi (chưa có hàm thì bỏ qua). */
 export async function refreshReminders(): Promise<void> {
+  await ensureReminderDaily(); // việc "Nộp báo cáo công tác tháng" (nếu đã bật ở Báo cáo tháng)
   await Promise.all([sb().rpc("refresh_my_reminders"), sb().rpc("refresh_grade_reminders"), sb().rpc("refresh_item_reminders")]);
 }
 
