@@ -2952,6 +2952,80 @@ describe("0054: các nhóm nhận xét và chấm điểm nhóm thuyết trình"
     expect(await as(s2, `select * from group_review_state($1)`, [C])).toHaveLength(0);
     await as(T1, `delete from group_reviews where class_id = $1`, [C]);
     expect(await as(T1, `select count(*)::int n from group_reviews where class_id = $1`, [C])).toEqual([{ n: 0 }]);
-    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 54 }]);
+    expect((await as<{ v: number }>(T1, `select app_schema_version() v`))[0].v).toBeGreaterThanOrEqual(54);
+  });
+});
+
+describe("0055: nộp bài thuyết trình nhóm, cả lớp xem, hạn 3 ngày trước buổi", () => {
+  let C = "";
+  const G: string[] = [];
+  const uid = async (mssv: string) => (await db.query<{ id: string }>(`select id from profiles where student_code = $1`, [mssv])).rows[0].id;
+  const roster = Array.from({ length: 3 }, (_, i) => ({ mssv: `NB5500${i + 1}`, ho_ten: `Bạn Nộp ${i + 1}` }));
+  const key = (g: string, f: string) => `tt/${C}/${g}/ab12_${f}`;
+  beforeAll(async () => {
+    await db.exec(sql("0055_nop_bai_thuyet_trinh.sql"));
+    await db.exec(sql("0055_nop_bai_thuyet_trinh.sql")); // chạy lại vẫn an toàn
+    const sem = (await as<{ id: string }>(T1, `select ensure_semester('2026-2027 HK55') id`))[0].id;
+    C = (await as<{ id: string }>(T1, `select create_class($1, 'NB550', 'Nộp bài TT', 'NB5501', null, null, 5::smallint) id`, [sem]))[0].id;
+    await as(T1, `select * from import_roster($1, $2)`, [C, JSON.stringify(roster)]);
+    for (const r of roster) await as(null, `select activate_student($1, $2, 'matkhau1')`, [r.mssv, r.ho_ten]);
+    await as(T1, `update sessions set date = case no when 2 then current_date + 10 else null end where class_id = $1`, [C]);
+    await as(T1, `insert into class_groups (class_id, kind, name, topic, present_session) values ($1, 'TT', 'Nhóm 1', 'Vinamilk', 2), ($1, 'TT', 'Nhóm 2', 'Biti''s', 3)`, [C]);
+    G.push(...(await as<{ id: string }>(T1, `select id from class_groups where class_id = $1 order by name`, [C])).map((r) => r.id));
+    // bạn 1 → Nhóm 1, bạn 2 → Nhóm 2, bạn 3 chưa có nhóm
+    await as(T1, `update enrollments e set tt_group_id = case s.student_code when 'NB55001' then $2::uuid when 'NB55002' then $3::uuid else null end
+      from students s where s.id = e.student_id and e.class_id = $1`, [C, G[0], G[1]]);
+  });
+
+  it("hạn = 23:59 giờ VN của ngày thuyết trình − 3 ngày; chưa có ngày thì chưa có hạn", async () => {
+    const rows = await as<{ group_name: string; due: string | null }>(T1,
+      `select group_name, to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') due from class_decks($1)`, [C]);
+    const want = (await db.query<{ d: string }>(`select to_char(current_date + 7, 'YYYY-MM-DD') || ' 23:59' d`)).rows[0].d;
+    expect(rows).toEqual([{ group_name: "Nhóm 1", due: want }, { group_name: "Nhóm 2", due: null }]);
+  });
+
+  it("Cổng đóng thì sinh viên chưa nộp được; mở rồi chỉ nộp cho nhóm mình, đúng đuôi file", async () => {
+    const [s1, s2, s3] = [await uid("NB55001"), await uid("NB55002"), await uid("NB55003")];
+    const f1 = JSON.stringify([{ path: key(G[0], "slide.pptx"), name: "slide.pptx", size: 10, store: "r2" }]);
+    await expect(as(s1, `select save_group_deck($1, $2, null)`, [G[0], f1])).rejects.toThrow(/đang đóng/);
+    await as(T1, `update classes set portal = portal || '{"open":true}' where id = $1`, [C]);
+    expect(await as(s1, `select r2_check('write', $1, 1000) n`, [key(G[0], "slide.pptx")])).toEqual([{ n: 52428800 }]);
+    await expect(as(s1, `select r2_check('write', $1, 1000)`, [key(G[0], "virus.exe")])).rejects.toThrow(/chỉ nhận file/);
+    await expect(as(s2, `select r2_check('write', $1, 1000)`, [key(G[0], "slide.pptx")])).rejects.toThrow(/Không có quyền/);
+    await expect(as(s2, `select save_group_deck($1, $2, null)`, [G[0], f1])).rejects.toThrow(/nhóm mình/);
+    await expect(as(s3, `select save_group_deck($1, $2, null)`, [G[0], f1])).rejects.toThrow(/nhóm mình/);
+    await expect(as(s2, `select save_group_deck($1, $2, null)`, [G[1], f1])).rejects.toThrow(/không đúng chỗ/);
+    await expect(as(s2, `select save_group_deck($1, '[]', 'javascript:alert(1)')`, [G[1]])).rejects.toThrow(/http/);
+    await as(s1, `select save_group_deck($1, $2, null)`, [G[0], f1]);
+    await as(s2, `select save_group_deck($1, '[]', 'https://www.canva.com/design/abc/view')`, [G[1]]);
+  });
+
+  it("cả lớp thấy bài của mọi nhóm và mở được file; người lạ, giảng viên khác không thấy", async () => {
+    const [s2, s3] = [await uid("NB55002"), await uid("NB55003")];
+    const rows = await as<{ group_name: string; url: string | null; n: number; mine: boolean; late: boolean; by: string }>(s2,
+      `select group_name, url, jsonb_array_length(files) n, mine, late, submitted_by_name by from class_decks($1)`, [C]);
+    expect(rows).toEqual([
+      { group_name: "Nhóm 1", url: null, n: 1, mine: false, late: false, by: "Bạn Nộp 1" },
+      { group_name: "Nhóm 2", url: "https://www.canva.com/design/abc/view", n: 0, mine: true, late: false, by: "Bạn Nộp 2" },
+    ]);
+    expect(await as(s3, `select r2_check('read', $1) n`, [key(G[0], "slide.pptx")])).toEqual([{ n: 0 }]);
+    await expect(as(s3, `select r2_check('read', $1)`, [key(G[0], "khac.pptx")])).rejects.toThrow(/Không có quyền/);
+    await expect(as(X, `select r2_check('read', $1)`, [key(G[0], "slide.pptx")])).rejects.toThrow(/Không có quyền/);
+    expect(await as(X, `select * from class_decks($1)`, [C])).toHaveLength(0);
+    expect(await as(T2, `select * from class_decks($1)`, [C])).toHaveLength(0);
+    expect(await as(s2, `select * from group_decks`)).toHaveLength(0);
+  });
+
+  it("nộp lần đầu sau hạn thì ghi Nộp trễ; sửa sau không đổi lần đầu; bỏ hết file và link thì xoá bài; phiên bản 55", async () => {
+    const s1 = await uid("NB55001");
+    await db.query(`update group_decks set first_at = deck_due_at(group_id) + interval '1 minute' where group_id = $1`, [G[0]]);
+    expect(await as(T1, `select late from class_decks($1) where group_id = $2`, [C, G[0]])).toEqual([{ late: true }]);
+    await db.query(`update group_decks set first_at = deck_due_at(group_id) - interval '1 minute' where group_id = $1`, [G[0]]);
+    const f2 = JSON.stringify([{ path: key(G[0], "slide.pdf"), name: "slide.pdf", size: 9, store: "supabase" }]);
+    await as(s1, `select save_group_deck($1, $2, null)`, [G[0], f2]);
+    expect(await as(T1, `select late, files->0->>'name' f from class_decks($1) where group_id = $2`, [C, G[0]])).toEqual([{ late: false, f: "slide.pdf" }]);
+    await as(T1, `select save_group_deck($1, '[]', '')`, [G[0]]);
+    expect(await as(T1, `select count(*)::int n from group_decks where group_id = $1`, [G[0]])).toEqual([{ n: 0 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 55 }]);
   });
 });

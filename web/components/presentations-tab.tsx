@@ -2,6 +2,7 @@
 // Tab "Thuyết trình" của lớp (24/12/2026, thầy Kiên yêu cầu): bảng đề tài, mỗi dòng chọn Buổi và Nhóm,
 // điểm nhóm; mở "Chi tiết" để xem hướng dẫn, thành viên, ghi nhận xét. Dữ liệu là `class_groups` sẵn có
 // (topic, present_session, score, comment, detail.guide / detail.no), không cần SQL mới.
+// 0055: khung "Bài thuyết trình các nhóm nộp" (group-deck-panel.tsx) dưới phần các nhóm chấm nhau.
 // - Dòng NHÓM: tên "Nhóm N" hoặc đang có sinh viên. Không bao giờ đổi tên / xoá dòng nhóm ở đây, để sinh viên
 //   (kể cả bạn tự chọn nhóm ở Cổng) giữ nguyên nhóm của mình.
 // - Dòng ĐỀ TÀI chưa có nhóm: tên "Đề tài k", không có sinh viên.
@@ -15,6 +16,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, Enrollment, GroupKind } from "@/lib/types";
 import { parseNum } from "./grade-cells";
+import { GroupDeckPanel } from "./group-deck-panel";
 import { GroupReviewPanel } from "./group-review-panel";
 import { hasContent, isTeam as isTeamRow, planAdd, planPick, planRemove, teamRows, topicRows, type Op, type PRow } from "@/lib/presentations";
 import { Button, Card, cx, ErrorText, Input, Notice, Select, Spinner, Textarea } from "./ui";
@@ -181,6 +183,7 @@ export function PresentationsTab({ cls, enrollments, onChanged, onPortal, db = s
       <ErrorText>{err}</ErrorText>
 
       {kind === "TT" && <GroupReviewPanel cls={cls} groups={groups} memberCount={memberCount} onPortal={onPortal} onScore={(g, score) => save(g, { score })} />}
+      {kind === "TT" && db === sb && <GroupDeckPanel cls={cls} memberCount={memberCount} version={groups.length + groups.reduce((n, g) => n + (g.present_session ?? 0), 0)} />}
 
       {list.length === 0 ? (
         <Card className="flex flex-col items-center gap-2 px-4 py-8 text-center">

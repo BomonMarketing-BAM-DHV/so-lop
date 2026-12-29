@@ -98,7 +98,7 @@ const READ_RPC = new Set([
   "is_teacher", "hoc_ghep_list", "evidence_tag_names", "grade_due_date", "class_transfer_targets", "admin_lecturers",
   "admin_pending_invites", "admin_department_storage", "admin_push_status", "calendar_export_items", "calendar_cron_status",
   "app_schema_version", "qa_list", "qa_my_channels", "qa_tickets", "qa_kb", "peer_summary", "sub_session_roster",
-  "refresh_my_reminders", "refresh_grade_reminders", "refresh_item_reminders",
+  "refresh_my_reminders", "refresh_grade_reminders", "refresh_item_reminders", "class_decks", "deck_due_at",
 ]);
 
 /** true nếu yêu cầu này có thể đã ghi dữ liệu (cần xoá bộ nhớ). Chỉ xét REST của database. */
