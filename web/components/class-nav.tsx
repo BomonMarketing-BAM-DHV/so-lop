@@ -34,6 +34,7 @@ export function ClassNav({ items, active, onGroup, onSelect, onCustomize, groupB
               key={g.key}
               type="button"
               onClick={() => onGroup(g.key)}
+              data-class-group={g.key}
               aria-current={on ? "page" : undefined}
               title={g.hint}
               className={cx(

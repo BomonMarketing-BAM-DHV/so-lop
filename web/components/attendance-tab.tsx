@@ -162,6 +162,18 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
     } else onChanged();
   }
 
+  /** Điểm danh tay bằng bàn phím (01/01/2027): C có mặt, V vắng, X bỏ ghi, rồi tự xuống bạn kế tiếp; ↑ ↓ / J K chọn bạn. */
+  function rowKey(ev: React.KeyboardEvent<HTMLTableRowElement>, en: Enrollment) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const row = ev.currentTarget;
+    const move = (d: 1 | -1) => ((d > 0 ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null)?.focus();
+    const k = ev.key.toLowerCase();
+    if (k === "arrowdown" || k === "j") { ev.preventDefault(); move(1); }
+    else if (k === "arrowup" || k === "k") { ev.preventDefault(); move(-1); }
+    else if (k === "c") { ev.preventDefault(); mark([en], true); move(1); }
+    else if (k === "v") { ev.preventDefault(); mark([en], false); move(1); }
+    else if (k === "x" || k === "delete" || k === "backspace") { ev.preventDefault(); mark([en], null); move(1); }
+  }
   async function saveSession(patch: Partial<SessionRow>) {
     if (!session) return;
     const before = sessions;
@@ -291,6 +303,11 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
             {shown.length === 0 && <li className="p-6 text-center text-sm text-slate-400">{enrollments.length ? (onlyUnmarked ? "Đã điểm danh hết." : "Không tìm thấy.") : "Lớp chưa có sinh viên."}</li>}
           </ul>
 
+          <p className="hidden text-xs text-slate-400 sm:block">
+            Điểm danh bằng bàn phím: bấm vào một dòng (hoặc Tab), rồi <kbd className="rounded border border-white/20 px-1">C</kbd> có mặt ·{" "}
+            <kbd className="rounded border border-white/20 px-1">V</kbd> vắng · <kbd className="rounded border border-white/20 px-1">X</kbd> bỏ ghi, tự xuống bạn kế tiếp;{" "}
+            <kbd className="rounded border border-white/20 px-1">↑</kbd> <kbd className="rounded border border-white/20 px-1">↓</kbd> để chọn bạn.
+          </p>
           <Card dense className="hidden overflow-hidden sm:block">
             <div className="max-h-[65dvh] overflow-auto">
               <table className="w-full text-sm">
@@ -308,7 +325,9 @@ function SimpleAttendance({ cls, enrollments, onChanged, onPortal }: {
                     const m = marks.get(`${session.id}|${e.id}`);
                     const abs = absences.get(e.id) ?? 0;
                     return (
-                      <tr key={e.id} className="border-t border-white/[0.06]">
+                      <tr key={e.id} tabIndex={0} aria-label={`${e.students.full_name}: ${m ? (m.present ? "có mặt" : "vắng") : "chưa điểm danh"}`}
+                        onKeyDown={(ev) => rowKey(ev, e)}
+                        className="border-t border-white/[0.06] outline-none transition-colors focus:bg-[var(--accent-soft)] focus:shadow-[inset_3px_0_0_var(--accent)]">
                         <td className="px-3 py-1 text-slate-400 tabular-nums">{i + 1}</td>
                         <td className="px-3 py-1 font-mono text-xs">{e.students.student_code}</td>
                         <td className="px-3 py-1">{e.students.full_name}</td>

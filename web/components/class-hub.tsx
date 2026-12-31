@@ -23,6 +23,7 @@ import { Button, Card, cx, ErrorText, LoadError, Select } from "./ui";
 import { CoverArt, CoverButton } from "./ui/cover";
 import { CountUp, DUR, EASE, rise, useMotionLevel } from "./ui/motion";
 import { useCallName } from "./auth";
+import { Kbd } from "./hotkeys";
 
 // Hộp thoại chỉ tải khi bấm (tạo lớp kéo theo nhập danh sách, đọc file bằng AI, chọn môn: ≈ 38 KB gzip), trang Lớp học mở nhanh hơn
 const CreateClassDialog = dynamic(() => import("./create-class-dialog").then((m) => m.CreateClassDialog));
@@ -487,8 +488,8 @@ export function HubActions({ showProgress, hasClasses, demoBusy, onProgress, onD
   const btn = "min-h-11 w-full sm:w-auto md:min-h-10";
   return (
     <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-      <Button onClick={onCreate} className={cx(btn, "sm:order-last")}>
-        <Plus size={16} /> Tạo lớp mới
+      <Button onClick={onCreate} className={cx(btn, "sm:order-last")} data-hotkey="n">
+        <Plus size={16} /> Tạo lớp mới<Kbd k="N" />
       </Button>
       <Link href="/len-lop" className={cx(btn, "inline-flex items-center justify-center gap-2 rounded-xl bg-white/[0.06] px-3 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/15 hover:bg-white/10")}>
         <Presentation size={16} aria-hidden /> Lên lớp hôm nay
