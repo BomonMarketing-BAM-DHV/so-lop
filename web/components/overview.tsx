@@ -526,7 +526,7 @@ function TodayTimeline({ items, now, next, today }: { items: AgendaItem[] | null
                 state === "done" && "opacity-70",
               )}
             >
-              <span className="w-[5.5rem] shrink-0 font-medium text-[#0f766e] tabular-nums sm:w-24">{timeOf(s)}</span>
+              <span className="w-[5.5rem] shrink-0 font-medium text-[#0f766e] tabular-nums sm:w-24">{timeOf(s) || <span className="text-xs font-normal text-[var(--ink-3)]">Chưa có giờ</span>}</span>
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 block text-[15px] leading-snug font-semibold break-words text-[var(--ink)] sm:line-clamp-1">{s.course_name || s.section_code}</span>
                 <span className="block truncate text-xs text-[var(--ink-2)]">

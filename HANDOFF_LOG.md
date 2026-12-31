@@ -2,6 +2,11 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-31 (đêm) · Claude B — Rà giao diện Sáng / Tối / Neon (không có SQL)
+- Thầy Kiên đi ngủ, giao rà front-end. Dựng Supabase local (Docker) + Playwright (ảnh Docker `mcr.microsoft.com/playwright`), chụp 10 trang × 3 giao diện × 2 khổ, đo tràn ngang và chữ tương phản thấp.
+- Sửa: nút chính giao diện Tối khó đọc; chữ xanh ngọc đậm trên nền tối; Neon còn sót xanh ngọc (logo, tab đang chọn, Chiếu QR, viền); ô "Lịch dạy hôm nay" buổi chưa có giờ hiện "Chưa có giờ".
+- Thử báo nghỉ → tin bảng tin (Thầy Mẫu…), xếp bù sửa tin, huỷ gỡ tin: đúng trên Supabase local.
+
 ## 2026-12-31 (trưa) · Claude B — Báo nghỉ tự đăng lên Bảng tin lớp (0057)
 - Thầy Kiên: "chỗ báo nghỉ á, lúc nào báo nghỉ thì tự động gửi lên bảng tin cho các lớp nha".
 - `0057_bao_nghi_bang_tin.sql` + `nang-cap/2026-12-31-bao-nghi-bang-tin.sql`, **đã chạy trên Supabase thật**. Mọi đường báo nghỉ (tay, AI, Thời khoá biểu) đều qua `session_move_apply` nên trigger phủ hết. Không ghi lý do (có thể là việc riêng).

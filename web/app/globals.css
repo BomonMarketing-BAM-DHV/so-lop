@@ -1169,3 +1169,31 @@ html[data-skin="neon"] :has(> .spot) { perspective: 1100px; }
 /* Ô Hôm nay của Tổng quan: tên người dùng tô tím → xanh lơ */
 html[data-skin="neon"] .hero-name { background-image: linear-gradient(90deg, #d2bbff, #89ceff); }
 html[data-skin="neon"] dialog::backdrop { background: rgb(8 8 20 / 0.65); }
+
+/* =====================================================================
+   Rà giao diện đêm 31/12/2026 (chụp từng trang ở Sáng / Tối / Neon, máy tính + iPhone):
+   - Tối: nút chính nền xanh ngọc sáng chữ trắng chỉ đạt tương phản 1,9 → chữ đậm màu.
+   - Tối + Neon: chữ xanh ngọc đậm viết cứng (#0f766e) mờ trên nền tối → dùng màu nhấn của giao diện.
+   - Neon: các khối / viền / nút xanh ngọc viết cứng (logo, tab đang chọn, "Chiếu QR"…) đổi sang tím neon cho đồng bộ.
+   Dùng [class~="…"] (đúng một lớp Tailwind) để không phải sửa từng component.
+   ===================================================================== */
+html[data-theme="dark"]:not([data-skin]) .bg-\[var\(--accent\)\] { color: #042f2e; }
+html[data-theme="dark"]:not([data-skin]) .bg-\[var\(--accent\)\] :is(svg, span) { color: inherit; }
+html[data-theme="dark"] :is([class~="text-[#0f766e]"], [class~="text-[#115e59]"]) { color: var(--accent); }
+html[data-theme="dark"] [class~="hover:text-[#0f766e]"]:hover { color: var(--accent); }
+
+html[data-skin="neon"] :is([class~="bg-[#0f766e]"], [class~="bg-[#14b8a6]"]) {
+  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 70%, #5b21b6 100%);
+  box-shadow: 0 0 0 1px rgb(210 187 255 / 0.25) inset, 0 8px 22px -10px rgb(124 58 237 / 0.85);
+}
+html[data-skin="neon"] [class~="hover:bg-[#115e59]"]:hover { filter: brightness(1.12); }
+html[data-skin="neon"] :is([class~="bg-[#0f766e]/10"], [class~="bg-[#0f766e]/[0.06]"], [class~="bg-[#0f766e]/[0.07]"]) { background-color: var(--accent-soft); }
+html[data-skin="neon"] :is([class~="border-[#0f766e]"], [class~="border-[#0f766e]/40"], [class~="border-[#0f766e]/50"], [class~="border-[#0f766e]/60"]) { border-color: rgb(183 148 255 / 0.55); }
+html[data-skin="neon"] :is([class~="ring-[#0f766e]/30"], [class~="ring-[#0f766e]/40"], [class~="ring-[#0f766e]/60"], [class~="ring-[#0f766e]/70"]) { --tw-ring-color: rgb(183 148 255 / 0.55); }
+html[data-skin="neon"] :is([class~="hover:border-[#0f766e]/40"], [class~="hover:border-[#0f766e]/50"], [class~="hover:border-[#0f766e]/55"], [class~="hover:border-[#0f766e]/60"]):hover { border-color: rgb(183 148 255 / 0.55); }
+html[data-skin="neon"] :is([class~="hover:bg-[#0f766e]/[0.04]"], [class~="hover:bg-[#0f766e]/[0.05]"], [class~="hover:bg-[#0f766e]/[0.06]"], [class~="hover:bg-[#0f766e]/[0.07]"]):hover { background-color: var(--accent-soft); }
+html[data-skin="neon"] [class~="hover:ring-[#0f766e]/40"]:hover { --tw-ring-color: rgb(183 148 255 / 0.5); }
+html[data-skin="neon"] .scroll-progress { background: linear-gradient(90deg, #7c3aed, #b794ff, #89ceff); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-theme="dark"] .lift:hover { border-color: var(--accent-ring); }
+}
