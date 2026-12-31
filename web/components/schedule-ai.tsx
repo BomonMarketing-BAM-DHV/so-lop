@@ -132,7 +132,8 @@ export function ScheduleAiDialog({ onClose, onDone }: { onClose: () => void; onD
         {saved && (
           <div className="space-y-2">
             <Notice>
-              Đã lưu. Thời khoá biểu, Dashboard và lịch đã xuất sang Google / iPhone / Outlook tự cập nhật (app lịch ngoài có thể chậm vài giờ).{" "}
+              Đã lưu. Thời khoá biểu, Dashboard và lịch đã xuất sang Google / iPhone / Outlook tự cập nhật (app lịch ngoài có thể chậm vài giờ).
+              Buổi nghỉ đã tự đăng lên Bảng tin của lớp; nút dưới đây chỉ để soạn tin gửi nhóm Zalo.{" "}
               <Link href="/lich/nghi-bu" className="underline">Xem, sửa ở Lịch nghỉ / bù</Link>
             </Notice>
             <div className="flex flex-wrap gap-2">

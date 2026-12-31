@@ -89,6 +89,7 @@ export function NghiBu() {
         <ScheduleAiButton onDone={load} />
         <Link href="/lich" className="ml-auto text-sm text-cyan-300 hover:underline">← Thời khoá biểu</Link>
       </div>
+      <p className="text-xs text-slate-400">Mỗi buổi báo nghỉ tự có một tin trên Bảng tin của lớp đó (Cổng sinh viên): xếp hoặc đổi lịch bù thì tin tự sửa, huỷ báo nghỉ thì tin tự gỡ. Tin không ghi lý do nghỉ.</p>
       <ErrorText>{err}</ErrorText>
 
       <section className="space-y-2">
