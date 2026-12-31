@@ -54,7 +54,12 @@ export function setTheme(mode: ThemeMode) {
     mq.addEventListener("change", onSystem);
   }
   apply(mode);
+  window.dispatchEvent(new Event(THEME_EVENT)); // giao diện Neon bật / tắt lớp tương tác riêng (components/neon-fx.tsx)
 }
+
+export const THEME_EVENT = "so-lop:theme";
+/** Đang ở giao diện Neon? (đọc thẳng từ <html data-skin>, đặt trước khi vẽ trang) */
+export const isNeonNow = () => typeof document !== "undefined" && document.documentElement.dataset.skin === "neon";
 
 /** Gọi một lần khi app mở: theo dõi máy đổi sáng / tối nếu đang chọn "Theo máy". */
 export function watchSystemTheme() {

@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState, ViewTransition, type ReactNode } from "r
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
-import { getTheme, setTheme, watchSystemTheme, type ThemeMode } from "@/lib/theme";
+import { getTheme, isNeonNow, setTheme, THEME_EVENT, watchSystemTheme, type ThemeMode } from "@/lib/theme";
 import { defaultTen, initXungHo, useXungHo, xhCall } from "@/lib/xung-ho";
 import { Xh } from "./xh";
 import { useAuth } from "./auth";
@@ -107,6 +107,14 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
   useEffect(() => watchSystemTheme(), []);
   const [rail, setRail] = useRail();
   const [palette, setPalette] = useState(false);
+  // Giao diện Neon: lớp tương tác riêng (con trỏ, nghiêng thẻ, hiện dần), chỉ tải khi đang ở Neon
+  const [neon, setNeon] = useState(false);
+  useEffect(() => {
+    const on = () => setNeon(isNeonNow());
+    on();
+    window.addEventListener(THEME_EVENT, on);
+    return () => window.removeEventListener(THEME_EVENT, on);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -206,12 +214,14 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
         <ActiveBottomNav nav={nav} />
       </Suspense>
       {palette && <CommandPalette nav={nav} onClose={() => setPalette(false)} />}
+      {neon && <NeonFx />}
     </div>
   );
 }
 
 // Ô lệnh Ctrl K: chỉ tải phần mã khi mở lần đầu
 const CommandPalette = dynamic(() => import("./command-palette").then((m) => m.CommandPalette));
+const NeonFx = dynamic(() => import("./neon-fx"), { ssr: false });
 
 const RAIL_KEY = "so-lop:rail";
 /** Thanh bên thu gọn (chỉ biểu tượng) hay mở rộng; lưu trên máy. Màn hình 768–1279px luôn thu gọn. */
