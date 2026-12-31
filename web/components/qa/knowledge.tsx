@@ -6,6 +6,7 @@ import { filterFaqs } from "@/lib/qa";
 import { sb, viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, Dialog, ErrorText, Field, Input, LoadError, Notice, Spinner, Textarea } from "../ui";
 import type { QaChannel } from "./hub";
+import { XhWord } from "@/lib/xung-ho";
 
 type Faq = { id: string; question: string; answer: string; topic: string | null; published: boolean; source: string; hits: number; updated_at: string };
 type Source = { id: string; title: string; content: string; published: boolean; updated_at: string };
@@ -76,7 +77,7 @@ function Faqs({ channel }: { channel: QaChannel }) {
     const XLSX = await import("xlsx");
     const ws = XLSX.utils.aoa_to_sheet([
       ["Câu hỏi", "Trả lời", "Chủ đề"],
-      ["(Ví dụ) Em xem lịch học ở đâu?", "(Thầy/cô ghi câu trả lời theo quy định của trường)", "Lịch học"],
+      ["(Ví dụ) Em xem lịch học ở đâu?", `(${XhWord()} ghi câu trả lời theo quy định của trường)`, "Lịch học"],
     ]);
     ws["!cols"] = [{ wch: 50 }, { wch: 80 }, { wch: 18 }];
     const wb = XLSX.utils.book_new();
@@ -245,7 +246,7 @@ function SourceDialog({ channel, s, onClose, onSaved }: { channel: QaChannel; s:
     setErr("");
     try {
       const t = (await fileToText(f)).trim();
-      if (!t) return setErr("File không có chữ (có thể là ảnh scan). Thầy/cô dán nội dung vào ô bên dưới.");
+      if (!t) return setErr(`File không có chữ (có thể là ảnh scan). ${XhWord()} dán nội dung vào ô bên dưới.`);
       setContent(t.slice(0, 60000));
       if (!title) setTitle(f.name.replace(/\.[^.]+$/, ""));
       if (t.length > 60000) setErr("Tài liệu dài quá 60.000 ký tự, đã cắt bớt phần cuối. Nên tách thành nhiều tài liệu.");

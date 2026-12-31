@@ -22,6 +22,7 @@ import { TodayPanel } from "./today-panel";
 import { Button, Card, cx, ErrorText, LoadError, Select } from "./ui";
 import { CoverArt, CoverButton } from "./ui/cover";
 import { CountUp, DUR, EASE, rise, useMotionLevel } from "./ui/motion";
+import { useCallName } from "./auth";
 
 // Hộp thoại chỉ tải khi bấm (tạo lớp kéo theo nhập danh sách, đọc file bằng AI, chọn môn: ≈ 38 KB gzip), trang Lớp học mở nhanh hơn
 const CreateClassDialog = dynamic(() => import("./create-class-dialog").then((m) => m.CreateClassDialog));
@@ -58,6 +59,7 @@ async function fetchClasses(semesterId: string) {
 }
 
 export function ClassHub() {
+  const callName = useCallName();
   const router = useRouter();
   const [tree, setTree] = useState<{ years: AcademicYear[]; semesters: Semester[] } | null>(() => peek(TREE_KEY) ?? null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -239,7 +241,7 @@ export function ClassHub() {
         <div className="min-w-0 space-y-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
           {semesters.length === 0 && (
             <Card className="p-6 text-sm text-slate-300">
-              <p className="font-medium text-slate-50">Chào thầy/cô! Chưa có lớp nào.</p>
+              <p className="font-medium text-slate-50">Chào {callName || "thầy/cô"}! Chưa có lớp nào.</p>
               <p className="mt-1">
                 Bấm <b>Năm học / Học kỳ mới</b>, rồi <b>Tạo lớp mới</b>. Hoặc bấm <b>Lớp mẫu để thử</b> để xem app với dữ liệu giả.
               </p>
@@ -417,6 +419,9 @@ function HubStats({ classes, today, still }: { classes: HubClass[] | null; today
             const r = e.currentTarget.getBoundingClientRect();
             e.currentTarget.style.setProperty("--sx", `${e.clientX - r.left}px`);
             e.currentTarget.style.setProperty("--sy", `${e.clientY - r.top}px`);
+            // Nghiêng 3D theo con trỏ ở giao diện Neon (globals.css): -0,5 … 0,5
+            e.currentTarget.style.setProperty("--tx", ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
+            e.currentTarget.style.setProperty("--ty", ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
           }}
         >
           <span className="flex items-center gap-2 text-sm font-medium text-[var(--ink-2)]">

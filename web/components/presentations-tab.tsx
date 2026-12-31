@@ -20,6 +20,7 @@ import { GroupDeckPanel } from "./group-deck-panel";
 import { GroupReviewPanel } from "./group-review-panel";
 import { hasContent, isTeam as isTeamRow, planAdd, planPick, planRemove, teamRows, topicRows, type Op, type PRow } from "@/lib/presentations";
 import { Button, Card, cx, ErrorText, Input, Notice, Select, Spinner, Textarea } from "./ui";
+import { xhWord } from "@/lib/xung-ho";
 
 type PGroup = PRow;
 type Sess = { no: number; date: string | null };
@@ -172,7 +173,7 @@ export function PresentationsTab({ cls, enrollments, onChanged, onPortal, db = s
             </button>
           ))}
         </div>
-        {onPortal && <label className="ml-auto flex items-center gap-2 text-sm text-slate-300" title="Sinh viên ghi ở Cổng sinh viên → Nhóm. Không ghi đè đề tài thầy đã đặt.">
+        {onPortal && <label className="ml-auto flex items-center gap-2 text-sm text-slate-300" title={`Sinh viên ghi ở Cổng sinh viên → Nhóm. Không ghi đè đề tài ${xhWord()} đã đặt.`}>
           <input type="checkbox" className="h-4 w-4 accent-[#0f766e]" checked={!topicLock} onChange={(e) => toggleTopicLock(!e.target.checked)} />
           Nhóm tự ghi tên đề tài
         </label>}

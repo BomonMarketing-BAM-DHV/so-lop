@@ -13,6 +13,7 @@ import {
   type RosterRow, type Substitution,
 } from "@/lib/substitutes";
 import { Badge, Button, Card, cx, ErrorText, Input, Notice, Spinner } from "./ui";
+import { Xh } from "./xh";
 
 const fmtSlot = (s: Substitution) => slotText({ ...s, room: null });
 
@@ -56,7 +57,7 @@ export function DayThay() {
       {cur && <SubSessionPanel key={cur.session_id} sub={cur} onClose={() => pick(null)} onChanged={load} />}
 
       <section className="space-y-2">
-        <h2 className="flex items-center gap-2 font-semibold"><Users size={18} className="text-cyan-300" aria-hidden /> Buổi thầy/cô dạy thay</h2>
+        <h2 className="flex items-center gap-2 font-semibold"><Users size={18} className="text-cyan-300" aria-hidden /> Buổi <Xh /> dạy thay</h2>
         {!mine.length && <p className="text-sm text-slate-400">Chưa có buổi nào. Khi đồng nghiệp nhờ dạy thay, buổi đó hiện ở đây, trên Thời khoá biểu và chuông thông báo.</p>}
         <ul className="space-y-1.5">
           {mine.map((s) => (
@@ -77,7 +78,7 @@ export function DayThay() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="flex items-center gap-2 font-semibold"><ArrowLeftRight size={18} className="text-cyan-300" aria-hidden /> Buổi thầy/cô nhờ người khác dạy</h2>
+        <h2 className="flex items-center gap-2 font-semibold"><ArrowLeftRight size={18} className="text-cyan-300" aria-hidden /> Buổi <Xh /> nhờ người khác dạy</h2>
         {!out.length && <p className="text-sm text-slate-400">Chưa nhờ ai. Muốn nhờ: mở lớp → tab Buổi học → tick buổi → “Nhờ dạy thay”.</p>}
         <ul className="space-y-1.5">
           {out.map((s) => <OutRow key={s.session_id} s={s} onChanged={load} />)}

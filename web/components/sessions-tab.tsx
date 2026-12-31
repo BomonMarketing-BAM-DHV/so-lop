@@ -10,6 +10,7 @@ import { NoticeAiButton } from "./notice-ai";
 import { SyllabusAiDialog, type Sess } from "./syllabus-ai";
 import { clearSubstitute, fetchSubstitutions, personName, setSubstitute, type SubTarget, type Substitution } from "@/lib/substitutes";
 import { Button, Card, cx, ErrorText, Dialog, Field, Input, LoadError, Notice, Select, Spinner } from "./ui";
+import { xhWord } from "@/lib/xung-ho";
 
 type Row = Sess & { room: string | null; start_time: string | null; end_time: string | null; note: string | null };
 const hm = (t: string | null) => t?.slice(0, 5) ?? "";
@@ -168,7 +169,7 @@ function SubstituteDialog({ sessions, onClose, onDone }: { sessions: Row[]; onCl
         <p className="text-sm text-slate-300">
           {sessions.map((s) => `Buổi ${s.no}${s.date ? ` (${shortDate(s.date)})` : ""}`).join(", ")}
         </p>
-        <Field label="Giảng viên dạy thay" hint="Giảng viên cùng bộ môn đã có tài khoản Sổ lớp. Người dạy thay chỉ xem danh sách, điểm danh và ghi nội dung đúng các buổi này; lớp vẫn là của thầy/cô.">
+        <Field label="Giảng viên dạy thay" hint={`Giảng viên cùng bộ môn đã có tài khoản Sổ lớp. Người dạy thay chỉ xem danh sách, điểm danh và ghi nội dung đúng các buổi này; lớp vẫn là của ${xhWord()}.`}>
           <Select value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">Chọn giảng viên…</option>
             {(targets ?? []).map((t) => <option key={t.user_id} value={t.user_id}>{personName(t)}{t.full_name ? ` · ${t.email}` : ""}</option>)}

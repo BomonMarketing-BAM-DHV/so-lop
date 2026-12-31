@@ -9,6 +9,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { AiCapture } from "./ai-capture";
 import { KIND_LABEL, type AsgKind } from "./assignments-tab";
 import { Button, Dialog, ErrorText, Input, Notice, Select } from "./ui";
+import { Xh } from "./xh";
 
 export type Sess = { id: string; no: number; date: string | null; topic: string | null };
 type AiAsg = { title: string; description: string | null; kind: AsgKind; mode: "file" | "offline"; due_session_no: number | null; due_date: string | null; is_graded: boolean };
@@ -123,7 +124,7 @@ export function SyllabusAiDialog({ classId, sessions, onClose, onSaved }: { clas
                 ))}
               </section>
             )}
-            {(nS > 0 || nA > 0) && <Notice>Bài tập mới ở trạng thái <b>chưa công bố</b>: sinh viên chưa thấy cho tới khi thầy cô bấm Công bố. Bài chưa có điểm không ảnh hưởng điểm quá trình.</Notice>}
+            {(nS > 0 || nA > 0) && <Notice>Bài tập mới ở trạng thái <b>chưa công bố</b>: sinh viên chưa thấy cho tới khi <Xh /> bấm Công bố. Bài chưa có điểm không ảnh hưởng điểm quá trình.</Notice>}
           </>
         )}
         <ErrorText>{err}</ErrorText>

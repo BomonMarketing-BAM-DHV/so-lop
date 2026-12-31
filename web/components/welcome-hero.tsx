@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { dayIndex, QUOTES, saveScene, SCENES, useScenePick, type Scene, type ScenePick } from "@/lib/hero-scene";
 import { lunarLine } from "@/lib/lunar";
 import { fetchWeather, type Sky, type Weather } from "@/lib/weather";
-import { useAuth } from "./auth";
+import { useCallName } from "./auth";
 import { HeroScene, PhotoCredit } from "./hero-scene";
 
 const THU = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -43,7 +43,7 @@ const SKY_ICON: Record<Sky, LucideIcon> = { nang: Sun, may: CloudSun, "u-am": Cl
  *  nằm gọn trong màn hình đầu. children = khối "Buổi dạy tiếp theo" (overview.tsx). Chiều sâu chỉ theo con trỏ / nghiêng máy. */
 export function WelcomeTile({ today, now, className, compact, children }: { today: string; now: number; className?: string; compact?: boolean; children?: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
-  const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
+  const name = useCallName();
   const pick = useScenePick();
   const scene: Scene = (pick === "auto" ? undefined : SCENES.find((x) => x.key === pick)) ?? SCENES[dayIndex(today) % SCENES.length];
   const [weather, setWeather] = useState<Weather | null>(null);
@@ -127,7 +127,7 @@ export function WelcomeTile({ today, now, className, compact, children }: { toda
             {greetingWord(now)}
             {name ? (
               <>
-                , <span className="bg-[linear-gradient(90deg,#5eead4,#a7f3d0)] bg-clip-text text-transparent">{name}</span>
+                , <span className="hero-name bg-[linear-gradient(90deg,#5eead4,#a7f3d0)] bg-clip-text text-transparent">{name}</span>
               </>
             ) : null}
           </h1>

@@ -1,7 +1,7 @@
 "use client";
 // Cài đặt cá nhân: tên hiển thị, kết nối lịch Outlook (.ics), widget iPhone, bật thông báo trên trình duyệt, ghi chú Zalo.
 import { publicOrigin } from "@/lib/brand";
-import { ArrowDown, ArrowUp, Bell, BellOff, CalendarRange, LayoutList, Orbit, SunMoon, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, CalendarRange, LayoutList, Orbit, SunMoon, UserRound, Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Smile, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CAT_COLORS, type CatColor } from "@/lib/dept";
 import { FeedError, normalizeFeedUrl } from "@/lib/feed-url";
@@ -19,14 +19,18 @@ import { applyNav, NAV_LOCKED, saveNav, useNavPrefs, type NavPrefs } from "@/lib
 import { isMissingObject } from "@/lib/system-status";
 import { FX_OPTIONS, getFx, setFx, type FxLevel } from "@/lib/fx";
 import { THEME_OPTIONS, getTheme, setTheme, type ThemeMode } from "@/lib/theme";
+import { XUNG_HO_OPTIONS, cleanTen, defaultTen, saveXungHo, useXungHo, xhCall, type XungHo } from "@/lib/xung-ho";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Spinner, cx } from "./ui";
 import { WidgetSection } from "./widget-settings";
+import { Xh } from "./xh";
+import { xhWord } from "@/lib/xung-ho";
 
 export function PersonalSettings() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <h1 className="text-xl font-semibold">Cài đặt cá nhân</h1>
       <NameSection />
+      <XungHoSection />
       <MenuSection />
       <OutlookSection />
       <ExportSection />
@@ -99,7 +103,7 @@ export function ThemeSection() {
   return (
     <Card dense className="space-y-3 p-5 text-sm">
       <h2 className="flex items-center gap-2 font-semibold"><SunMoon size={18} className="text-[var(--accent)]" aria-hidden /> Giao diện</h2>
-      <div role="radiogroup" aria-label="Giao diện sáng hay tối" className="grid gap-2 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="Giao diện sáng hay tối" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {THEME_OPTIONS.map((o) => (
           <button key={o.v} type="button" role="radio" aria-checked={mode === o.v} onClick={() => { setTheme(o.v); set(o.v); }}
             className={cx("tap rounded-xl p-3 text-left ring-1",
@@ -109,7 +113,7 @@ export function ThemeSection() {
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-400">Chỉ áp cho máy này. Cũng đổi nhanh được ở nút mặt trời / mặt trăng góc dưới thanh menu bên trái.</p>
+      <p className="text-xs text-slate-400">Chỉ áp cho máy này. Cũng đổi nhanh được ở nút giao diện góc dưới thanh menu bên trái (bấm lần lượt Sáng → Tối → Neon).</p>
     </Card>
   );
 }
@@ -169,6 +173,68 @@ function NameSection() {
           <Button type="submit" className="max-sm:flex-1" disabled={busy || name.trim() === (profile?.full_name ?? "")}>{busy ? "Đang lưu…" : "Lưu"}</Button>
         </div>
         <p className="text-xs text-slate-400">Hiện ở góc trên màn hình, danh sách thành viên bộ môn và phiếu điểm Excel. Mỗi người chỉ sửa được tên của mình.</p>
+      </form>
+      <ErrorText>{err}</ErrorText>
+      <Notice>{info}</Notice>
+    </Card>
+  );
+}
+
+// Xưng hô (31/12/2026): thầy / cô + tên gọi. Dùng cho lời chào, thẻ tên ở thanh menu, các câu nhắc và chuông thông báo,
+// thông báo lớp do AI soạn. Lưu ở user_prefs.layout (lib/xung-ho.ts).
+function XungHoSection() {
+  const { profile } = useAuth();
+  const cur = useXungHo();
+  const [xh, setXh] = useState<XungHo | null>(cur.xh);
+  const [ten, setTen] = useState(cur.ten);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+  const [seen, setSeen] = useState(cur);
+  if (seen !== cur) {
+    // Bản trên database về sau khi vẽ: cập nhật ô nhập theo
+    setSeen(cur);
+    setXh(cur.xh);
+    setTen(cur.ten);
+  }
+  const placeholder = defaultTen(profile?.full_name) || "VD: Hải";
+  const preview = xhCall({ xh, ten: cleanTen(ten) || defaultTen(profile?.full_name) });
+  const changed = xh !== cur.xh || cleanTen(ten) !== cur.ten;
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErr("");
+    setInfo("");
+    try {
+      const ok = await saveXungHo({ xh, ten });
+      setInfo(ok ? "Đã lưu xưng hô." : "Đã lưu trên máy này. Database chưa nhận, thử lại sau.");
+    } catch (e) {
+      setErr(viError(e));
+    }
+    setBusy(false);
+  }
+  return (
+    <Card dense id="xung-ho" className="scroll-mt-20 space-y-3 p-5 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold"><Smile size={18} className="text-[var(--accent)]" aria-hidden /> Xưng hô</h2>
+      <p className="text-slate-300">App gọi mình thế nào trong lời chào, thẻ tên, câu nhắc, chuông thông báo và thông báo lớp do AI soạn. Chỉ áp cho tài khoản của mình.</p>
+      <form onSubmit={save} className="space-y-3">
+        <div role="radiogroup" aria-label="Xưng hô" className="grid grid-cols-3 gap-2 sm:max-w-md">
+          {[...XUNG_HO_OPTIONS, { v: null, label: "Chưa chọn" }].map((o) => (
+            <button key={o.label} type="button" role="radio" aria-checked={xh === o.v} onClick={() => setXh(o.v)}
+              className={cx("tap rounded-xl px-3 py-2.5 text-center font-medium ring-1",
+                xh === o.v ? "bg-[var(--accent-soft)] text-[var(--accent)] ring-[var(--accent-ring)]" : "ring-white/10 hover:bg-white/5")}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="ten-goi" className="block text-slate-200">Tên gọi</label>
+          <div className="flex flex-wrap gap-2">
+            <Input id="ten-goi" value={ten} onChange={(e) => setTen(e.target.value)} maxLength={30} placeholder={placeholder} className="min-w-0 flex-[1_1_10rem] sm:max-w-xs" />
+            <Button type="submit" className="max-sm:flex-1" disabled={busy || !changed}>{busy ? "Đang lưu…" : "Lưu"}</Button>
+          </div>
+          <p className="text-xs text-slate-400">Để trống thì lấy chữ cuối của họ tên. App sẽ chào: <b className="text-slate-200">“Chào buổi sáng, {preview}”</b>.</p>
+        </div>
       </form>
       <ErrorText>{err}</ErrorText>
       <Notice>{info}</Notice>
@@ -299,9 +365,9 @@ function OutlookSection() {
           <li>Dán vào ô <b>Link lịch .ics</b> bên dưới rồi bấm <b>Kết nối & đồng bộ</b>.</li>
         </ol>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-400">
-          <li>Không thấy mục “Xuất bản lịch”: phòng IT của trường đã tắt tính năng này. Thầy/cô nhờ IT bật “Calendar publishing”.</li>
+          <li>Không thấy mục “Xuất bản lịch”: phòng IT của trường đã tắt tính năng này. <Xh cap /> nhờ IT bật “Calendar publishing”.</li>
           <li>Chọn “Chỉ xem rảnh/bận” thì lịch chỉ hiện chữ “Busy”, không có tên cuộc họp.</li>
-          <li>Link ICS giống chìa khoá: ai có link đều xem được lịch. App chỉ cho chính thầy/cô thấy link này. Muốn thu hồi: vào lại chỗ trên bấm <b>Huỷ xuất bản (Unpublish)</b>.</li>
+          <li>Link ICS giống chìa khoá: ai có link đều xem được lịch. App chỉ cho chính <Xh /> thấy link này. Muốn thu hồi: vào lại chỗ trên bấm <b>Huỷ xuất bản (Unpublish)</b>.</li>
           <li>Outlook cập nhật bản xuất bản sau vài phút (đôi khi lâu hơn). App tự đồng bộ 30 phút / lần kể cả khi đã tắt app (nếu quản trị đã chạy file SQL 0019), khi mở Thời khoá biểu và khi bấm “Đồng bộ ngay”.</li>
         </ul>
       </details>
@@ -309,7 +375,7 @@ function OutlookSection() {
         <details className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm" open>
           <summary className="cursor-pointer font-medium text-sky-200">Lịch sự kiện do trường / khoa tạo</summary>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-slate-300">
-            <li><b>Trường mời họp qua Outlook</b> (lời mời gửi tới email trường): bấm <b>Chấp nhận</b> trong Outlook là đủ. Sự kiện nằm trong lịch Outlook của thầy/cô và tự về Sổ lớp qua link ở tab “Outlook”.</li>
+            <li><b>Trường mời họp qua Outlook</b> (lời mời gửi tới email trường): bấm <b>Chấp nhận</b> trong Outlook là đủ. Sự kiện nằm trong lịch Outlook của <Xh /> và tự về Sổ lớp qua link ở tab “Outlook”.</li>
             <li><b>Trang web / cổng thông tin của trường có lịch sự kiện</b>: tìm nút “Đăng ký lịch”, “iCal”, “.ics”, “Thêm vào lịch” (Subscribe). Chép link đó, dán vào ô bên dưới.</li>
             <li><b>Lịch nhóm Microsoft 365 / Teams của khoa</b>: người quản lý nhóm vào Outlook → lịch nhóm → <b>Xuất bản lịch</b> → gửi link ICS cho các thầy cô dán vào đây.</li>
             <li><b>Sự kiện chỉ gửi bằng email</b> (thông báo hội thảo, lịch coi thi…): bật “Tự động lấy email” ở trang <a href="/viec#tu-dong" className="text-cyan-300 underline">Việc của tôi</a>. AI tự ghi thành lịch họp.</li>
@@ -326,14 +392,14 @@ function OutlookSection() {
               </a>{" "}
               trên <b>máy tính</b> (app Google Calendar trên điện thoại không có mục này), đăng nhập Gmail.
             </li>
-            <li>Cột bên trái, mục <b>Cài đặt cho lịch của tôi</b>: bấm vào tên lịch cần lấy (thường là tên của thầy/cô).</li>
+            <li>Cột bên trái, mục <b>Cài đặt cho lịch của tôi</b>: bấm vào tên lịch cần lấy (thường là tên của <Xh />).</li>
             <li>Kéo xuống gần cuối, mục <b>Tích hợp lịch</b> (Integrate calendar).</li>
             <li>Ở ô <b>Địa chỉ bí mật ở định dạng iCal</b> (Secret address in iCal format): bấm biểu tượng <b>sao chép</b>. Link có dạng <code className="text-xs">https://calendar.google.com/calendar/ical/…/private-…/basic.ics</code>.</li>
             <li>Dán vào ô <b>Link lịch .ics</b> bên dưới rồi bấm <b>Kết nối & đồng bộ</b>.</li>
           </ol>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-400">
             <li>Không dùng “Địa chỉ công khai” hay link “Nhúng” (embed): hai link đó không có chi tiết cuộc họp nếu lịch không công khai.</li>
-            <li>Gmail của trường (Google Workspace) không có ô “Địa chỉ bí mật”: quản trị của trường đã tắt; thầy/cô dùng Gmail cá nhân hoặc nhờ IT bật.</li>
+            <li>Gmail của trường (Google Workspace) không có ô “Địa chỉ bí mật”: quản trị của trường đã tắt; <Xh /> dùng Gmail cá nhân hoặc nhờ IT bật.</li>
             <li>Link bí mật giống chìa khoá: ai có link đều xem được lịch. Muốn thu hồi: cũng ở chỗ đó bấm <b>Đặt lại</b> (Reset), rồi dán link mới vào app.</li>
             <li>Muốn lấy nhiều lịch Google (lịch cá nhân, lịch lớp…): lặp lại cho từng lịch, tối đa 10 lịch.</li>
           </ul>
@@ -423,7 +489,7 @@ function ExportSection() {
   }, [load]);
 
   async function enable(again: boolean) {
-    if (again && !confirm("Tạo link mới? Link cũ ngừng hoạt động ngay: các app lịch đang dùng link cũ sẽ không cập nhật nữa, thầy/cô cần thêm lại link mới.")) return;
+    if (again && !confirm(`Tạo link mới? Link cũ ngừng hoạt động ngay: các app lịch đang dùng link cũ sẽ không cập nhật nữa, ${xhWord()} cần thêm lại link mới.`)) return;
     setBusy(true);
     setErr("");
     const { error } = await sb().rpc("calendar_export_enable");
@@ -432,7 +498,7 @@ function ExportSection() {
     setBusy(false);
   }
   async function disable() {
-    if (!confirm("Tắt xuất lịch? Link hiện tại ngừng hoạt động; lịch đã thêm vào Google / iPhone / Outlook sẽ không cập nhật nữa (thầy/cô xoá lịch đó bên app kia).")) return;
+    if (!confirm(`Tắt xuất lịch? Link hiện tại ngừng hoạt động; lịch đã thêm vào Google / iPhone / Outlook sẽ không cập nhật nữa (${xhWord()} xoá lịch đó bên app kia).`)) return;
     setBusy(true);
     const { error } = await sb().rpc("calendar_export_disable");
     if (error) setErr(viError(error));
@@ -531,7 +597,7 @@ function NotifySection() {
     <Card dense className="space-y-3 p-5 text-sm">
       <h2 className="flex items-center gap-2 font-semibold"><Bell size={18} className="text-cyan-300" aria-hidden /> Thông báo</h2>
       <p className="text-slate-300">
-        Chuông 🔔 ở góc trên báo khi thầy/cô được giao việc, có bình luận, có lịch họp mới, và nhắc trước 24 giờ: hạn công việc, họp bộ môn, họp Outlook, buổi dạy, hạn nộp bài.
+        Chuông 🔔 ở góc trên báo khi <Xh /> được giao việc, có bình luận, có lịch họp mới, và nhắc trước 24 giờ: hạn công việc, họp bộ môn, họp Outlook, buổi dạy, hạn nộp bài.
         App <b>không gửi email</b>.
       </p>
       <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">

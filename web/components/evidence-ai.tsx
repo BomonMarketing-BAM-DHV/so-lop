@@ -11,6 +11,8 @@ import {
 import { viError } from "@/lib/supabase/client";
 import { useAuth } from "./auth";
 import { Button, Dialog, ErrorText, Field, Input, Select, Textarea } from "./ui";
+import { Xh } from "./xh";
+import { XhWord, xhWord } from "@/lib/xung-ho";
 
 type AiEvidence = { title: string; category: Category; happened_on: string | null; note: string | null; people: string[] };
 
@@ -25,7 +27,7 @@ export function EvidenceAiButton({ uid, target, onAdded, onError }: {
   if (!on) return null;
   return (
     <>
-      <Button type="button" variant="secondary" onClick={() => setOpen(true)} title="Chụp hoặc chọn ảnh / PDF, AI điền sẵn để thầy/cô xem lại rồi lưu">
+      <Button type="button" variant="secondary" onClick={() => setOpen(true)} title={`Chụp hoặc chọn ảnh / PDF, AI điền sẵn để ${xhWord()} xem lại rồi lưu`}>
         <Sparkles size={14} aria-hidden /> Ghi nhanh (AI)
       </Button>
       {open && <QuickDialog uid={uid} target={target} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onAdded(); }} onError={onError} />}
@@ -62,7 +64,7 @@ function QuickDialog({ uid, target, onClose, onSaved, onError }: {
       ai = await prepareFile(f);
     } catch (e) {
       setPreview(null);
-      return setErr(`${e instanceof Error ? e.message : String(e)} Thầy/cô vẫn có thể dùng nút “Chọn file” để lưu thường.`);
+      return setErr(`${e instanceof Error ? e.message : String(e)} ${XhWord()} vẫn có thể dùng nút “Chọn file” để lưu thường.`);
     }
     setPreview(ai);
     setBusy("AI đang đọc…");
@@ -75,7 +77,7 @@ function QuickDialog({ uid, target, onClose, onSaved, onError }: {
         ...others.map((n) => ({ key: `n:${n}`, label: `${n} (ghi tên, không có tài khoản)`, tag: { name: n, role: "thanh_vien" as const }, on: false })),
       ]);
     } catch (e) {
-      setErr(`${viError(e)} Thầy/cô có thể tự điền rồi lưu.`);
+      setErr(`${viError(e)} ${XhWord()} có thể tự điền rồi lưu.`);
       setDraft({ title: titleFromFile(f.name), category: guessCategory(f), day: todayVN(), note: "" });
     } finally {
       setBusy("");
@@ -131,7 +133,7 @@ function QuickDialog({ uid, target, onClose, onSaved, onError }: {
 
         {draft && (
           <div className="space-y-3 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
-            <p className="text-xs text-amber-300">AI có thể đọc sai. Thầy/cô xem lại rồi bấm Lưu; chưa bấm thì chưa có gì được lưu.</p>
+            <p className="text-xs text-amber-300">AI có thể đọc sai. <Xh cap /> xem lại rồi bấm Lưu; chưa bấm thì chưa có gì được lưu.</p>
             <Field label="Tên"><Input value={draft.title} onChange={(e) => set({ title: e.target.value })} /></Field>
             <div className="grid gap-2 sm:grid-cols-2">
               <Field label="Loại">

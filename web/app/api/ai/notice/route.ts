@@ -14,7 +14,10 @@ export async function POST(req: Request) {
   const [c] = id ? await loadClasses(r.sb, id).catch(() => []) : [];
   if (!c) return json({ error: "Chọn lớp trước." }, 404);
   try {
-    return json({ message: await writeNotice(r.parts, describeClass(c, { topics: true }), todayVNText()) });
+    // Xưng hô của chính giảng viên gọi (user_prefs chỉ chủ đọc được, luật 0025)
+    const { data: pref } = await r.sb.from("user_prefs").select("layout").maybeSingle();
+    const xh = (pref?.layout as { xungHo?: unknown } | null)?.xungHo;
+    return json({ message: await writeNotice(r.parts, describeClass(c, { topics: true }), todayVNText(), xh === "thay" || xh === "co" ? xh : null) });
   } catch (e) {
     return aiFail(e, "ai/notice");
   }

@@ -10,6 +10,8 @@ import { Badge, Button, Card, cx, ErrorText, Field, Input, LoadError, ScrollTabs
 import { QaKnowledge } from "./knowledge";
 import { QaQueue } from "./queue";
 import { QaSettings } from "./settings";
+import { Xh } from "../xh";
+import { xhWord } from "@/lib/xung-ho";
 
 export type QaChannel = {
   id: string; code: string; name: string; intro: string | null; department_id: string | null; department_name: string | null;
@@ -170,7 +172,7 @@ function CreateChannel({ depts, first, onCreated, onCancel }: { depts: Dept[]; f
       {first && (
         <div className="space-y-2 text-sm text-slate-300">
           <p className="text-base font-medium text-slate-50">Một chỗ để sinh viên tự hỏi, máy trả lời trước</p>
-          <p>Sinh viên mở link (không cần tài khoản), xem câu hỏi thường gặp và gửi câu hỏi. Máy trả lời tự động dựa trên câu hỏi thường gặp và tài liệu thầy/cô đăng. Câu nào không đủ căn cứ, hoặc hỏi việc riêng như điểm, xin phép, thì vào hàng chờ và báo chuông cho giảng viên của trang.</p>
+          <p>Sinh viên mở link (không cần tài khoản), xem câu hỏi thường gặp và gửi câu hỏi. Máy trả lời tự động dựa trên câu hỏi thường gặp và tài liệu <Xh /> đăng. Câu nào không đủ căn cứ, hoặc hỏi việc riêng như điểm, xin phép, thì vào hàng chờ và báo chuông cho giảng viên của trang.</p>
           <p>Gắn trang với Bộ môn thì các giảng viên trong bộ môn cùng thấy hàng chờ; ai rảnh bấm “Nhận trả lời”.</p>
         </div>
       )}
@@ -178,7 +180,7 @@ function CreateChannel({ depts, first, onCreated, onCancel }: { depts: Dept[]; f
         <Field label="Tên trang (sinh viên thấy)">
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
         </Field>
-        <Field label="Giảng viên cùng trả lời" hint={depts.length ? "Chọn bộ môn để các thành viên bộ môn cùng nhận câu hỏi." : "Chưa thuộc bộ môn nào: chỉ mình thầy/cô trả lời."}>
+        <Field label="Giảng viên cùng trả lời" hint={depts.length ? "Chọn bộ môn để các thành viên bộ môn cùng nhận câu hỏi." : `Chưa thuộc bộ môn nào: chỉ mình ${xhWord()} trả lời.`}>
           <Select value={dept} onChange={(e) => setDept(e.target.value)}>
             <option value="">Chỉ mình tôi</option>
             {depts.map((d) => <option key={d.id} value={d.id}>Cả {d.name}</option>)}

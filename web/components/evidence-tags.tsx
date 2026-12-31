@@ -9,6 +9,8 @@ import {
 } from "@/lib/evidence";
 import { viError } from "@/lib/supabase/client";
 import { Badge, Button, Dialog, ErrorText, Input, Select, Spinner } from "./ui";
+import { Xh } from "./xh";
+import { xhWord } from "@/lib/xung-ho";
 
 const vnDay = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "");
 const pct = (v: string) => (v.trim() === "" ? null : Math.max(0, Math.min(100, Number(v.replace(",", ".")) || 0)));
@@ -98,7 +100,7 @@ export function TagDialog({ items, onClose, onSaved }: { items: Evidence[] | nul
     if (!one) return;
     try {
       await updateEvidence(one.id, { owner_role: myRole || null, owner_share: pct(myShare) });
-      setMsg("Đã lưu vai trò của thầy/cô.");
+      setMsg(`Đã lưu vai trò của ${xhWord()}.`);
       onSaved();
     } catch (e) {
       setErr(viError(e));
@@ -156,7 +158,7 @@ export function TagDialog({ items, onClose, onSaved }: { items: Evidence[] | nul
 
         {one && (
           <section className="space-y-2">
-            <h3 className="text-sm font-medium text-slate-200">Vai trò của thầy/cô</h3>
+            <h3 className="text-sm font-medium text-slate-200">Vai trò của <Xh /></h3>
             <div className="grid gap-2 sm:grid-cols-[1fr_5rem_auto]">
               <Select value={myRole} onChange={(e) => setMyRole(e.target.value as Role | "")} aria-label="Vai trò của tôi" className="py-1.5">
                 <option value="">Chưa ghi</option>
@@ -206,8 +208,8 @@ export function PendingTags({ onChanged }: { onChanged: () => void }) {
   if (!list || list.length === 0) return err ? <ErrorText>{err}</ErrorText> : null;
   return (
     <section className="space-y-2 rounded-xl bg-amber-400/10 p-3 ring-1 ring-amber-300/30" aria-label="Minh chứng chờ xác nhận">
-      <h2 className="flex items-center gap-1.5 text-sm font-medium text-amber-100"><UserCheck size={15} aria-hidden /> Chờ thầy/cô xác nhận <Badge tone="amber">{list.length}</Badge></h2>
-      <p className="text-xs text-amber-100/80">Đồng nghiệp gắn thẻ thầy/cô vào các minh chứng này. Bấm “Đúng là tôi” để đưa vào kho của mình và mở được file.</p>
+      <h2 className="flex items-center gap-1.5 text-sm font-medium text-amber-100"><UserCheck size={15} aria-hidden /> Chờ <Xh /> xác nhận <Badge tone="amber">{list.length}</Badge></h2>
+      <p className="text-xs text-amber-100/80">Đồng nghiệp gắn thẻ <Xh /> vào các minh chứng này. Bấm “Đúng là tôi” để đưa vào kho của mình và mở được file.</p>
       <ul className="divide-y divide-white/10">
         {list.map((p) => (
           <li key={p.tag_id} className="flex flex-wrap items-center gap-2 py-2">

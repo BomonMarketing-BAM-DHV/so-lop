@@ -8,6 +8,7 @@ import { timeAgo } from "@/lib/notifications";
 import { sb, viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, cx, ErrorText, Field, Input, Notice, Spinner, Textarea, type Tone } from "../ui";
 import type { QaChannel } from "./hub";
+import { Xh } from "../xh";
 
 type Row = {
   id: string; question: string; contact: string | null; status: QaStatus; ai_answer: string | null; ai_note: string | null;
@@ -48,7 +49,7 @@ export function QaQueue({ channel, scope, focus, onChanged }: { channel: QaChann
       {scope === "pending" && !rows.length && (
         <Card className="p-5 text-center text-sm text-slate-300">
           <CheckCircle2 className="mx-auto mb-2 text-emerald-300" aria-hidden />
-          Không có câu hỏi nào đang chờ. Có câu mới, chuông sẽ báo cho thầy/cô{channel.department_name ? ` và các giảng viên ${channel.department_name}` : ""}.
+          Không có câu hỏi nào đang chờ. Có câu mới, chuông sẽ báo cho <Xh />{channel.department_name ? ` và các giảng viên ${channel.department_name}` : ""}.
         </Card>
       )}
       {scope === "done" && (

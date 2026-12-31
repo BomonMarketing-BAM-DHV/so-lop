@@ -8,6 +8,7 @@ import { CLOSE_STEPS, fetchProgress, markCloseout, START_STEPS, type CloseStep, 
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, Enrollment, GradeRow } from "@/lib/types";
 import { Badge, Button, Card, cx, ErrorText, LoadError, Notice, Spinner } from "./ui";
+import { xhWord } from "@/lib/xung-ho";
 
 const vnTime = (ts: string) => new Date(ts).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" });
 
@@ -52,7 +53,7 @@ export function ProgressTab({ cls, enrollments, grades, go, onPortalOpen }: {
     try {
       const closeout = await markCloseout(cls.id, s.k, done);
       setD((cur) => (cur ? { ...cur, closeout } : cur));
-      if (done && d.dept_section_id && s.k !== "he_thong") setInfo(`Đã đánh dấu “${s.label}”. Việc tương ứng ở Bộ môn (nếu thầy/cô phụ trách) cũng được tick hoàn thành.`);
+      if (done && d.dept_section_id && s.k !== "he_thong") setInfo(`Đã đánh dấu “${s.label}”. Việc tương ứng ở Bộ môn (nếu ${xhWord()} phụ trách) cũng được tick hoàn thành.`);
     } catch (e) {
       setD(prev);
       setErr(viError(e));

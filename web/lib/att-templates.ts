@@ -4,6 +4,7 @@
 import { sb } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
 import { cleanTracker, type TrackerConfig } from "@/lib/tracker";
+import { XhWord, xhWord } from "@/lib/xung-ho";
 
 export type AttTemplate = { name: string; config: TrackerConfig; def?: boolean };
 export const MAX_TEMPLATES = 4;
@@ -40,11 +41,11 @@ export async function fetchTemplates(): Promise<AttTemplate[]> {
 /** Lưu cả danh sách (giữ các tuỳ chọn bố cục khác). Trả lỗi bằng chữ, "" = đã lưu. */
 export async function saveTemplates(list: AttTemplate[]): Promise<string> {
   const { data } = await sb().auth.getUser();
-  if (!data.user) return "Phiên đăng nhập đã hết, thầy/cô đăng nhập lại.";
+  if (!data.user) return `Phiên đăng nhập đã hết, ${xhWord()} đăng nhập lại.`;
   const l = await readLayout();
   if (!l) return "Database chưa có chỗ lưu mẫu (cần bản 26).";
   const next = { ...l, attTemplates: cleanTemplates(list) };
-  if (JSON.stringify(next).length > 8000) return "Mẫu quá dài để lưu. Thầy/cô xoá bớt một mẫu cũ hoặc bớt cột rồi lưu lại.";
+  if (JSON.stringify(next).length > 8000) return `Mẫu quá dài để lưu. ${XhWord()} xoá bớt một mẫu cũ hoặc bớt cột rồi lưu lại.`;
   const { error } = await sb().from("user_prefs").upsert({ user_id: data.user.id, layout: next, updated_at: new Date().toISOString() });
   return error ? error.message : "";
 }

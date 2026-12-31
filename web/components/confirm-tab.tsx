@@ -8,6 +8,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { n, type ClassRow, type Enrollment, type GradeRow } from "@/lib/types";
 import { CellInput } from "./grade-cells";
 import { Badge, Card, cx, ErrorText, Notice, Spinner, type Tone } from "./ui";
+import { Xh } from "./xh";
 
 type Conf = {
   enrollment_id: string;
@@ -83,7 +84,7 @@ export function ConfirmTab({ cls, enrollments, grades }: { cls: ClassRow; enroll
                 <th className="px-3 py-2 text-right">Điểm QT lúc gửi → nay</th>
                 <th className="px-3 py-2 text-right">CK lúc gửi → nay</th>
                 <th className="px-3 py-2">Ý kiến sinh viên</th>
-                <th className="min-w-64 px-3 py-2">Trả lời của thầy/cô ✎</th>
+                <th className="min-w-64 px-3 py-2">Trả lời của <Xh /> ✎</th>
               </tr>
             </thead>
             <tbody>

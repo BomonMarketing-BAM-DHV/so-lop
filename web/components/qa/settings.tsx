@@ -7,6 +7,8 @@ import { qrSvg } from "@/lib/qr";
 import { sb, viError } from "@/lib/supabase/client";
 import { Button, Card, ErrorText, Field, Input, Notice, Select, Textarea } from "../ui";
 import type { QaChannel } from "./hub";
+import { Xh } from "../xh";
+import { xhWord } from "@/lib/xung-ho";
 
 export function QaSettings({ channel, depts, onChanged }: { channel: QaChannel; depts: { id: string; name: string }[]; onChanged: (id?: string) => void }) {
   const link = `${publicOrigin()}/hoi/${channel.code}`;
@@ -42,7 +44,7 @@ export function QaSettings({ channel, depts, onChanged }: { channel: QaChannel; 
     <div className="grid gap-3 lg:grid-cols-2">
       <Card className="space-y-3 p-4">
         <h2 className="text-sm font-semibold">Link cho sinh viên</h2>
-        <p className="text-sm text-slate-300">Sinh viên mở link này, không cần tài khoản. Thầy/cô gửi link vào nhóm lớp cố vấn khi sẵn sàng.</p>
+        <p className="text-sm text-slate-300">Sinh viên mở link này, không cần tài khoản. <Xh cap /> gửi link vào nhóm lớp cố vấn khi sẵn sàng.</p>
         <div className="flex gap-2">
           <Input readOnly value={link} aria-label="Link trang hỏi đáp" onFocus={(e) => e.target.select()} />
           <Button variant="secondary" onClick={async () => { await navigator.clipboard?.writeText(link).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
@@ -82,7 +84,7 @@ export function QaSettings({ channel, depts, onChanged }: { channel: QaChannel; 
             <Field label="Tên trang"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required /></Field>
             <Field label="Lời chào (sinh viên thấy ở đầu trang)">
               <Textarea value={intro} onChange={(e) => setIntro(e.target.value)} rows={3} maxLength={2000}
-                placeholder="Chào các bạn lớp cố vấn K25. Hỏi ở đây trước, câu nào máy chưa trả lời được thầy/cô sẽ trả lời trong giờ hành chính." />
+                placeholder={`Chào các bạn lớp cố vấn K25. Hỏi ở đây trước, câu nào máy chưa trả lời được ${xhWord()} sẽ trả lời trong giờ hành chính.`} />
             </Field>
             <Field label="Giảng viên cùng trả lời">
               <Select value={dept} onChange={(e) => setDept(e.target.value)}>

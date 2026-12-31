@@ -17,6 +17,8 @@ import { useAuth } from "./auth";
 import { EvidenceAiButton } from "./evidence-ai";
 import { PendingTags, TagDialog } from "./evidence-tags";
 import { Badge, Button, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "./ui";
+import { Xh } from "./xh";
+import { xhWord } from "@/lib/xung-ho";
 
 export const NEED_SQL = "Kho minh chứng cần chạy file SQL 2026-12-17-kho-minh-chung.sql (Quản trị → Tình trạng hệ thống).";
 
@@ -237,7 +239,7 @@ export function EvidencePanel({ uid, target, shared, nameOf, onCount }: {
           <p className="text-xs text-slate-400">
             {shared
               ? "Người tải lên, trưởng / phó bộ môn và người được gắn thẻ đã xác nhận xem được. Tài liệu cho cả bộ môn thì để ở Tài liệu đính kèm."
-              : "Chỉ thầy/cô và người được gắn thẻ đã xác nhận xem được. File được giữ trong Kho minh chứng kể cả khi xoá việc."}
+              : `Chỉ ${xhWord()} và người được gắn thẻ đã xác nhận xem được. File được giữ trong Kho minh chứng kể cả khi xoá việc.`}
           </p>
           {list === null ? <Spinner lines={1} /> : list.length > 0 && (
             <ul className="divide-y divide-white/10">
@@ -335,7 +337,7 @@ export function EvidenceStore({ uid }: { uid: string }) {
     <div className="space-y-3">
       <p className="text-sm text-slate-300">
         Minh chứng thêm trong từng việc (Việc của tôi, Công việc bộ môn) đều nằm ở đây. Xoá việc không xoá minh chứng.
-        {hasOthers && " Phần của người khác là minh chứng thầy/cô đã xác nhận cùng làm, hoặc minh chứng công việc bộ môn (trưởng / phó bộ môn xem được)."}
+        {hasOthers && ` Phần của người khác là minh chứng ${xhWord()} đã xác nhận cùng làm, hoặc minh chứng công việc bộ môn (trưởng / phó bộ môn xem được).`}
       </p>
       <PendingTags onChanged={load} />
       <div className="flex flex-wrap items-center gap-2">
@@ -352,7 +354,7 @@ export function EvidenceStore({ uid }: { uid: string }) {
       </div>
       {adding && (
         <div className="rounded-xl border border-white/10 p-3">
-          <p className="mb-2 text-xs text-slate-400">Minh chứng chưa thuộc việc nào (ví dụ bìa kỷ yếu cũ). Chỉ thầy/cô xem được.</p>
+          <p className="mb-2 text-xs text-slate-400">Minh chứng chưa thuộc việc nào (ví dụ bìa kỷ yếu cũ). Chỉ <Xh /> xem được.</p>
           <AddEvidence uid={uid} target={{}} onAdded={load} />
         </div>
       )}

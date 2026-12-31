@@ -11,6 +11,7 @@ import { GradeRulesPanel } from "./grade-due";
 import { PushAdminCard } from "./push-admin";
 import { SystemStatusCard } from "./system-status";
 import { Badge, Button, Card, cx, ErrorText, Field, Input, LoadError, Notice, Spinner } from "./ui";
+import { Xh } from "./xh";
 
 type Lecturer = {
   user_id: string;
@@ -106,7 +107,7 @@ export function AdminPanel() {
             <Button type="submit" disabled={busy}>Gửi lời mời</Button>
           </form>
           <p className="text-xs text-slate-400">
-            App không tự gửi email. Thầy nhắn cho người được mời: mở <span className="font-mono text-slate-200">{appUrl}</span>, bấm
+            App không tự gửi email. <Xh cap /> nhắn cho người được mời: mở <span className="font-mono text-slate-200">{appUrl}</span>, bấm
             “Tạo tài khoản” và dùng <b>đúng email</b> vừa nhập.
           </p>
           {invites.length > 0 && (
@@ -177,7 +178,7 @@ export function AdminPanel() {
                 return (
                   <tr key={l.user_id} className="border-t border-white/[0.06]">
                     <td className="px-3 py-2">
-                      <div className="font-medium">{l.full_name || "(chưa đặt tên)"}{me && <span className="text-slate-400"> · thầy</span>}</div>
+                      <div className="font-medium">{l.full_name || "(chưa đặt tên)"}{me && <span className="text-slate-400"> · tôi</span>}</div>
                       <div className="text-xs text-slate-400">{l.email} · từ {dateVN(l.created_at)}</div>
                     </td>
                     <td className="px-3 py-2">

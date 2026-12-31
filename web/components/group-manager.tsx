@@ -10,6 +10,7 @@ import { n, type Enrollment, type Group, type GroupKind } from "@/lib/types";
 import { CellInput } from "./grade-cells";
 import { GroupPickSetup } from "./group-pick-setup";
 import { Badge, Button, cx, Dialog, ErrorText, Input, Notice } from "./ui";
+import { xhWord } from "@/lib/xung-ho";
 
 const KINDS: { k: GroupKind; label: string }[] = [
   { k: "TT", label: "Nhóm Giữa kỳ (Thuyết trình)" },
@@ -219,7 +220,7 @@ function PeerPanel({ group, members, kind, afterApply }: { group: Group; members
     const { data, error } = await sb().rpc("apply_peer_pct", { p_group: group.id });
     if (error) return setErr(viError(error));
     await afterApply();
-    setInfo(`Đã áp % cho ${data} bạn. Bạn bị cảnh báo lệch: thầy/cô tự nhập % ở bảng điểm.`);
+    setInfo(`Đã áp % cho ${data} bạn. Bạn bị cảnh báo lệch: ${xhWord()} tự nhập % ở bảng điểm.`);
   }
 
   const by = new Map((rows ?? []).map((r) => [r.enrollment_id, r]));

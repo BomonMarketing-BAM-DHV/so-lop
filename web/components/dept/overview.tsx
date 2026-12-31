@@ -12,6 +12,7 @@ import { AvatarStack, useDept } from "./shared";
 import { fetchTasks } from "./tasks";
 import { CopyZaloButton } from "../copy-zalo";
 import { weekDigestText } from "@/lib/zalo";
+import { Xh } from "../xh";
 
 export type DeptTab = "tong-quan" | "cong-viec" | "hoc-ky" | "lich" | "tai-lieu" | "ctdt" | "minh-chung" | "thanh-vien";
 
@@ -66,7 +67,7 @@ export function DeptOverview({ go }: { go: (t: DeptTab) => void }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="space-y-2 p-4">
           <h2 className="flex items-center gap-2 font-semibold"><ListTodo size={18} className="text-cyan-300" aria-hidden /> Việc của tôi</h2>
-          {mine.length === 0 && <p className="text-sm text-slate-400">Không có việc nào đang giao cho thầy/cô.</p>}
+          {mine.length === 0 && <p className="text-sm text-slate-400">Không có việc nào đang giao cho <Xh />.</p>}
           <ul className="space-y-1.5">
             {mine.slice(0, 8).map((t) => {
               const due = dueState(t.due_at, false);

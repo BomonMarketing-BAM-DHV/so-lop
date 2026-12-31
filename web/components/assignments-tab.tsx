@@ -23,6 +23,8 @@ import { LEVELS, PARTICIPATION_SQL } from "@/lib/participation";
 import { groupKeyOf, groupProgress } from "@/lib/group-progress";
 import { COLOR_CLS } from "@/lib/tracker";
 import type { GradeTarget } from "./rubric";
+import { Xh } from "./xh";
+import { XhWord, xhWord } from "@/lib/xung-ho";
 
 // Rubric (0047): hộp thiết lập và hộp chấm lần lượt chỉ tải khi bấm.
 const RubricEditorDialog = dynamic(() => import("./rubric").then((m) => m.RubricEditorDialog), { ssr: false });
@@ -179,7 +181,7 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
     // đếm lại ngay trên máy chủ: xoá bài là xoá luôn bài nộp của sinh viên
     const { count, error: ec } = await sb().from("submissions").select("assignment_id", { count: "exact", head: true }).eq("assignment_id", a.id).eq("submitted", true);
     if (ec) return setErr(viError(ec));
-    if (count || counts.get(a.id)) return setErr(`“${a.title}” đã có bài nộp nên không xoá được (để giữ bài của sinh viên). Thầy/cô có thể bấm “Ẩn” để sinh viên không thấy nữa.`);
+    if (count || counts.get(a.id)) return setErr(`“${a.title}” đã có bài nộp nên không xoá được (để giữ bài của sinh viên). ${XhWord()} có thể bấm “Ẩn” để sinh viên không thấy nữa.`);
     if (!confirm(`Xoá bài “${a.title}”? Điểm đã nhập tay cho bài này cũng bị xoá.`)) return;
     const { error } = await sb().from("assignments").delete().eq("id", a.id);
     if (error) return setErr(viError(error));
@@ -206,7 +208,7 @@ export function AssignmentsTab({ cls, enrollments, onChanged }: { cls: ClassRow;
 
       {list.length === 0 ? (
         <Card className="p-6 text-sm text-slate-300">
-          Lớp chưa có bài tập / hoạt động nào. Bấm <b>Bài tập / hoạt động mới</b> để tạo: sinh viên nộp file (PDF, Word…), điền form, nộp giấy trên lớp (thầy/cô chỉ nhập điểm), hoặc hoạt động không cần nộp bài (thầy/cô chấm mức tham gia).
+          Lớp chưa có bài tập / hoạt động nào. Bấm <b>Bài tập / hoạt động mới</b> để tạo: sinh viên nộp file (PDF, Word…), điền form, nộp giấy trên lớp (<Xh /> chỉ nhập điểm), hoặc hoạt động không cần nộp bài (<Xh /> chấm mức tham gia).
         </Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -334,7 +336,7 @@ function AssignmentEditor({ classId, partSql, initial, nextNo, all, onClose, onS
     setErr("");
     const perDay = parseNum(f.per_day);
     const maxPen = parseNum(f.max_pen);
-    if (!f.title.trim()) return setErr(part ? "Thầy/cô nhập tiêu đề hoạt động." : "Thầy/cô nhập tên bài.");
+    if (!f.title.trim()) return setErr(part ? `${XhWord()} nhập tiêu đề hoạt động.` : `${XhWord()} nhập tên bài.`);
     const wantNo = Number(f.no);
     if (!Number.isInteger(wantNo) || wantNo < 1) return setErr("Số bài phải là số nguyên từ 1 trở lên.");
     if (perDay === "bad" || (perDay ?? 0) < 0 || maxPen === "bad" || (maxPen ?? 0) < 0) return setErr("Điểm trừ trễ phải là số không âm.");
@@ -422,7 +424,7 @@ function AssignmentEditor({ classId, partSql, initial, nextNo, all, onClose, onS
           <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Sinh viên có cần nộp bài không">
             {([
               [false, "Sinh viên nộp bài", "Nộp file, điền form hoặc nộp giấy; chấm điểm."],
-              [true, "Không cần nộp bài", "Hoạt động trên lớp; thầy/cô chấm mức tham gia từng bạn."],
+              [true, "Không cần nộp bài", `Hoạt động trên lớp; ${xhWord()} chấm mức tham gia từng bạn.`],
             ] as const).map(([v, label, hint]) => {
               const off = v && partSql === "missing";
               return (

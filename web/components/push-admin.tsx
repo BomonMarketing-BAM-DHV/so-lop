@@ -7,6 +7,7 @@ import { generateVapidKeys, pushMissingVars } from "@/lib/push-client";
 import { sb } from "@/lib/supabase/client";
 import { copyText } from "@/lib/zalo";
 import { Badge, Button, Card, ErrorText } from "./ui";
+import { xhWord } from "@/lib/xung-ho";
 
 type Status = { cron: boolean; last_run_at: string | null; last_sent: number | null; devices: number; my_devices: number };
 
@@ -44,7 +45,7 @@ export function PushAdminCard() {
       <div className="flex flex-wrap gap-2">
         <Badge tone={server ? "emerald" : "amber"}>{server === null ? "Đang kiểm tra máy chủ…" : server ? "Vercel: đã có khoá VAPID" : missing.length === 1 ? `Vercel: còn thiếu ${missing[0]}` : "Vercel: chưa có khoá VAPID"}</Badge>
         {st && <Badge tone={st.cron ? "emerald" : "amber"}>{st.cron ? "Supabase: lịch 10 phút đang chạy" : "Supabase: chưa có lịch chạy (pg_cron)"}</Badge>}
-        {st && <Badge>{st.devices} thiết bị đã bật{st.my_devices ? ` (của thầy/cô: ${st.my_devices})` : ""}</Badge>}
+        {st && <Badge>{st.devices} thiết bị đã bật{st.my_devices ? ` (của ${xhWord()}: ${st.my_devices})` : ""}</Badge>}
         {ran && <Badge>Lần chạy gần nhất {ran} · gửi {st?.last_sent ?? 0}</Badge>}
       </div>
       {!server && (

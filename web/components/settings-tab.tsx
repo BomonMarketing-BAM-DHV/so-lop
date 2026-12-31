@@ -13,13 +13,15 @@ import { TransferCard } from "./class-transfer";
 import { ExamCard } from "./grade-due";
 import { SlotRows } from "./slot-rows";
 import { Button, ErrorText, Field, FoldCard, Input, Notice, Select } from "./ui";
+import { Xh } from "./xh";
+import { XhWord } from "@/lib/xung-ho";
 
 type Cls = ClassRow & { class_schedules: ScheduleRow[] };
 
 const PORTAL: { k: string; label: string; hint: string }[] = [
   { k: "open", label: "Mở Cổng sinh viên cho lớp này", hint: "Sinh viên đăng nhập thấy lớp, bài tập đã công bố, điểm danh, gửi đơn." },
   { k: "show_grades", label: "Cho sinh viên xem điểm", hint: "Xem TX, BT, TT, điểm quá trình, điểm cuối kỳ, tình trạng chuyên cần của chính mình." },
-  { k: "qr", label: "Điểm danh bằng mã QR", hint: "Thầy/cô chiếu mã ở tab Điểm danh, sinh viên bấm “Quét mã điểm danh” trong Cổng sinh viên để tự điểm danh." },
+  { k: "qr", label: "Điểm danh bằng mã QR", hint: "Giảng viên chiếu mã ở tab Điểm danh, sinh viên bấm “Quét mã điểm danh” trong Cổng sinh viên để tự điểm danh." },
   { k: "self_register", label: "Cho sinh viên tự chọn nhóm", hint: "Đặt số nhóm, nhóm trưởng, số bạn tối đa ở Bảng điểm → Quản lý nhóm → “Sinh viên tự chọn nhóm”." },
   { k: "peer_tt", label: "Mở đánh giá % đóng góp nhóm giữa kỳ (TT)", hint: "Sinh viên chấm % đóng góp cho bạn cùng nhóm." },
   { k: "peer_ck", label: "Mở đánh giá % đóng góp nhóm cuối kỳ (CK)", hint: "" },
@@ -142,7 +144,7 @@ function PortalShare({ cls, origin, onSaved }: { cls: Cls; origin: string; onSav
       </div>
       <p className="mt-2 text-xs text-slate-400">
         “Chép tin gửi lớp” chép sẵn link kèm hướng dẫn kích hoạt để dán vào nhóm Zalo. Link này luôn ở đây để gửi lại.
-        {done === "fail" && <span className="text-rose-300"> Trình duyệt không cho chép, thầy/cô bôi đen link để chép tay.</span>}
+        {done === "fail" && <span className="text-rose-300"> Trình duyệt không cho chép, <Xh /> bôi đen link để chép tay.</span>}
       </p>
       <PrecreateAccounts cls={cls} onSaved={onSaved} />
     </div>
@@ -210,7 +212,7 @@ function InfoCard({ cls, onSaved, sessionsNeedReload }: { cls: Cls; onSaved: (p:
         if (extra.length) {
           const { count, error: e2 } = await c.from("attendance").select("session_id", { count: "exact", head: true }).in("session_id", extra.map((s) => s.id));
           if (e2) throw e2;
-          if (count) throw new Error(`Buổi ${extra.map((s) => s.no).join(", ")} đã có điểm danh nên không bớt được. Thầy/cô bỏ chọn “Tính điểm danh” cho các buổi đó ở tab Điểm danh.`);
+          if (count) throw new Error(`Buổi ${extra.map((s) => s.no).join(", ")} đã có điểm danh nên không bớt được. ${XhWord()} bỏ chọn “Tính điểm danh” cho các buổi đó ở tab Điểm danh.`);
           // Sổ theo dõi (0035): buổi đã ghi thì cũng không bớt; database chưa có bảng thì bỏ qua.
           const t = await c.from("tracker_marks").select("session_id", { count: "exact", head: true }).in("session_id", extra.map((s) => s.id));
           if (t.error && !isMissingObject(t.error)) throw t.error;

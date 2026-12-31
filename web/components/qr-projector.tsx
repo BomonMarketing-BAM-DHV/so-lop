@@ -8,6 +8,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow } from "@/lib/types";
 import type { SessionRow } from "./attendance-tab";
 import { Button, Dialog, ErrorText } from "./ui";
+import { xhWord } from "@/lib/xung-ho";
 
 export function QrProjector({ cls, session, total, onClose, onPortal }: {
   cls: ClassRow;
@@ -57,7 +58,7 @@ export function QrProjector({ cls, session, total, onClose, onPortal }: {
             onClick={async () => {
               setBusy(true);
               const ok = await onPortal({ qr: true, open: true });
-              if (!ok) setErr("Chưa bật được, thầy/cô thử lại.");
+              if (!ok) setErr(`Chưa bật được, ${xhWord()} thử lại.`);
               setBusy(false);
             }}
           >

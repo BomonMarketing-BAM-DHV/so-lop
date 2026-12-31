@@ -14,6 +14,8 @@ import { sb, viError } from "@/lib/supabase/client";
 import type { Enrollment, Group, GroupKind } from "@/lib/types";
 import { copyText } from "@/lib/zalo";
 import { Badge, Button, cx, ErrorText, Input, Notice, Select } from "./ui";
+import { Xh } from "./xh";
+import { xhWord } from "@/lib/xung-ho";
 
 const KIND_TEXT: Record<GroupKind, string> = { TT: "nhóm thuyết trình (giữa kỳ)", CK: "nhóm cuối kỳ (tiểu luận)" };
 const teamNo = (name: string) => Number(name.match(/^Nhóm (\d+)$/)?.[1] ?? NaN);
@@ -113,12 +115,12 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
     run(async () => {
       if (open && !fit && maxText.trim() && !typed) throw new Error("Số bạn tối đa mỗi nhóm phải là số nguyên dương (hoặc để trống).");
       if (open && openMissing > 0 && !confirm(
-        `Còn ${openMissing} bạn chưa có ${KIND_TEXT[pickKind]}. Chuyển sang cho chọn ${KIND_TEXT[kind]} thì các bạn này không tự chọn ${KIND_TEXT[pickKind]} được nữa, thầy/cô phải xếp tay. Vẫn chuyển?`,
+        `Còn ${openMissing} bạn chưa có ${KIND_TEXT[pickKind]}. Chuyển sang cho chọn ${KIND_TEXT[kind]} thì các bạn này không tự chọn ${KIND_TEXT[pickKind]} được nữa, ${xhWord()} phải xếp tay. Vẫn chuyển?`,
       )) return;
       const patch: Record<string, unknown> = open
         ? { open: true, self_register: true, pick_kind: kind, pick_max: max, pick_fit: fit, pick_both: kind === "TT" && both }
         : { self_register: false };
-      if (!(await onPortal(patch))) throw new Error("Chưa lưu được, thầy/cô thử lại.");
+      if (!(await onPortal(patch))) throw new Error(`Chưa lưu được, ${xhWord()} thử lại.`);
       setInfo(open ? "Đã mở. Sinh viên vào Cổng sinh viên → Nhóm để chọn. Bấm “Chép tin gửi lớp” để báo cả lớp." : "Đã khoá. Sinh viên chỉ xem được nhóm của mình.");
     });
 
@@ -130,7 +132,7 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
       fit: fit && plan ? fitText(plan) : null,
       groups: teams.map((g) => ({ name: g.name, leader: enrollments.find((e) => e.id === g.leader_id)?.students.full_name ?? null })),
     });
-    setInfo((await copyText(text)) ? "Đã chép tin, dán vào nhóm Zalo của lớp." : "Chưa chép được, thầy/cô thử lại.");
+    setInfo((await copyText(text)) ? "Đã chép tin, dán vào nhóm Zalo của lớp." : `Chưa chép được, ${xhWord()} thử lại.`);
   }
 
   return (
@@ -143,7 +145,7 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
       </button>
       {show && (<>
       <p className="text-xs text-slate-300">
-        1. Đặt số nhóm và số bạn tối đa · 2. Chọn nhóm trưởng (nhóm trưởng thấy ngay mình ở nhóm số mấy) · 3. Mở cho sinh viên tự vào nhóm còn chỗ ở Cổng sinh viên → Nhóm. Thầy/cô vẫn đổi tay ở bảng điểm được.
+        1. Đặt số nhóm và số bạn tối đa · 2. Chọn nhóm trưởng (nhóm trưởng thấy ngay mình ở nhóm số mấy) · 3. Mở cho sinh viên tự vào nhóm còn chỗ ở Cổng sinh viên → Nhóm. <Xh cap /> vẫn đổi tay ở bảng điểm được.
       </p>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -178,7 +180,7 @@ export function GroupPickSetup({ classId, classLabel, kind, enrollments, groups,
         </p>
       )}
       {openMissing > 0 && (
-        <p className="text-xs text-amber-200">Đang mở cho {KIND_TEXT[pickKind]} và còn {openMissing} bạn chưa có nhóm loại đó. Chuyển sang loại này thì các bạn đó phải để thầy/cô xếp tay.</p>
+        <p className="text-xs text-amber-200">Đang mở cho {KIND_TEXT[pickKind]} và còn {openMissing} bạn chưa có nhóm loại đó. Chuyển sang loại này thì các bạn đó phải để <Xh /> xếp tay.</p>
       )}
       {kind === "TT" && (
         <label className="flex items-start gap-2 text-sm text-slate-200">
