@@ -2,6 +2,11 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-31 (trưa) · Claude B — Báo nghỉ tự đăng lên Bảng tin lớp (0057)
+- Thầy Kiên: "chỗ báo nghỉ á, lúc nào báo nghỉ thì tự động gửi lên bảng tin cho các lớp nha".
+- `0057_bao_nghi_bang_tin.sql` + `nang-cap/2026-12-31-bao-nghi-bang-tin.sql`, **đã chạy trên Supabase thật**. Mọi đường báo nghỉ (tay, AI, Thời khoá biểu) đều qua `session_move_apply` nên trigger phủ hết. Không ghi lý do (có thể là việc riêng).
+- Kiểm thử: khối 0057 trong `tests/db.test.ts`.
+
 ## 2026-12-31 · Claude B — Giao diện Neon + xưng hô từng giảng viên (không có SQL mới)
 - Thầy Kiên: "chỉnh lại giao diện sổ lớp 1 tý… thêm tính năng, cô Thy, cô Linh, thầy Hải, thầy Kiên, chọn xưng hô cho đúng và tuỳ chỉnh lại các thông báo, tin nhắn". Kèm mẫu Cyber Neon (không lưu vào repo).
 - Giao diện Neon: Cài đặt → Giao diện → Neon, hoặc nút giao diện ở thanh bên (Sáng → Tối → Neon). Xem CLAUDE.md §7 (31/12).
