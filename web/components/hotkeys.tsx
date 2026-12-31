@@ -1,5 +1,6 @@
 "use client";
 // Phím tắt chung (01/01/2027, đợt "đi sâu từng trang"): mọi giao diện, chỉ máy có bàn phím; không chạy khi đang gõ chữ.
+//   N, G… : phần tử có data-hotkey="<phím>" (G = Chấm lần lượt ở Bài tập)
 //   N  : nút "tạo mới" chính của trang (phần tử có data-hotkey="n": Tạo lớp mới, Thêm việc, Thư mục môn mới, Tạo phiên, Báo nghỉ…)
 //   /  : mở ô tìm nhanh (như Ctrl K)
 //   ?  : bảng phím tắt
@@ -17,7 +18,12 @@ const LIST: [string, string][] = [
   ["1 – 5", "Trang lớp: chuyển nhóm Hôm nay · Lên lớp · Bài & điểm · Sinh viên · Lớp"],
   ["↑ ↓ (hoặc J K)", "Điểm danh tay: chọn bạn trên / dưới"],
   ["C · V", "Điểm danh tay: Có mặt · Vắng (tự xuống bạn kế tiếp)"],
-  ["Ctrl Enter", "Bảng tin: đăng tin đang soạn"],
+  ["L · D", "Tổng quan: Lên lớp · Điểm danh buổi sắp tới"],
+  ["← → · T · W · M", "Thời khoá biểu: tuần trước / sau · hôm nay · xem tuần · xem tháng"],
+  ["G", "Bài tập: mở hộp chấm lần lượt"],
+  ["Enter ↑ ↓", "Thuyết trình: lưu điểm nhóm, sang đề tài kế / trên"],
+  ["Ctrl Enter", "Bảng tin: đăng tin · Hộp chấm: lưu và sang bài tiếp theo"],
+  ["Alt ← →", "Hộp chấm: bài trước / bài sau"],
   ["Esc", "Đóng hộp thoại, bảng đang mở"],
   ["?", "Mở bảng này"],
 ];
@@ -29,8 +35,8 @@ export function Hotkeys({ onSearch }: { onSearch: () => void }) {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || document.querySelector("dialog[open]")) return;
       if (e.key === "?") { e.preventDefault(); setHelp(true); return; }
       if (e.key === "/") { e.preventDefault(); onSearch(); return; }
-      if (e.key === "n" || e.key === "N") {
-        const el = [...document.querySelectorAll<HTMLElement>("[data-hotkey='n']")].find((x) => x.offsetParent !== null && !(x as HTMLButtonElement).disabled);
+      if (/^[a-z]$/i.test(e.key)) {
+        const el = [...document.querySelectorAll<HTMLElement>(`[data-hotkey='${e.key.toLowerCase()}']`)].find((x) => x.offsetParent !== null && !(x as HTMLButtonElement).disabled);
         if (!el) return;
         e.preventDefault();
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.focus();

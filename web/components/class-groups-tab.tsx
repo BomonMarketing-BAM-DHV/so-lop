@@ -2,14 +2,17 @@
 // Mục "Nhóm" (nhóm Sinh viên & nhóm, 24/12/2026): xem nhanh mọi nhóm giữa kỳ / cuối kỳ: đề tài, buổi thuyết trình,
 // nhóm trưởng, thành viên, điểm nhóm. Nút "Quản lý nhóm" mở đúng hộp thoại Quản lý nhóm như ở Bảng điểm (thêm nhóm,
 // chia tự động, sinh viên tự chọn nhóm…). Không đổi dữ liệu hay công thức điểm.
-import { Crown, UsersRound } from "lucide-react";
+import { Check, Copy, Crown, Search, UsersRound } from "lucide-react";
 import { useMemo, useState } from "react";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, Enrollment, Group, GroupKind } from "@/lib/types";
 import { memberCounts, orderOf, splitTeams, type PRow } from "@/lib/presentations";
 import { byGroupName, groupNo, parseNum } from "./grade-cells";
 import { GroupManager } from "./group-manager";
-import { Badge, Button, Card, cx, ErrorText } from "./ui";
+import { Kbd } from "./hotkeys";
+import { Badge, Button, Card, cx, ErrorText, Input } from "./ui";
+
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase();
 
 export function ClassGroupsTab({ cls, enrollments, setEnrollments, groups, setGroups, reloadGroups, reloadEnrollments, reloadGrades, onPortal, go }: {
   cls: ClassRow;
@@ -42,6 +45,26 @@ export function ClassGroupsTab({ cls, enrollments, setEnrollments, groups, setGr
   const key = kind === "TT" ? "tt_group_id" : "ck_group_id";
   const list = groupsOf[kind];
   const unassigned = enrollments.filter((e) => !e[key]);
+  // Tìm nhanh "bạn này ở nhóm nào" theo tên / MSSV / tên nhóm / đề tài (không dấu cũng được).
+  const [q, setQ] = useState("");
+  const [copied, setCopied] = useState(false);
+  const fq = fold(q.trim());
+  const hit = (e: Enrollment) => !!fq && (fold(e.students.full_name).includes(fq) || e.students.student_code.toLowerCase().includes(fq));
+  const shown = fq ? list.filter((g) => fold(`${g.name} ${g.topic ?? ""}`).includes(fq) || enrollments.some((e) => e[key] === g.id && hit(e))) : list;
+  async function copyList() {
+    const text = list.map((g) => {
+      const ms = enrollments.filter((e) => e[key] === g.id);
+      const lead = ms.find((e) => e.id === g.leader_id);
+      return [`${g.name}${g.topic ? `: ${g.topic}` : ""}`, ...ms.map((e) => `- ${e.students.full_name} (${e.students.student_code})${e === lead ? " · nhóm trưởng" : ""}`)].join("\n");
+    }).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setErr("Trình duyệt chưa cho chép. Thử lại sau khi bấm vào trang.");
+    }
+  }
 
   async function addGroup(k: GroupKind): Promise<Group | undefined> {
     setErr("");
@@ -88,20 +111,35 @@ export function ClassGroupsTab({ cls, enrollments, setEnrollments, groups, setGr
           ))}
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
+          {list.length > 0 && (
+            <Button variant="ghost" onClick={copyList} title="Chép danh sách nhóm để dán vào Zalo, Teams…">
+              {copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />} {copied ? "Đã chép" : "Chép danh sách"}
+            </Button>
+          )}
           <Button variant="secondary" onClick={() => go("thuyet-trinh")}>Xếp buổi thuyết trình</Button>
-          <Button onClick={() => setManaging(true)}><UsersRound size={16} aria-hidden /> Quản lý nhóm</Button>
+          <Button onClick={() => setManaging(true)} data-hotkey="n"><UsersRound size={16} aria-hidden /> Quản lý nhóm <Kbd k="N" /></Button>
         </div>
       </div>
+      {list.length > 3 && (
+        <label className="relative block max-w-sm">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} className="pl-9" placeholder="Tìm bạn, MSSV, nhóm hay đề tài…" aria-label="Tìm trong các nhóm" />
+        </label>
+      )}
       <ErrorText>{err}</ErrorText>
       {unassigned.length > 0 && enrollments.length > 0 && (
-        <p className="text-sm text-amber-200">{unassigned.length}/{enrollments.length} sinh viên chưa vào nhóm {kind === "TT" ? "giữa kỳ" : "cuối kỳ"}. Bấm “Quản lý nhóm” để chia tự động hoặc cho sinh viên tự chọn.</p>
+        <details className="text-sm text-amber-200">
+          <summary className="cursor-pointer">{unassigned.length}/{enrollments.length} sinh viên chưa vào nhóm {kind === "TT" ? "giữa kỳ" : "cuối kỳ"}. Bấm “Quản lý nhóm” để chia tự động hoặc cho sinh viên tự chọn. <span className="underline">Xem tên</span></summary>
+          <p className="mt-1 text-slate-300">{unassigned.map((e) => e.students.full_name).join(", ")}</p>
+        </details>
       )}
 
       {list.length === 0 ? (
         <Card className="p-5 text-sm text-slate-300">Chưa có nhóm {kind === "TT" ? "giữa kỳ" : "cuối kỳ"}. Bấm “Quản lý nhóm” để tạo nhóm hoặc chia tự động.</Card>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {list.map((g) => {
+          {fq && shown.length === 0 && <li className="text-sm text-slate-400">Không thấy “{q.trim()}” trong nhóm nào{unassigned.some(hit) ? " (bạn này chưa vào nhóm)" : ""}.</li>}
+          {shown.map((g) => {
             const members = enrollments.filter((e) => e[key] === g.id)
               .sort((a, b) => (a.id === g.leader_id ? -1 : b.id === g.leader_id ? 1 : a.students.student_code.localeCompare(b.students.student_code, "vi", { numeric: true })));
             const ps = (g as Group & { present_session?: number | null }).present_session;
@@ -113,6 +151,7 @@ export function ClassGroupsTab({ cls, enrollments, setEnrollments, groups, setGr
                     <span className="text-xs text-slate-400">{members.length} SV</span>
                     {ps != null && <Badge tone="blue">Buổi {ps}</Badge>}
                     {g.score != null && <Badge tone="emerald">Điểm {String(g.score).replace(".", ",")}</Badge>}
+                    {!g.leader_id && members.length > 0 && <span className="text-xs text-amber-200">Chưa có nhóm trưởng</span>}
                   </div>
                   <div className="text-sm text-slate-200">{g.topic ? g.topic : <span className="text-slate-400">Chưa ghi đề tài</span>}</div>
                   {members.length > 0 && (
@@ -120,7 +159,7 @@ export function ClassGroupsTab({ cls, enrollments, setEnrollments, groups, setGr
                       {members.map((e) => (
                         <li key={e.id} className="flex min-w-0 items-center gap-1.5">
                           {e.id === g.leader_id ? <Crown size={13} className="shrink-0 text-amber-300" aria-label="Nhóm trưởng" /> : <span className="w-[13px] shrink-0" aria-hidden />}
-                          <span className={cx("truncate", e.id === g.leader_id ? "font-semibold text-slate-50" : "text-slate-200")}>{e.students.full_name}</span>
+                          <span className={cx("truncate rounded px-0.5", e.id === g.leader_id ? "font-semibold text-slate-50" : "text-slate-200", hit(e) && "bg-amber-300/25 text-slate-50")}>{e.students.full_name}</span>
                           <span className="shrink-0 font-mono text-[11px] text-slate-400">{e.students.student_code}</span>
                         </li>
                       ))}

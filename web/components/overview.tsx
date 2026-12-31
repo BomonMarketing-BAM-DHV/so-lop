@@ -256,6 +256,8 @@ function NextUp({ data, live, next, today, now }: { data: boolean; live?: Agenda
       <div className="mt-4 flex flex-wrap gap-2">
         <Link
           href={sessionHref(s)}
+          data-hotkey="l"
+          title="Phím L"
           className="group inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#fff] px-4 text-sm font-semibold text-[#0b1026] shadow-[0_10px_30px_-10px_rgba(94,234,212,0.6)] transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 focus-visible:ring-2 focus-visible:ring-[#5eead4] focus-visible:outline-none motion-reduce:hover:translate-y-0"
         >
           <Presentation size={16} aria-hidden /> Lên lớp
@@ -263,6 +265,8 @@ function NextUp({ data, live, next, today, now }: { data: boolean; live?: Agenda
         </Link>
         <Link
           href={sessionHref(s, "diem-danh")}
+          data-hotkey="d"
+          title="Phím D"
           className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#fff]/25 bg-[#fff]/10 px-4 text-sm font-medium text-[#fff] transition-colors hover:bg-[#fff]/20 focus-visible:ring-2 focus-visible:ring-[#5eead4] focus-visible:outline-none"
         >
           <QrCode size={16} aria-hidden /> Điểm danh
