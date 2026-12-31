@@ -2,7 +2,7 @@
 // Rubric chấm điểm (0047): thiết lập tiêu chí cho một bài, chấm lần lượt từng bài theo tiêu chí, và khung tiêu chí
 // cho sinh viên xem. Điểm bài = tổng tiêu chí quy về thang 10, lưu vào submissions.score như nhập tay.
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, ListChecks, Paperclip, Plus, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmt } from "@/lib/grading/words";
 import {
   addComment,
@@ -196,6 +196,10 @@ export type GradeTarget = {
   marks: Marks;
 };
 
+const QUICK_SCORES = [10, 9, 8.5, 8, 7.5, 7, 6, 5];
+// Nhận xét nhanh khi rubric chưa có câu nhận xét mẫu riêng.
+const QUICK_COMMENTS = ["Bài làm tốt.", "Trình bày rõ ràng, mạch lạc.", "Cần thêm ví dụ thực tế.", "Phân tích còn sơ sài, cần đi sâu hơn.", "Cần trích dẫn nguồn đầy đủ.", "Chú ý chính tả và định dạng."];
+
 export function GradeOneDialog({ title, rubric, list, startId, onSave, onOpenFile, onShowForm, onClose }: {
   title: string;
   rubric: Rubric | null;
@@ -215,6 +219,11 @@ export function GradeOneDialog({ title, rubric, list, startId, onSave, onOpenFil
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const scoreRef = useRef<HTMLInputElement>(null);
+  // Mỗi lần sang bài khác: con trỏ đặt sẵn vào ô điểm để gõ ngay (không rubric).
+  useEffect(() => {
+    if (!rubric) requestAnimationFrame(() => scoreRef.current?.select());
+  }, [id, rubric]);
 
   function go(nextId: string) {
     const n = list.find((x) => x.id === nextId);
@@ -253,9 +262,17 @@ export function GradeOneDialog({ title, rubric, list, startId, onSave, onOpenFil
   if (!t) return null;
   const graded = list.filter((x) => x.score != null).length;
 
+  const comments = rubric?.comments?.length ? rubric.comments : QUICK_COMMENTS;
+  // Ctrl/⌘ Enter: lưu và sang bài tiếp theo · Ctrl/⌘ S: lưu · Alt ← →: bài trước / sau.
+  function onKey(e: React.KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); if (!busy) save(!!nextUngraded); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) { e.preventDefault(); if (!busy) save(false); }
+    else if (e.altKey && e.key === "ArrowLeft" && idx > 0) { e.preventDefault(); go(list[idx - 1].id); }
+    else if (e.altKey && e.key === "ArrowRight" && idx < list.length - 1) { e.preventDefault(); go(list[idx + 1].id); }
+  }
   return (
     <Dialog open onClose={onClose} title={`Chấm bài · ${title}`} wide>
-      <div className="space-y-4">
+      <div className="space-y-4" onKeyDown={onKey}>
         <div className="flex flex-wrap items-center gap-2">
           <button className="grid h-10 w-10 place-items-center rounded-lg ring-1 ring-white/15 hover:bg-white/[0.06] disabled:opacity-40" disabled={idx === 0} onClick={() => go(list[idx - 1].id)} aria-label="Bài trước">
             <ChevronLeft size={18} />
@@ -264,6 +281,9 @@ export function GradeOneDialog({ title, rubric, list, startId, onSave, onOpenFil
             <div className="truncate font-semibold text-slate-50">{t.name}</div>
             <div className="text-xs text-slate-400">
               <span className="font-mono">{t.mssv}</span> · {idx + 1}/{list.length} · đã chấm {graded}
+            </div>
+            <div className="mt-1 h-1 w-full max-w-48 overflow-hidden rounded-full bg-white/10" aria-hidden>
+              <div className="h-full rounded-full bg-emerald-400 transition-[width] duration-500" style={{ width: `${list.length ? Math.round((graded / list.length) * 100) : 0}%` }} />
             </div>
           </div>
           <Badge tone={t.status === "Nộp trễ" ? "amber" : t.submitted ? "green" : "rose"}>{t.status}</Badge>
@@ -350,15 +370,23 @@ export function GradeOneDialog({ title, rubric, list, startId, onSave, onOpenFil
           </div>
         ) : (
           <Field label="Điểm (0–10)">
-            <Input className="w-28" inputMode="decimal" value={scoreText} onChange={(e) => { setScoreText(e.target.value); setSaved(false); }} placeholder="—" />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Input ref={scoreRef} className="w-24! shrink-0" inputMode="decimal" value={scoreText} onChange={(e) => { setScoreText(e.target.value); setSaved(false); }} placeholder="—" />
+              {QUICK_SCORES.map((v) => (
+                <button key={v} type="button" onClick={() => { setScoreText(String(v).replace(".", ",")); setSaved(false); }}
+                  className={cx("min-h-8 min-w-9 rounded-full px-2 text-xs tabular-nums ring-1 ring-inset", num(scoreText) === v ? "bg-cyan-500/20 font-semibold text-cyan-50 ring-cyan-400" : "text-slate-300 ring-white/20 hover:bg-white/[0.06]")}>
+                  {String(v).replace(".", ",")}
+                </button>
+              ))}
+            </div>
           </Field>
         )}
 
         <div className="space-y-2">
           <Textarea rows={3} value={feedback} onChange={(e) => { setFeedback(e.target.value); setSaved(false); }} placeholder="Nhận xét cho sinh viên…" aria-label="Nhận xét" />
-          {!!rubric?.comments?.length && (
+          {(
             <div className="flex flex-wrap gap-1.5">
-              {rubric.comments.map((s) => (
+              {comments.map((s) => (
                 <button key={s} type="button" onClick={() => { setFeedback((f) => addComment(f, s)); setSaved(false); }} className="rounded-full px-2.5 py-1 text-left text-xs text-slate-300 ring-1 ring-white/15 hover:bg-white/[0.06]">
                   + {s}
                 </button>
@@ -376,7 +404,10 @@ export function GradeOneDialog({ title, rubric, list, startId, onSave, onOpenFil
             {busy ? "Đang lưu…" : "Lưu & bài tiếp theo"} <ChevronRight size={15} />
           </Button>
         </div>
-        <p className="text-xs text-slate-400">“Bài tiếp theo” nhảy tới bạn đã nộp mà chưa có điểm. Bài nhóm: điểm áp cho cả nhóm.</p>
+        <p className="text-xs text-slate-400">
+          “Bài tiếp theo” nhảy tới bạn đã nộp mà chưa có điểm. Bài nhóm: điểm áp cho cả nhóm.
+          <span className="hidden lg:inline"> Phím: <kbd>Ctrl Enter</kbd> lưu &amp; tiếp · <kbd>Ctrl S</kbd> lưu · <kbd>Alt ← →</kbd> bài trước / sau.</span>
+        </p>
       </div>
     </Dialog>
   );

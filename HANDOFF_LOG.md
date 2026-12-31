@@ -579,3 +579,10 @@ Cần B:
 
 Chặn bởi:
 - Chưa có Supabase project và Vercel project. Thầy đang tạo; chưa có thì B vẫn làm được migration, test PGlite và khung Next.js trước.
+
+## 01/01/2027 (đợt 2): Bài tập, Nhóm, Thuyết trình, Tổng quan, TKB
+- Hộp chấm bài (`rubric.tsx` GradeOneDialog): con trỏ đặt sẵn ở ô điểm, nút điểm nhanh 10 → 5, nhận xét nhanh khi rubric chưa có câu mẫu, thanh tiến độ, phím Ctrl Enter (lưu & tiếp), Ctrl S, Alt ← →. Danh sách bài nộp có dòng "Đã chấm x/y bài đã nộp"; phím G mở Chấm lần lượt.
+- Nhóm (`class-groups-tab.tsx`): ô tìm bạn / MSSV / nhóm / đề tài (không dấu được), nút Chép danh sách (chỉ chép vào bộ nhớ tạm), xem tên bạn chưa vào nhóm, nhắc nhóm chưa có nhóm trưởng; phím N = Quản lý nhóm.
+- Thuyết trình (`presentations-tab.tsx`): dòng tình trạng (chưa nhóm / chưa buổi / đã chấm), ô điểm nhóm Enter hoặc ↓ lưu rồi sang đề tài kế, ↑ lên trên, báo đã lưu; nhận xét nhanh bấm là lưu; phím N = Thêm đề tài.
+- Thời khoá biểu: ← → đổi tuần / tháng, T hôm nay, W / M kiểu xem. Tổng quan: L = Lên lớp, D = Điểm danh buổi sắp tới.
+- `hotkeys.tsx`: phím chữ bất kỳ bấm phần tử có `data-hotkey="<phím>"`. `MirrorInput` nhận `ref`.

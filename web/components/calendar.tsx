@@ -1,5 +1,6 @@
 "use client";
 // Thời khoá biểu tuần / tháng. Kính tối đặc, không hiệu ứng theo từng ô (CLAUDE.md §7.3).
+import { isTyping } from "./hotkeys";
 import { m as motion } from "framer-motion";
 import { CalendarPlus, ChevronLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
@@ -216,6 +217,18 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
     }
   }
 
+  // ← → : tuần / tháng trước, sau (T: hôm nay, W / M: kiểu xem, qua data-hotkey). Không chạy khi đang gõ hay mở hộp thoại.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTyping(e.target) || document.querySelector("dialog[open]")) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      document.querySelector<HTMLElement>(`[data-cal-shift="${e.key === "ArrowLeft" ? -1 : 1}"]`)?.click();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const days = Array.from({ length: view === "week" ? 7 : 42 }, (_, i) => addDays(from, i));
   const month = anchor.slice(0, 7);
   const renderEntry = (e: Entry, compact = false) =>
@@ -246,6 +259,8 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
               key={v}
               role="tab"
               aria-selected={view === v}
+              data-hotkey={v === "week" ? "w" : "m"}
+              title={v === "week" ? "Xem theo tuần (phím W)" : "Xem theo tháng (phím M)"}
               onClick={() => {
                 setDir(0);
                 setView(v);
@@ -260,11 +275,13 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           ))}
         </div>
         <div className="order-3 flex items-center gap-1 md:order-1">
-          <Button variant="secondary" className="px-2" onClick={() => shift(-1)} aria-label={view === "week" ? "Tuần trước" : "Tháng trước"}>
+          <Button variant="secondary" className="px-2" onClick={() => shift(-1)} data-cal-shift="-1" title="Phím ←" aria-label={view === "week" ? "Tuần trước" : "Tháng trước"}>
             <ChevronLeft size={16} />
           </Button>
           <Button
             variant="secondary"
+            data-hotkey="t"
+            title="Phím T"
             onClick={() => {
               setDir(anchor > today ? -1 : anchor < today ? 1 : 0);
               setAnchor(today);
@@ -272,7 +289,7 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           >
             Hôm nay
           </Button>
-          <Button variant="secondary" className="px-2" onClick={() => shift(1)} aria-label={view === "week" ? "Tuần sau" : "Tháng sau"}>
+          <Button variant="secondary" className="px-2" onClick={() => shift(1)} data-cal-shift="1" title="Phím →" aria-label={view === "week" ? "Tuần sau" : "Tháng sau"}>
             <ChevronRight size={16} />
           </Button>
         </div>

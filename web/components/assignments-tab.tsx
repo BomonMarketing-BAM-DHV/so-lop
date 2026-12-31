@@ -16,6 +16,7 @@ import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { n, type ClassRow, type Enrollment } from "@/lib/types";
 import { FormAnswers, FormBuilder, type Answers, type Question } from "./form-fields";
 import { CellInput, parseNum } from "./grade-cells";
+import { Kbd } from "./hotkeys";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Select, Spinner, Textarea } from "./ui";
 import { parseMarks, parseRubric, type Marks, type Rubric } from "@/lib/rubric";
 import { isMissingObject } from "@/lib/system-status";
@@ -706,6 +707,7 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
 
   const done = enrollments.filter((e) => subs.get(e.id)?.submitted).length;
   const late = enrollments.filter((e) => subs.get(e.id)?.timeliness === "Nộp trễ").length;
+  const gradedDone = enrollments.filter((e) => subs.get(e.id)?.submitted && subs.get(e.id)?.score != null).length;
   const online = a.mode !== "offline";
 
   return (
@@ -721,10 +723,18 @@ function SubmissionsPanel({ a, enrollments, onChanged }: { a: Assignment; enroll
               {!a.allow_late && " · khoá nộp khi hết hạn"}
             </div>
           )}
+          {done > 0 && (
+            <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-300" title="Bài đã nộp đã có điểm">
+              <span className="h-1.5 w-28 overflow-hidden rounded-full bg-white/10" aria-hidden>
+                <span className="block h-full rounded-full bg-emerald-400 transition-[width] duration-500" style={{ width: `${Math.round((gradedDone / done) * 100)}%` }} />
+              </span>
+              {gradedDone === done ? "Đã chấm hết bài đã nộp" : `Đã chấm ${gradedDone}/${done} bài đã nộp`}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setGrading(firstToGrade())} disabled={gradeList.length === 0} title="Mở từng bài, chấm, lưu rồi sang bạn tiếp theo">
-            <ClipboardCheck size={14} /> Chấm lần lượt
+          <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setGrading(firstToGrade())} disabled={gradeList.length === 0} title="Mở từng bài, chấm, lưu rồi sang bạn tiếp theo (phím G)" data-hotkey="g">
+            <ClipboardCheck size={14} /> Chấm lần lượt <Kbd k="G" />
           </Button>
           <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => setEditRubric(true)} disabled={rubricSql !== "ok"}
             title={rubricSql === "missing" ? "Cần chạy file SQL 2026-12-26-cham-rubric.sql trên Supabase" : "Chấm theo tiêu chí, tự cộng ra điểm"}>

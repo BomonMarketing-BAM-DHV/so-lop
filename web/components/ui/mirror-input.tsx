@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import type { InputHTMLAttributes, Ref, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { cx } from "./cx";
 
 // Khung ô nhập / ô chọn đậm hơn, rê chuột viền xanh ngọc (24/12/2026, thầy Kiên: chỗ tương tác phải có khung rõ).
@@ -11,7 +11,7 @@ const FIELD =
 // "Mã ngành", "Khoá"… là ô tên đăng nhập / mật khẩu và chặn gõ. Ô đăng nhập thật tự khai autoComplete.
 const NOT_LOGIN = { autoComplete: "off", "data-1p-ignore": "true", "data-lpignore": "true", "data-bwignore": "true", "data-form-type": "other" } as const;
 
-export function MirrorInput({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
+export function MirrorInput({ className, ...p }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   const plain = p.autoComplete == null && p.type !== "password" && p.type !== "email";
   // Ô số: bàn phím số trên điện thoại (bước 1 / 0,5 → có dấu thập phân)
   const mode = p.type === "number" ? (p.step != null && !Number.isInteger(Number(p.step)) ? "decimal" : "numeric") : undefined;

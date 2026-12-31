@@ -19,6 +19,7 @@ import { parseNum } from "./grade-cells";
 import { GroupDeckPanel } from "./group-deck-panel";
 import { GroupReviewPanel } from "./group-review-panel";
 import { hasContent, isTeam as isTeamRow, planAdd, planPick, planRemove, teamRows, topicRows, type Op, type PRow } from "@/lib/presentations";
+import { Kbd } from "./hotkeys";
 import { Button, Card, cx, ErrorText, Input, Notice, Select, Spinner, Textarea } from "./ui";
 import { xhWord } from "@/lib/xung-ho";
 
@@ -177,10 +178,23 @@ export function PresentationsTab({ cls, enrollments, onChanged, onPortal, db = s
           <input type="checkbox" className="h-4 w-4 accent-[#0f766e]" checked={!topicLock} onChange={(e) => toggleTopicLock(!e.target.checked)} />
           Nhóm tự ghi tên đề tài
         </label>}
-        <Button className={onPortal ? undefined : "ml-auto"} onClick={add} disabled={busy}>
-          <Plus size={16} aria-hidden /> Thêm đề tài
+        <Button className={onPortal ? undefined : "ml-auto"} onClick={add} disabled={busy} data-hotkey="n">
+          <Plus size={16} aria-hidden /> Thêm đề tài <Kbd k="N" />
         </Button>
       </div>
+      {list.length > 0 && (() => {
+        const noSession = list.filter((g) => g.present_session == null).length;
+        const noTeam = list.filter((g) => !isTeam(g)).length;
+        const scored = list.filter((g) => g.score != null).length;
+        return (
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-300" aria-label="Tình trạng đề tài">
+            <span>{list.length} đề tài</span>
+            <span className={noTeam ? "text-amber-200" : "text-teal-300"}>{noTeam ? `${noTeam} chưa có nhóm` : "Đủ nhóm"}</span>
+            <span className={noSession ? "text-amber-200" : "text-teal-300"}>{noSession ? `${noSession} chưa chọn buổi` : "Đủ buổi"}</span>
+            <span className={scored === list.length ? "text-teal-300" : undefined}>Đã chấm {scored}/{list.length}</span>
+          </p>
+        );
+      })()}
       <ErrorText>{err}</ErrorText>
 
       {kind === "TT" && <GroupReviewPanel cls={cls} groups={groups} memberCount={memberCount} onPortal={onPortal} onScore={(g, score) => save(g, { score })} />}
@@ -253,7 +267,7 @@ export function PresentationsTab({ cls, enrollments, onChanged, onPortal, db = s
                         </td>
                         <td className="px-3 py-1.5 text-right max-sm:col-start-2 max-sm:flex max-sm:items-center max-sm:gap-2 max-sm:p-0 max-sm:text-left">
                           <span className="whitespace-nowrap text-xs text-slate-400 sm:hidden">Điểm nhóm</span>
-                          <ScoreInput g={g} onSave={save} />
+                          <ScoreInput g={g} idx={i} onSave={save} />
                         </td>
                         <td className="px-3 py-1.5 max-sm:flex max-sm:justify-end max-sm:p-0">
                           <div className="flex items-center justify-end gap-1">
@@ -306,6 +320,14 @@ export function PresentationsTab({ cls, enrollments, onChanged, onPortal, db = s
                               placeholder="Nhận xét sau buổi thuyết trình…"
                               onSave={(v) => save(g, { comment: v || null })}
                             />
+                            <div className="flex flex-wrap gap-1.5" aria-label="Nhận xét nhanh">
+                              {QUICK.filter((c) => !(g.comment ?? "").includes(c)).map((c) => (
+                                <button key={c} type="button" disabled={busy} onClick={() => save(g, { comment: [(g.comment ?? "").trim(), c].filter(Boolean).join(" ") })}
+                                  className="tap rounded-full px-2.5 py-1 text-xs text-slate-300 ring-1 ring-white/15 hover:bg-white/[0.06] disabled:opacity-50">
+                                  + {c}
+                                </button>
+                              ))}
+                            </div>
                           </td>
                         </tr>
                       )}
@@ -328,13 +350,16 @@ export function PresentationsTab({ cls, enrollments, onChanged, onPortal, db = s
 }
 
 const NEW_TEAM = "__new__";
+// Nhận xét nhanh sau buổi thuyết trình: bấm là thêm vào cuối nhận xét và lưu luôn.
+const QUICK = ["Nội dung đầy đủ, đúng trọng tâm.", "Trình bày tự tin, rõ ràng.", "Slide đẹp, dễ theo dõi.", "Cần thêm ví dụ thực tế.", "Cần bám sát thời gian.", "Phần trả lời câu hỏi còn yếu.", "Các thành viên phối hợp tốt."];
 /** Ô chọn Buổi / Nhóm: khung đậm, rê chuột viền xanh ngọc để thấy rõ chỗ bấm. */
 const SEL = "tap py-1.5 disabled:opacity-60";
 const short = (t: string | null | undefined) => { const v = (t ?? "").trim(); return v.length > 60 ? `${v.slice(0, 60)}…` : v; };
 
-function ScoreInput({ g, onSave }: { g: PGroup; onSave: (g: PGroup, p: Partial<PGroup>) => Promise<boolean> }) {
+function ScoreInput({ g, idx, onSave }: { g: PGroup; idx: number; onSave: (g: PGroup, p: Partial<PGroup>) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
+  const [ok, setOk] = useState(false);
   const shown = draft ?? (g.score == null ? "" : String(g.score).replace(".", ","));
   async function commit() {
     if (draft === null) return;
@@ -344,20 +369,32 @@ function ScoreInput({ g, onSave }: { g: PGroup; onSave: (g: PGroup, p: Partial<P
       return;
     }
     setBad(false);
-    if (v !== g.score) await onSave(g, { score: v });
+    if (v !== g.score && (await onSave(g, { score: v }))) {
+      setOk(true);
+      setTimeout(() => setOk(false), 1500);
+    }
     setDraft(null);
+  }
+  // Enter / ↓: lưu rồi sang ô điểm đề tài kế tiếp; ↑: đề tài trên. Chấm cả buổi không cần chuột.
+  function move(e: React.KeyboardEvent<HTMLInputElement>, d: number) {
+    e.preventDefault();
+    const next = document.querySelector<HTMLInputElement>(`[data-pscore="${idx + d}"]`);
+    if (next) { next.focus(); next.select(); }
+    else e.currentTarget.blur();
   }
   return (
     <Input
+      data-pscore={idx}
       aria-label={`Điểm nhóm ${g.name}`}
       inputMode="decimal"
-      className={cx("w-20 py-1 text-right", bad && "border-rose-400")}
+      className={cx("w-20 py-1 text-right transition-colors", bad && "border-rose-400", ok && "border-teal-400 bg-teal-400/10")}
       value={shown}
       placeholder="0–10"
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-      title={bad ? "Điểm nhóm phải từ 0 đến 10" : undefined}
+      onFocus={(e) => e.currentTarget.select()}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === "ArrowDown" ? move(e, 1) : e.key === "ArrowUp" ? move(e, -1) : undefined)}
+      title={bad ? "Điểm nhóm phải từ 0 đến 10" : "Enter: lưu và sang đề tài kế tiếp"}
     />
   );
 }
