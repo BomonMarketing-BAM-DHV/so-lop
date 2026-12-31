@@ -23,6 +23,7 @@ import { AgendaChip, chipKey, DeptEventChip, DOW, dm, EditEventContext } from ".
 import { deptEventDays, fetchMyDeptEvents } from "@/lib/planner";
 import type { DeptEvent } from "@/lib/dept";
 import { useAuth } from "./auth";
+import { Kbd } from "./hotkeys";
 export { AgendaChip };
 
 const MONTHS = (iso: string) => {
@@ -282,8 +283,8 @@ export function TeachingCalendar({ initialView = "week" }: { initialView?: View 
           </span>
         )}
         <div className="order-5 flex w-full flex-wrap items-center gap-2 md:order-4 md:ml-auto md:w-auto">
-          <Button onClick={() => addEventOn(anchor >= from && anchor <= to ? anchor : from)}>
-            <CalendarPlus size={16} aria-hidden /> Thêm sự kiện
+          <Button onClick={() => addEventOn(anchor >= from && anchor <= to ? anchor : from)} data-hotkey="n">
+            <CalendarPlus size={16} aria-hidden /> Thêm sự kiện<Kbd k="N" />
           </Button>
           <ScheduleAiButton onDone={() => setRev((r) => r + 1)} />
           <NoticeAiButton label="Soạn thông báo" />

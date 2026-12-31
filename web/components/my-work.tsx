@@ -169,7 +169,8 @@ export function MyWork() {
     <div className="space-y-4">
       <QuickAdd
         defaultDate={null}
-        placeholder="Gõ nhanh một việc rồi Enter… (thêm “mai”, “t6 9h”, “15/1”, “!” nếu cần)"
+        placeholder="Gõ nhanh một việc rồi Enter… (thêm “mai”, “t6 9h”, “15/1”, “!” nếu cần) · phím N"
+        hotkey="n"
         onAdd={(it) => setItems((x) => [it, ...(x ?? [])])}
         onFail={(id) => setItems((x) => x?.filter((i) => i.id !== id) ?? x)}
       />

@@ -10,6 +10,7 @@ import { LibraryBrowser } from "./library-browser";
 import { CoverArt, CoverButton } from "./ui/cover";
 import { Button, Card, Dialog, ErrorText, Field, Input, Spinner, Textarea } from "./ui";
 import { XhWord } from "@/lib/xung-ho";
+import { Kbd } from "./hotkeys";
 
 type Row = Folder & { n_items: number; n_classes: number };
 
@@ -74,7 +75,7 @@ export function LibraryPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-sm text-slate-300">Mỗi môn một thư mục: slide, tài liệu, bài tập mẫu theo buổi. Khi dạy môn nào, vào tab <b>Học liệu môn</b> của lớp và tích chọn thư mục.</p>
-        <Button onClick={() => setEdit("new")}><FolderPlus size={16} /> Thư mục môn mới</Button>
+        <Button onClick={() => setEdit("new")} data-hotkey="n"><FolderPlus size={16} /> Thư mục môn mới<Kbd k="N" /></Button>
       </div>
       <ErrorText>{err}</ErrorText>
       {!list.length ? (

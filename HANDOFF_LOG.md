@@ -2,6 +2,9 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2027-01-01 · Claude B — Đi sâu từng trang: phím tắt, đầu trang lớp gọn, điểm danh bằng phím, Bảng tin nhanh (không có SQL)
+- Thầy Kiên "tiếp tục làm việc". Xem CLAUDE.md §7 (01/01/2027). Thử bằng Playwright trên Supabase local: phím 2/5 đổi nhóm, C/V ghi đúng, ? mở bảng phím, mẫu tin + Ctrl Enter đăng được, N ở Việc / Nghỉ bù đúng; không lỗi trang.
+
 ## 2026-12-31 (đêm, đợt 2) · Claude B — Neon có tương tác riêng (không có SQL)
 - Thầy Kiên: Neon "không thể hiện ra được điều gì", muốn đổi con trỏ, cách nội dung xuất hiện, khối tương tác. `components/neon-fx.tsx` + CSS cuối `globals.css` (xem CLAUDE.md §7). Thử bằng Playwright trên Supabase local: con trỏ, nghiêng, hút, vòng sáng chạy; Sáng không bị ảnh hưởng; iPhone không có con trỏ riêng, không tràn ngang; không lỗi trang.
 - Kèm: Tổng quan coi buổi hôm nay chưa xếp giờ là buổi tiếp theo (PR riêng trước đó).

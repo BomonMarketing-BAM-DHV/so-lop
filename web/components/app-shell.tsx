@@ -4,7 +4,7 @@ import { m as motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, useState, ViewTransition, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useState, ViewTransition, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
@@ -14,6 +14,7 @@ import { Xh } from "./xh";
 import { useAuth } from "./auth";
 import { markEntered } from "./entry-redirect";
 import { NotificationBell } from "./notification-bell";
+import { Hotkeys } from "./hotkeys";
 import { Button, Card, cx, Skeleton } from "./ui";
 
 // Trang đăng nhập (kèm phần mở đầu chuyển động) chỉ tải khi chưa đăng nhập: người đã đăng nhập không phải tải phần mã này
@@ -107,6 +108,7 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
   useEffect(() => watchSystemTheme(), []);
   const [rail, setRail] = useRail();
   const [palette, setPalette] = useState(false);
+  const openPalette = useCallback(() => setPalette(true), []);
   // Giao diện Neon: lớp tương tác riêng (con trỏ, nghiêng thẻ, hiện dần), chỉ tải khi đang ở Neon
   const [neon, setNeon] = useState(false);
   useEffect(() => {
@@ -215,6 +217,7 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
       </Suspense>
       {palette && <CommandPalette nav={nav} onClose={() => setPalette(false)} />}
       {neon && <NeonFx />}
+      <Hotkeys onSearch={openPalette} />
     </div>
   );
 }

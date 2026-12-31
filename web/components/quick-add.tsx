@@ -19,9 +19,11 @@ type Props = {
   onFail?: (id: string, message: string) => void;
   className?: string;
   autoFocus?: boolean;
+  /** Phím tắt mở ô (components/hotkeys.tsx), vd "n" ở Việc của tôi */
+  hotkey?: string;
 };
 
-export function QuickAdd({ defaultDate, placeholder, onAdd, onFail, className, autoFocus }: Props) {
+export function QuickAdd({ defaultDate, placeholder, onAdd, onFail, className, autoFocus, hotkey }: Props) {
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const ref = useRef<HTMLInputElement>(null);
@@ -64,6 +66,7 @@ export function QuickAdd({ defaultDate, placeholder, onAdd, onFail, className, a
           data-1p-ignore="true"
           data-lpignore="true"
           autoFocus={autoFocus}
+          data-hotkey={hotkey}
           maxLength={300}
           className="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-50 outline-none placeholder:text-slate-500"
         />

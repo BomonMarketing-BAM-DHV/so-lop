@@ -14,6 +14,7 @@ import {
 import { viError } from "@/lib/supabase/client";
 import { fetchMyClasses, ScheduleAiButton } from "./schedule-ai";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, Input, Notice, Select, Spinner, type Tone } from "./ui";
+import { Kbd } from "./hotkeys";
 
 const TONE: Record<MoveStatus, Tone> = { cho_bu: "amber", da_bu: "emerald", doi_phong: "slate", doi_gio: "cyan" };
 const hm = (t: string | null) => (t ? t.slice(0, 5) : "");
@@ -85,7 +86,7 @@ export function NghiBu() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => setAdding(true)}><Plus size={15} aria-hidden /> Báo nghỉ / đổi lịch</Button>
+        <Button onClick={() => setAdding(true)} data-hotkey="n"><Plus size={15} aria-hidden /> Báo nghỉ / đổi lịch<Kbd k="N" /></Button>
         <ScheduleAiButton onDone={load} />
         <Link href="/lich" className="ml-auto text-sm text-cyan-300 hover:underline">← Thời khoá biểu</Link>
       </div>

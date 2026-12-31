@@ -102,7 +102,7 @@ function DeckList({ preClass }: { preClass: string | null }) {
         <h2 className="font-semibold">Tạo phiên mới</h2>
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <Field label="Tên phiên">
-            <Input value={title} maxLength={200} placeholder="vd Khởi động buổi 5 IMC" onChange={(e) => setTitle(e.target.value)}
+            <Input value={title} maxLength={200} placeholder="vd Khởi động buổi 5 IMC (phím N)" data-hotkey="n" onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !busy && create()} />
           </Field>
           <Field label="Gắn với lớp (không bắt buộc)">

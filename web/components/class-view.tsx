@@ -21,7 +21,8 @@ import { SettingsTab } from "./settings-tab";
 import { ClassSectionsTab } from "./class-sections";
 import { ClassTabsEditor } from "./class-tabs-editor";
 import { applyTabs, useTabPrefs } from "@/lib/class-layout";
-import { CLASS_TABS, firstTabOf, groupOf } from "@/lib/class-nav";
+import { CLASS_GROUPS, CLASS_TABS, firstTabOf, groupOf } from "@/lib/class-nav";
+import { isTyping } from "./hotkeys";
 import { ClassNav } from "./class-nav";
 import { ClassToday } from "./class-today";
 import { nextLabel, SessionProgressBar } from "./session-progress";
@@ -66,6 +67,19 @@ export function ClassView({ classId }: { classId: string }) {
   });
   // Mục mở gần nhất của từng nhóm việc: bấm lại nhóm thì về đúng mục đó
   const lastInGroup = useRef<Record<string, string>>({});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || document.querySelector("dialog[open]")) return;
+      const i = Number(e.key) - 1;
+      if (Number.isInteger(i) && i >= 0 && i < CLASS_GROUPS.length) {
+        e.preventDefault();
+        // Phím 1–5: bấm nút nhóm việc tương ứng (components/class-nav.tsx)
+        document.querySelector<HTMLButtonElement>(`[data-class-group="${CLASS_GROUPS[i].key}"]`)?.click();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const go = useCallback((t: string) => {
     lastInGroup.current[groupOf(t)] = t;
     setTab(t);
@@ -219,6 +233,10 @@ export function ClassView({ classId }: { classId: string }) {
     return left === 1 ? { tone: "amber", text: "Vắng thêm 1 buổi là rớt", detail: why } : null;
   };
   const warnCounts = enrollments.map((e) => attWarn(e.id)?.tone);
+  function openGroup(g: string) {
+    const t = firstTabOf(g, visibleTabs.map((x) => x.key), lastInGroup.current[g]);
+    if (t) go(t);
+  }
   const overLimit = warnCounts.filter((t) => t === "rose").length;
   const nearLimit = warnCounts.filter((t) => t === "amber").length;
 
@@ -226,14 +244,14 @@ export function ClassView({ classId }: { classId: string }) {
     <div className="space-y-4">
       <div className="space-y-2">
         <Link href="/" className="inline-flex items-center gap-1 text-sm text-cyan-300 hover:underline"><ArrowLeft size={14} /> Trung tâm lớp học</Link>
-        <ClassHeader cls={cls} students={enrollments.length} />
+        <ClassHeader cls={cls} students={enrollments.length} compact={tab !== "hom-nay"} />
       </div>
 
       <ClassNav
         active={tab}
         items={visibleTabs}
         onSelect={go}
-        onGroup={(g) => { const t = firstTabOf(g, visibleTabs.map((x) => x.key), lastInGroup.current[g]); if (t) go(t); }}
+        onGroup={openGroup}
         onCustomize={() => setEditTabs(true)}
         groupBadges={pending > 0 ? { sv: <Badge tone="amber">{pending}</Badge> } : undefined}
       />
@@ -427,7 +445,8 @@ export function ClassView({ classId }: { classId: string }) {
 }
 
 /** Tiêu đề lớp: tên môn + mã lớp nổi bật, bên dưới là lưới thông tin (Trường · Năm học & học kỳ · Lịch & phòng · Thời gian). */
-function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
+/** compact: đang ở nhóm việc khác "Hôm nay" thì thu gọn (dải ảnh thấp, ẩn bảng thông tin, bấm "Chi tiết" để mở) cho nội dung tab lên cao. */
+function ClassHeader({ cls, students, compact }: { cls: Cls; students: number; compact?: boolean }) {
   const sem = cls.semesters;
   const sched = scheduleSummary(cls.class_schedules ?? []);
   const range = cls.start_date ? `${dmy(cls.start_date)}${cls.end_date ? ` – ${dmy(cls.end_date)}` : ""}` : "";
@@ -443,7 +462,7 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
   return (
     <Card className="group relative overflow-hidden">
       {/* Dải ảnh bìa cùng tông với thẻ lớp ở Trung tâm lớp học (bấm thẻ thì ảnh bìa bay lên thành dải này) */}
-      <CoverArt id={cls.id} seed={cls.courses?.code ?? ""} name={cls.courses?.name ?? cls.section_code} size="band" className="h-14 sm:h-20">
+      <CoverArt id={cls.id} seed={cls.courses?.code ?? ""} name={cls.courses?.name ?? cls.section_code} size="band" className={cx("h-14 transition-[height] duration-300", compact ? "sm:h-10" : "sm:h-20")}>
         <div className="relative flex h-full items-end p-3 sm:px-5">
           <span className="rounded-full bg-[#000]/25 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide">{cls.section_code}</span>
         </div>
@@ -477,7 +496,13 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
             {cls.label && <span> ({cls.label})</span>}
           </div>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+          {compact && (
+            <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+              className="tap inline-flex min-h-9 items-center gap-0.5 rounded-lg px-2 text-xs text-cyan-300 hover:bg-white/[0.06]">
+              {open ? "Thu gọn" : "Chi tiết"}<ChevronDown size={14} className={cx("transition-transform", open && "rotate-180")} aria-hidden />
+            </button>
+          )}
           <Stat value={students} label="sinh viên" />
           <Stat value={cls.session_total} label="buổi" />
         </div>
@@ -490,7 +515,7 @@ function ClassHeader({ cls, students }: { cls: Cls; students: number }) {
         </div>
       )}
 
-      <dl className={cx("grid-cols-1 gap-x-6 gap-y-2.5 border-white/10 sm:mt-3 sm:grid sm:grid-cols-2 sm:border-t sm:pt-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,1fr)]", open ? "grid" : "hidden")}>
+      <dl className={cx("grid-cols-1 gap-x-6 gap-y-2.5 border-white/10 sm:mt-3 sm:grid-cols-2 sm:border-t sm:pt-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,1fr)]", open ? "grid" : compact ? "hidden" : "hidden sm:grid")}>
         {facts.map((f) => (
           <div key={f.label} className="min-w-0">
             <dt className="text-[11px] uppercase tracking-wide text-slate-400">{f.label}</dt>
