@@ -7,6 +7,7 @@ import { readSheetRows } from "@/lib/import/parse-xlsx";
 import { sb, viError } from "@/lib/supabase/client";
 import { AiCapture } from "./ai-capture";
 import { Badge, Button, cx, ErrorText, GlowDropzone, Notice } from "./ui";
+import { Xh } from "./xh";
 
 type Result = { added: number; existed: number; invalid: number };
 
@@ -98,7 +99,7 @@ export function RosterImport({ classId, existingCodes, onDone }: { classId: stri
         <div className="space-y-2">
           <p className="rounded-xl border border-amber-300/30 bg-amber-400/[0.08] px-3 py-2 text-xs text-amber-100">
             Ảnh / file sẽ được gửi lên <b>Gemini (Google)</b> để đọc MSSV và họ tên sinh viên. Gói miễn phí của Google có thể dùng dữ liệu gửi lên để cải tiến dịch vụ.
-            App không lưu ảnh; chỉ nhập những dòng thầy/cô xem lại và bấm nhập ở bước sau. Không lấy email, ngày sinh.
+            App không lưu ảnh; chỉ nhập những dòng <Xh /> xem lại và bấm nhập ở bước sau. Không lấy email, ngày sinh.
           </p>
           <AiCapture rows={2} busy={aiBusy} onSubmit={readAi} submitLabel="Đọc danh sách"
             placeholder="Chọn / dán ảnh chụp danh sách lớp hoặc file PDF (mỗi lần 1–2 trang cho chính xác). Có thể dán chữ chép từ trang đào tạo vào đây." />

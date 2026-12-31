@@ -1,5 +1,5 @@
 "use client";
-// Zalo Bot (0057): liên kết Zalo của giảng viên với Sổ lớp; chuyển tiếp tin giao việc → Việc của tôi; tóm tắt 8:00 sáng.
+// Zalo Bot (0058): liên kết Zalo của giảng viên với Sổ lớp; chuyển tiếp tin giao việc → Việc của tôi; tóm tắt 8:00 sáng.
 // Quản trị: kết nối webhook (đăng ký https://so-lop-two.vercel.app/api/zalo/webhook với Zalo kèm mã bí mật trong database).
 import { Copy, MessageCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";

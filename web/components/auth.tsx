@@ -4,6 +4,7 @@ import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { invalidateAll } from "@/lib/swr";
 import type { Profile } from "@/lib/types";
+import { defaultTen, useXungHo, xhWord } from "@/lib/xung-ho";
 
 type AuthState = { ready: boolean; session: Session | null; profile: Profile | null; refreshProfile: () => Promise<void> };
 const Ctx = createContext<AuthState | null>(null);
@@ -46,4 +47,15 @@ export function useAuth(): AuthState {
   const v = use(Ctx);
   if (!v) throw new Error("useAuth phải nằm trong AuthProvider");
   return v;
+}
+
+/**
+ * Cách gọi người đang đăng nhập trong lời chào (31/12/2026): "thầy Kiên", "cô Linh" theo Cài đặt → Xưng hô;
+ * chưa chọn xưng hô thì chỉ tên gọi (mặc định chữ cuối họ tên).
+ */
+export function useCallName(): string {
+  const full = useAuth().profile?.full_name;
+  const p = useXungHo();
+  const ten = p.ten || defaultTen(full);
+  return p.xh ? (ten ? `${xhWord(p.xh)} ${ten}` : xhWord(p.xh)) : ten;
 }

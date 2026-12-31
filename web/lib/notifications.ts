@@ -1,6 +1,7 @@
 // Trung tâm thông báo (bảng notifications, 0011). Không gửi email.
 import { ensureReminderDaily } from "./report-reminder";
 import { sb } from "./supabase/client";
+import { xh } from "@/lib/xung-ho";
 
 export type NotifKind = "task" | "task_due" | "event" | "outlook" | "teaching" | "deadline" | "qa" | "evidence" | "class";
 export type Notif = {
@@ -82,7 +83,7 @@ export function popNew(list: Notif[], open: (link: string) => void) {
   if (!seen || !browserNotifyOn()) return;
   for (const n of list.filter((x) => !x.read_at && x.created_at > seen).slice(0, 3).reverse()) {
     try {
-      const sys = new Notification(n.title, { body: n.body ?? undefined, tag: n.id, icon: "/icon-192.png" });
+      const sys = new Notification(xh(n.title), { body: n.body ? xh(n.body) : undefined, tag: n.id, icon: "/icon-192.png" });
       sys.onclick = () => {
         window.focus();
         if (n.link) open(n.link);

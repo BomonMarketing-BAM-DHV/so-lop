@@ -10,6 +10,8 @@ import { sb, viError } from "@/lib/supabase/client";
 import { aiEnabled, postAi, prepareFile } from "@/lib/ai-client";
 import { Badge, Button, Card, Dialog, ErrorText, Field, Input, LoadError, Notice, Select, Spinner, Textarea } from "../ui";
 import { useDept } from "./shared";
+import { Xh } from "../xh";
+import { XhWord } from "@/lib/xung-ho";
 
 export type Program = { id: string; department_id: string; code: string | null; name: string; cohort: string | null; level: string | null; note: string | null };
 export type ProgramCourse = ProgramRow & { id: string; program_id: string; sort_order: number };
@@ -296,7 +298,7 @@ function ImportDialog({ program, hasCourses, onClose, onDone }: { program: Progr
         const r = parseProgramSheet(rows);
         return r && r.rows.length ? [{ sheet, ...r }] : [];
       });
-      if (!parsed.length) return setErr("Không thấy bảng môn. File cần có dòng tiêu đề với cột “Tên học phần” (hoặc “Tên môn”) và “Mã học phần” hoặc “Số tín chỉ”. Thầy có thể tải file mẫu bên dưới.");
+      if (!parsed.length) return setErr(`Không thấy bảng môn. File cần có dòng tiêu đề với cột “Tên học phần” (hoặc “Tên môn”) và “Mã học phần” hoặc “Số tín chỉ”. ${XhWord()} có thể tải file mẫu bên dưới.`);
       setSheets(parsed);
       setPick(parsed.reduce((b, s, i) => (s.rows.length > parsed[b].rows.length ? i : b), 0));
     } catch {
@@ -330,7 +332,7 @@ function ImportDialog({ program, hasCourses, onClose, onDone }: { program: Progr
             <p className="flex items-center gap-1.5 text-sm font-medium text-violet-100"><Sparkles size={14} aria-hidden /> Chỉ có PDF / Word? Để AI đọc giúp</p>
             <p className="text-xs text-slate-400">
               File được gửi tới Gemini (Google) để đọc bảng môn, tối đa 3 MB, mất khoảng 30 giây – 2 phút. Không gửi file có thông tin sinh viên.
-              Kết quả hiện ở bảng xem trước bên dưới để thầy cô kiểm tra trước khi bấm Nhập; AI có thể đọc sai.
+              Kết quả hiện ở bảng xem trước bên dưới để <Xh /> kiểm tra trước khi bấm Nhập; AI có thể đọc sai.
             </p>
             <input type="file" accept=".pdf,.docx,application/pdf" disabled={aiBusy} onChange={(e) => onAiFile(e.target.files?.[0])} aria-label="Chọn file PDF hoặc Word để AI đọc"
               className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-500/25 file:px-3 file:py-1.5 file:text-violet-100" />

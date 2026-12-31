@@ -6,6 +6,7 @@ import { vnDateTime } from "@/lib/datetime";
 import { sb, viError } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
 import { Button, Card, ErrorText, Spinner } from "./ui";
+import { xhWord } from "@/lib/xung-ho";
 
 type WidgetRow = { token: string; created_at: string; last_fetched_at: string | null };
 
@@ -64,7 +65,7 @@ export function WidgetSection() {
   }, [row]);
 
   async function enable(again: boolean) {
-    if (again && !confirm("Tạo khoá mới? Widget đang dùng khoá cũ sẽ ngừng cập nhật; thầy/cô chép lại mã widget mới vào Scriptable.")) return;
+    if (again && !confirm(`Tạo khoá mới? Widget đang dùng khoá cũ sẽ ngừng cập nhật; ${xhWord()} chép lại mã widget mới vào Scriptable.`)) return;
     setBusy(true);
     setErr("");
     const { error } = await sb().rpc("widget_key_enable");

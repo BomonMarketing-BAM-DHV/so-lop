@@ -33,6 +33,7 @@ const EventDialog = dynamic(() => import("./event-dialog").then((m) => m.EventDi
 import { QuickAdd } from "./quick-add";
 import { DeptTasksCard, ReportToggle, StatusSelect, TypeBadge, TypeFilter, TypeManager, TypePill } from "./my-work-extra";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Field, FoldCard, Input, Select, Spinner, Textarea } from "./ui";
+import { Xh } from "./xh";
 
 const PRIO: Record<string, string> = { high: "Quan trọng", urgent: "Gấp" };
 // Email chưa đọc được: lịch nền tự đọc lại (0020) — giãn cách khi lỗi, thôi sau 8 lần hoặc khi email quá 7 ngày (xem StuckMails).
@@ -754,7 +755,7 @@ function ReadMailDialog({ open, onClose, onSaved }: { open: boolean; onClose: ()
         }}>
         <div className="space-y-3">
           <p className="text-sm text-slate-300">
-            Dán nội dung email (hoặc chụp màn hình, chọn file .eml / PDF). AI tìm việc phải làm, hạn chót, lịch họp → thầy/cô xem lại rồi mới lưu.
+            Dán nội dung email (hoặc chụp màn hình, chọn file .eml / PDF). AI tìm việc phải làm, hạn chót, lịch họp → <Xh /> xem lại rồi mới lưu.
             File lời mời họp <b>.ics</b> đọc thẳng, không gửi AI.
           </p>
           <Textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Dán email vào đây…" aria-label="Nội dung email"
@@ -836,7 +837,7 @@ function AutoSetup() {
             <>
               <label className="flex items-start gap-2">
                 <input type="checkbox" className="mt-0.5 h-5 w-5 accent-emerald-400" checked={box.auto_create} onChange={(e) => run(() => setInboxAuto(e.target.checked))} />
-                <span><b>Tự tạo việc / lịch luôn</b> (bỏ chọn: AI chỉ đề xuất, thầy/cô bấm duyệt ở “Email đã đọc”)</span>
+                <span><b>Tự tạo việc / lịch luôn</b> (bỏ chọn: AI chỉ đề xuất, <Xh /> bấm duyệt ở “Email đã đọc”)</span>
               </label>
 
               <div className="space-y-2 rounded-xl border border-white/10 p-3">
@@ -847,7 +848,7 @@ function AutoSetup() {
                 <ol className="list-decimal space-y-1 pl-5">
                   <li>Bấm <b>Chép script</b>.</li>
                   <li>Mở <a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">script.google.com → Dự án mới</a> (đăng nhập đúng Gmail nhận email công việc). Xoá hết chữ có sẵn, dán script, bấm 💾 Lưu.</li>
-                  <li>Ở thanh trên chọn hàm <b>caiDat</b> → bấm <b>Chạy</b>. Google hỏi quyền: chọn tài khoản → <i>Nâng cao</i> → <i>Đi tới … (không an toàn)</i> → <i>Cho phép</i>. (Đây là script của chính thầy/cô nên Google báo “chưa xác minh”.)</li>
+                  <li>Ở thanh trên chọn hàm <b>caiDat</b> → bấm <b>Chạy</b>. Google hỏi quyền: chọn tài khoản → <i>Nâng cao</i> → <i>Đi tới … (không an toàn)</i> → <i>Cho phép</i>. (Đây là script của chính <Xh /> nên Google báo “chưa xác minh”.)</li>
                   <li>Xong. Cứ 15 phút script gửi email mới sang đây; việc + lịch hiện ở trang này và Thời khoá biểu.</li>
                 </ol>
                 <div className="flex flex-wrap gap-2">
@@ -868,7 +869,7 @@ function AutoSetup() {
                 <ol className="list-decimal space-y-1 pl-5">
                   <li>
                     Chuyển email công việc sang Gmail ở trên: <a href="https://outlook.office.com/mail/options/mail/rules" target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">Outlook → Cài đặt → Thư → Quy tắc</a> → <i>Thêm quy tắc mới</i> →
-                    điều kiện (vd “Từ” chứa tên miền của trường) → hành động <b>Chuyển tiếp tới</b> Gmail của thầy/cô → Lưu.
+                    điều kiện (vd “Từ” chứa tên miền của trường) → hành động <b>Chuyển tiếp tới</b> Gmail của <Xh /> → Lưu.
                   </li>
                   <li>
                     Nếu Outlook gửi lại thư báo lỗi <b>5.7.520</b> (“does not allow external forwarding”): trường chặn tự chuyển tiếp ra ngoài. Khi đó:

@@ -8,7 +8,9 @@ import { Suspense, useEffect, useState, ViewTransition, type ReactNode } from "r
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
-import { setTheme, watchSystemTheme } from "@/lib/theme";
+import { getTheme, setTheme, watchSystemTheme, type ThemeMode } from "@/lib/theme";
+import { defaultTen, initXungHo, useXungHo, xhCall } from "@/lib/xung-ho";
+import { Xh } from "./xh";
 import { useAuth } from "./auth";
 import { markEntered } from "./entry-redirect";
 import { NotificationBell } from "./notification-bell";
@@ -56,6 +58,8 @@ function ShellSkeleton({ label = "Đang mở sổ lớp…" }: { label?: string 
 export function TeacherShell({ children, adminOnly }: { children: ReactNode; adminOnly?: boolean }) {
   const { ready, session, profile } = useAuth();
   const navPrefs = useNavPrefs(!!session);
+  // Xưng hô của người đang đăng nhập (lib/xung-ho.ts): đọc đúng tài khoản này, đổi tài khoản không lẫn
+  useEffect(() => initXungHo(profile && profile.role !== "student" ? profile.id : null), [profile]);
 
   if (!supabaseConfigured) {
     return (
@@ -78,7 +82,7 @@ export function TeacherShell({ children, adminOnly }: { children: ReactNode; adm
         <Card className="max-w-md space-y-3 p-6 text-sm">
           <h1 className="text-lg font-semibold">{adminOnly ? "Trang này chỉ dành cho quản trị" : "Tài khoản này không phải giảng viên"}</h1>
           <p className="text-slate-300">
-            {adminOnly ? "Thầy/cô dùng tài khoản quản trị để mở trang này." : "Nếu thầy/cô là giảng viên, hãy nhờ quản trị mời bằng đúng email này rồi đăng ký lại."}
+            {adminOnly ? <><Xh cap /> dùng tài khoản quản trị để mở trang này.</> : "Nếu thầy/cô là giảng viên, hãy nhờ quản trị mời bằng đúng email này rồi đăng ký lại."}
           </p>
           <div className="flex gap-2">
             {adminOnly && <Link href="/" className="rounded-xl px-3.5 py-2 text-sm text-cyan-300 hover:bg-white/5">← Về trang lớp học</Link>}
@@ -151,7 +155,7 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
           </button>
           <div className={cx("mt-2 flex items-center gap-2.5 rounded-xl px-2 py-2", !rail && "xl:px-2.5")}>
             <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent)]">{initials}</span>
-            <span className={cx("hidden min-w-0 flex-1 truncate text-sm text-slate-200", !rail && "xl:block")}>{fullName || "Giảng viên"}</span>
+            <ProfileLabel fullName={fullName} className={cx("hidden min-w-0 flex-1", !rail && "xl:block")} />
             <button type="button" onClick={() => sb().auth.signOut()} aria-label="Đăng xuất" title="Đăng xuất"
               className={cx("hidden h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white", !rail && "xl:grid")}>
               <LogOut size={16} aria-hidden />
@@ -236,15 +240,31 @@ function useRail(): [boolean, (v: boolean) => void] {
 const sideItem = "tap relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium whitespace-nowrap";
 const labelCls = (rail: boolean) => cx("hidden truncate", !rail && "xl:inline");
 
+/** Nút đổi nhanh giao diện ở thanh bên: Sáng → Tối → Neon → Sáng (31/12/2026 thêm Neon theo mẫu Cyber Neon thầy Kiên gửi). */
 function ThemeButton({ rail }: { rail: boolean }) {
-  const [dark, setDark] = useState(() => typeof document !== "undefined" && document.documentElement.dataset.theme === "dark");
+  const [mode, setMode] = useState<ThemeMode>(() => (typeof document === "undefined" ? "light" : getTheme()));
+  const next: ThemeMode = mode === "light" ? "dark" : mode === "dark" ? "neon" : "light";
+  const label = next === "light" ? "Giao diện sáng" : next === "dark" ? "Giao diện tối" : "Giao diện Neon";
+  const Icon = next === "light" ? Sun : next === "dark" ? Moon : Sparkles;
   return (
-    <button type="button" title={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
-      onClick={() => { setTheme(dark ? "light" : "dark"); setDark(!dark); }}
+    <button type="button" title={`Chuyển sang ${label.toLowerCase()}`} aria-label={`Chuyển sang ${label.toLowerCase()}`}
+      onClick={() => { setTheme(next); setMode(next); }}
       className={cx(sideItem, "w-full text-slate-300 hover:bg-white/[0.05] hover:text-white")}>
-      {dark ? <Sun size={18} aria-hidden className="shrink-0" /> : <Moon size={18} aria-hidden className="shrink-0" />}
-      <span className={labelCls(rail)}>{dark ? "Giao diện sáng" : "Giao diện tối"}</span>
+      <Icon size={18} aria-hidden className="shrink-0" />
+      <span className={labelCls(rail)}>{label}</span>
     </button>
+  );
+}
+
+/** Thẻ tên dưới thanh bên: họ tên + cách gọi đã chọn ("cô Linh"), bấm vào mở Cài đặt → Xưng hô. */
+function ProfileLabel({ fullName, className }: { fullName?: string | null; className?: string }) {
+  const p = useXungHo();
+  const ten = p.ten || defaultTen(fullName);
+  return (
+    <Link href="/cai-dat#xung-ho" className={cx("truncate leading-tight hover:underline", className)} title="Đổi xưng hô, tên gọi">
+      <span className="block truncate text-sm text-slate-200">{fullName || "Giảng viên"}</span>
+      <span className="block truncate text-[11px] text-slate-400">{p.xh ? xhCall({ xh: p.xh, ten }, true) : "Chọn xưng hô"}</span>
+    </Link>
   );
 }
 
@@ -269,7 +289,7 @@ function SideNav({ nav, path, rail }: { nav: NavItem[]; path: string | null; rai
           >
             {active && (
               <motion.span layoutId="side-active" transition={{ type: "spring", stiffness: 520, damping: 40 }} aria-hidden
-                className="absolute inset-0 -z-10 rounded-xl bg-[var(--accent-soft)] before:absolute before:top-2 before:bottom-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-[var(--accent)]" />
+                className="side-active absolute inset-0 -z-10 rounded-xl bg-[var(--accent-soft)] before:absolute before:top-2 before:bottom-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-[var(--accent)]" />
             )}
             <Icon size={18} aria-hidden className="shrink-0" />
             <span className={labelCls(rail)}>{label}</span>

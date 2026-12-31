@@ -9,6 +9,7 @@ import { useAuth } from "../auth";
 import { ChangePasswordButton, DefaultPasswordNotice } from "./change-password";
 import { StudentLogin } from "./student-login";
 import { Button, Card, Spinner } from "../ui";
+import { Xh } from "../xh";
 
 /** landing: chưa đăng nhập thì hiện trang mở đầu (chỉ /sv); trang quét QR vẫn mở thẳng khung đăng nhập gọn. */
 export function StudentShell({ children, landing }: { children: ReactNode; landing?: ReactNode }) {
@@ -43,7 +44,7 @@ export function StudentShell({ children, landing }: { children: ReactNode; landi
   if (profile.role !== "student") {
     return (
       <Center>
-        <p>Đây là Cổng sinh viên. Tài khoản của thầy/cô là tài khoản giảng viên.</p>
+        <p>Đây là Cổng sinh viên. Tài khoản của <Xh /> là tài khoản giảng viên.</p>
         <Link href="/" className="text-cyan-300 hover:underline">← Về trang giảng viên</Link>
       </Center>
     );

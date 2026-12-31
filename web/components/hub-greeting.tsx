@@ -4,7 +4,7 @@
 import { m as motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { todayVN } from "@/lib/schedule";
-import { useAuth } from "./auth";
+import { useCallName } from "./auth";
 import { useTypewriter } from "@/lib/typewriter";
 
 const SEEN_KEY = "solop.greeted";
@@ -18,7 +18,7 @@ function dayLine() {
 }
 
 export function HubGreeting() {
-  const name = useAuth().profile?.full_name?.trim().split(/\s+/).pop() ?? "";
+  const name = useCallName();
   const reduce = useReducedMotion() ?? false;
   // Đã chào trong phiên này thì hiện ngay (đọc sessionStorage sau khi vẽ để không lệch với máy chủ)
   const [seen, setSeen] = useState<boolean | null>(null);

@@ -20,6 +20,8 @@ import { markFromRequest, syncRequestsFromMarks } from "@/lib/att-requests-db";
 import { SessionSheet, type SessionReq } from "./att-session";
 import { QrProjector } from "./qr-projector";
 import { Badge, Button, Card, cx, Dialog, ErrorText, Input, Select, Spinner } from "./ui";
+import { Xh } from "./xh";
+import { xhWord } from "@/lib/xung-ho";
 
 type Row = { session_id: string; enrollment_id: string; col: string; value: string };
 type Att = { session_id: string; enrollment_id: string; present: boolean; source: string };
@@ -445,7 +447,7 @@ export function TemplatePicker({ cls, onPick, onCustom }: { cls: ClassRow; onPic
       </div>
       {others.length > 0 && (
         <div className="space-y-1">
-          <div className="text-sm text-slate-300">Hoặc chép từ lớp khác của thầy/cô:</div>
+          <div className="text-sm text-slate-300">Hoặc chép từ lớp khác của <Xh />:</div>
           <div className="flex flex-wrap gap-1.5">
             {others.map((o) => (
               <Button key={o.id} variant="secondary" onClick={() => onPick(o.cfg)}><Copy size={14} /> {o.name}</Button>
@@ -492,7 +494,7 @@ export function ConfigDialog({ open, initial, onClose, onSave }: { open: boolean
     try {
       const list = await fetchTemplates();
       const e = await saveTemplates(upsertTemplate(list, { name, config, def: tplDef || undefined }));
-      setTplMsg(e || `Đã lưu mẫu "${name}". Mẫu này hiện ở mọi lớp của thầy/cô${list.length >= MAX_TEMPLATES ? ` (giữ ${MAX_TEMPLATES} mẫu mới nhất)` : ""}.`);
+      setTplMsg(e || `Đã lưu mẫu "${name}". Mẫu này hiện ở mọi lớp của ${xhWord()}${list.length >= MAX_TEMPLATES ? ` (giữ ${MAX_TEMPLATES} mẫu mới nhất)` : ""}.`);
     } catch (e) {
       setTplMsg(viError(e as Error));
     }

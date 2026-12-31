@@ -7,6 +7,7 @@ import { setHocGhep, type HocGhep } from "@/lib/hoc-ghep";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, Enrollment } from "@/lib/types";
 import { Badge, Button, Card, ErrorText, Field, Select } from "./ui";
+import { Xh } from "./xh";
 
 type Target = { id: string; section_code: string; label: string | null; semester_id: string; course_id: string | null; courses: { name: string } | null };
 
@@ -60,7 +61,7 @@ export function HocGhepCard({ cls, enrollments, hocGhep, onChanged }: {
     <Card className="h-fit p-4">
       <h3 className="mb-1 flex items-center gap-2 font-semibold"><ArrowLeftRight size={16} aria-hidden /> Sinh viên học ghép</h3>
       <p className="mb-3 text-xs text-slate-400">
-        Bạn đăng ký ở lớp này nhưng học ở lớp khác của thầy: điểm danh, nhóm, bài nộp ở lớp kia. Lớp này không tính vắng,
+        Bạn đăng ký ở lớp này nhưng học ở lớp khác của <Xh />: điểm danh, nhóm, bài nộp ở lớp kia. Lớp này không tính vắng,
         điểm và phiếu điểm tự lấy từ lớp kia.
       </p>
 

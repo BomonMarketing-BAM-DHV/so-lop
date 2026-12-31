@@ -38,6 +38,7 @@ import { Badge, Button, Card, cx, ErrorText, Spinner } from "./ui";
 import { CoverArt, CoverButton } from "./ui/cover";
 import { coverHint } from "@/lib/covers";
 import { byVnName } from "@/lib/vn-name";
+import { xhWord } from "@/lib/xung-ho";
 
 type Cls = ClassRow & {
   semesters: { code: string; term: string | null; academic_years: { name: string } | null } | null;
@@ -203,7 +204,7 @@ export function ClassView({ classId }: { classId: string }) {
   }));
 
   if (loading) return <ClassLoading id={classId} />;
-  if (!cls) return <ErrorText>{err || "Không tìm thấy lớp, hoặc thầy không có quyền xem lớp này."}</ErrorText>;
+  if (!cls) return <ErrorText>{err || `Không tìm thấy lớp, hoặc ${xhWord()} không có quyền xem lớp này.`}</ErrorText>;
 
   // Cảnh báo vắng: theo trạng thái chuyên cần của Bảng điểm (ngưỡng "rớt" trong Cài đặt điểm của lớp).
   const gcfg = withDefaults(cls.grading);

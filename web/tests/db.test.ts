@@ -3158,13 +3158,58 @@ describe("0056: nộp bài thuyết trình nhóm, cả lớp xem, hạn 3 ngày 
   });
 });
 
-describe("0057: Zalo Bot → Việc của tôi + tóm tắt sáng", () => {
+describe("0057: báo nghỉ tự đăng lên bảng tin lớp", () => {
+  let C = "";
+  let S = "";
+  beforeAll(async () => {
+    await db.exec(sql("0057_bao_nghi_bang_tin.sql"));
+    await db.exec(sql("0057_bao_nghi_bang_tin.sql")); // chạy lại vẫn an toàn
+    C = (await as<{ id: string }>(T1, `select create_demo_class() id`))[0].id;
+    S = (await as<{ id: string }>(T1, `select id from sessions where class_id = $1 and no = 1`, [C]))[0].id;
+    await as(T1, `update sessions set date = '2027-01-05', room = 'P.502' where id = $1`, [S]);
+    await as(T1, `insert into user_prefs (user_id, layout) values ($1, '{"xungHo":"co","tenGoi":"Linh"}')
+      on conflict (user_id) do update set layout = user_prefs.layout || excluded.layout`, [T1]);
+  });
+  const posts = () => as<{ body: string; move_id: string | null }>(T1, `select body, move_id from class_posts where class_id = $1`, [C]);
+
+  it("báo nghỉ → 1 tin, xếp bù → sửa tin đó, huỷ → gỡ tin; không ghi lý do", async () => {
+    const id = (await as<{ id: string }>(T1, `select session_move_apply($1, 'nghi', '{"date":null}', 'Việc riêng') id`, [S]))[0].id;
+    let p = await posts();
+    expect(p).toHaveLength(1);
+    expect(p[0].move_id).toBe(id);
+    expect(p[0].body).toContain("Cô Linh báo nghỉ buổi 1: Thứ Ba, 05/01/2027");
+    expect(p[0].body).toContain("phòng P.502");
+    expect(p[0].body).toContain("Lịch dạy bù cô Linh sẽ báo sau.");
+    expect(p[0].body).not.toContain("Việc riêng");
+    await as(T1, `select session_move_apply($1, 'nghi', '{"date":"2027-01-09","start_time":"13:00","end_time":"16:00","room":"P.301"}')`, [S]);
+    p = await posts();
+    expect(p).toHaveLength(1);
+    expect(p[0].body).toContain("Lịch dạy bù: Thứ Bảy, 09/01/2027, 13:00–16:00");
+    expect(p[0].body).toContain("phòng P.301");
+    await as(T1, `select session_move_undo($1)`, [id]);
+    expect(await posts()).toHaveLength(0);
+  });
+
+  it("chưa chọn xưng hô thì ghi Giảng viên; đổi phòng không đăng", async () => {
+    await as(T1, `update user_prefs set layout = layout - 'xungHo' - 'tenGoi' where user_id = $1`, [T1]);
+    await as(T1, `select session_move_apply($1, 'doi_phong', '{"room":"P.999"}')`, [S]);
+    expect(await posts()).toHaveLength(0);
+    await as(T1, `select session_move_apply($1, 'nghi', '{"date":null}')`, [S]);
+    const p = await posts();
+    expect(p).toHaveLength(1);
+    expect(p[0].body).toContain("Giảng viên báo nghỉ buổi 1");
+    expect(await as(T2, `select * from class_posts where class_id = $1`, [C])).toHaveLength(0);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 57 }]);
+  });
+});
+
+describe("0058: Zalo Bot → Việc của tôi + tóm tắt sáng", () => {
   let secret = "";
   let cron = "";
   const tomorrow = () => `${new Date(Date.now() + 31 * 3600e3).toISOString().slice(0, 10)}T17:00:00+07:00`;
   beforeAll(async () => {
-    await db.exec(sql("0057_zalo_bot.sql"));
-    await db.exec(sql("0057_zalo_bot.sql")); // chạy lại vẫn an toàn
+    await db.exec(sql("0058_zalo_bot.sql"));
+    await db.exec(sql("0058_zalo_bot.sql")); // chạy lại vẫn an toàn
     secret = (await db.query<{ s: string }>(`select secret s from zalo_config`)).rows[0].s;
     cron = (await db.query<{ s: string }>(`select secret s from push_config`)).rows[0].s;
   });
@@ -3219,6 +3264,6 @@ describe("0057: Zalo Bot → Việc của tôi + tóm tắt sáng", () => {
     // bỏ liên kết → tin mới không nhận
     await as(T1, `select zalo_unlink()`);
     expect(await as(null, `select zalo_ingest($1, 'zu1', 'zc1', 'm2', 'x') r`, [secret])).toEqual([{ r: { linked: false } }]);
-    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 57 }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 58 }]);
   });
 });

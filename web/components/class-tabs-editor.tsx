@@ -6,6 +6,7 @@ import { applyTabs, isLockedTab, LABEL_MAX, saveTabs, type TabDef, type TabPrefs
 import { CLASS_GROUPS, groupOf } from "@/lib/class-nav";
 import { viError } from "@/lib/supabase/client";
 import { Button, cx, Dialog, ErrorText, Input, Notice } from "./ui";
+import { Xh } from "./xh";
 
 const iconBtn =
   "grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
@@ -46,7 +47,7 @@ export function ClassTabsEditor({ tabs, prefs, onClose }: { tabs: readonly TabDe
   return (
     <Dialog open onClose={onClose} title="Tuỳ chỉnh các thẻ của lớp">
       <div className="space-y-3 text-sm">
-        <p className="text-slate-300">Đổi tên, thứ tự hoặc ẩn mục ít dùng. Áp cho mọi lớp của thầy/cô, sinh viên không bị ảnh hưởng. Mục Hôm nay và Bảng điểm luôn hiện. Thứ tự đổi trong từng nhóm.</p>
+        <p className="text-slate-300">Đổi tên, thứ tự hoặc ẩn mục ít dùng. Áp cho mọi lớp của <Xh />, sinh viên không bị ảnh hưởng. Mục Hôm nay và Bảng điểm luôn hiện. Thứ tự đổi trong từng nhóm.</p>
         {CLASS_GROUPS.map((g) => {
           const inGroup = list.filter((t) => groupOf(t.key) === g.key);
           if (!inGroup.length) return null;

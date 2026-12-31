@@ -13,6 +13,7 @@ import { buildTree, MAX_DEPTH, pathOf, treeOptions } from "@/lib/tree";
 import { TreeEditor } from "./tree-editor";
 import { viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, cx, Dialog, ErrorText } from "./ui";
+import { Xh } from "./xh";
 
 /** Nút tick "đưa vào báo cáo tháng". */
 export function ReportToggle({ on, title, onChange, disabled, text }: { on: boolean; title: string; onChange: (on: boolean) => void; disabled?: boolean; text?: boolean }) {
@@ -118,7 +119,7 @@ export function TypeManager({ open, types, onClose, onChanged, countOf }: {
       <div className="space-y-3 text-sm">
         <p className="text-slate-300">
           Tự đặt danh mục để lọc việc và gom trong báo cáo tháng. Bấm + để thêm mục con (tối đa {deep ? MAX_DEPTH : 2} cấp), sửa chữ để đổi tên,
-          dùng mũi tên để đổi thứ tự hoặc chuyển vào / ra một cấp, con mắt để ẩn mục ít dùng. Chỉ thầy/cô thấy.
+          dùng mũi tên để đổi thứ tự hoặc chuyển vào / ra một cấp, con mắt để ẩn mục ít dùng. Chỉ <Xh /> thấy.
         </p>
         {types.length === 0 && hasSubtypes() && (
           <div className="rounded-xl border border-cyan-300/25 bg-cyan-400/[0.06] p-3">
@@ -198,7 +199,7 @@ export function DeptTasksCard({ tasks, canReport, onChange }: { tasks: MyDeptTas
         <Link href="/bo-mon?tab=cong-viec" className="rounded-xl px-3 py-1.5 text-sm text-cyan-300 hover:bg-white/5">Bộ môn →</Link>
       </div>
       {tasks.length === 0 ? (
-        <p className="text-sm text-slate-400">Chưa có việc bộ môn nào giao cho thầy/cô. Giao việc cho giảng viên khác ở trang Bộ môn → Công việc.</p>
+        <p className="text-sm text-slate-400">Chưa có việc bộ môn nào giao cho <Xh />. Giao việc cho giảng viên khác ở trang Bộ môn → Công việc.</p>
       ) : (
         <ul className="divide-y divide-white/10">{open.map(row)}</ul>
       )}

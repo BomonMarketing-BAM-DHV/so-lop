@@ -2,6 +2,17 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-31 (trưa) · Claude B — Báo nghỉ tự đăng lên Bảng tin lớp (0057)
+- Thầy Kiên: "chỗ báo nghỉ á, lúc nào báo nghỉ thì tự động gửi lên bảng tin cho các lớp nha".
+- `0057_bao_nghi_bang_tin.sql` + `nang-cap/2026-12-31-bao-nghi-bang-tin.sql`, **đã chạy trên Supabase thật**. Mọi đường báo nghỉ (tay, AI, Thời khoá biểu) đều qua `session_move_apply` nên trigger phủ hết. Không ghi lý do (có thể là việc riêng).
+- Kiểm thử: khối 0057 trong `tests/db.test.ts`.
+
+## 2026-12-31 · Claude B — Giao diện Neon + xưng hô từng giảng viên (không có SQL mới)
+- Thầy Kiên: "chỉnh lại giao diện sổ lớp 1 tý… thêm tính năng, cô Thy, cô Linh, thầy Hải, thầy Kiên, chọn xưng hô cho đúng và tuỳ chỉnh lại các thông báo, tin nhắn". Kèm mẫu Cyber Neon (không lưu vào repo).
+- Giao diện Neon: Cài đặt → Giao diện → Neon, hoặc nút giao diện ở thanh bên (Sáng → Tối → Neon). Xem CLAUDE.md §7 (31/12).
+- Xưng hô: Cài đặt → Xưng hô. Đã ghi sẵn `user_prefs.layout.xungHo/tenGoi` cho 4 tài khoản trên Supabase thật (chỉ thêm khoá, không xoá gì). Thẻ tên dưới thanh bên hiện "Thầy Kiên"…; lời chào "Chào buổi sáng, cô Linh"; ~90 câu "thầy/cô" trong giao diện, chuông thông báo, thông báo lớp AI đổi theo người đăng nhập.
+- Kiểm thử: `tests/xung-ho.test.ts`; lint, tsc, test, build đạt. Chưa bấm thử trên trình duyệt (máy thử không có Playwright).
+
 ## 2026-12-29 · Claude B — Các nhóm nhận xét và chấm điểm nhóm thuyết trình (0054)
 - Thầy Kiên: "Thêm tính năng các nhóm nhận xét nhóm thuyết trình + chấm điểm cho nhóm đó luôn… Điểm có thể tới lẻ 0,1".
 - `0054_nhom_cham_cheo.sql` + `nang-cap/2026-12-29-nhom-cham-cheo.sql`: bảng `group_reviews`, hàm `group_review_state`, `submit_group_review`. Thầy mở chấm bằng `portal.review_group`. **Chưa chạy trên Supabase thật.**

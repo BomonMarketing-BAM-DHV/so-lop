@@ -16,6 +16,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, ScheduleRow } from "@/lib/types";
 import { KIND_LABEL, type AsgKind } from "./assignments-tab";
 import { Badge, Button, Card, Dialog, ErrorText, Field, GlowDropzone, Input, Notice, Select, Spinner, Textarea } from "./ui";
+import { XhWord } from "@/lib/xung-ho";
 
 type Cls = ClassRow & { class_schedules?: ScheduleRow[] };
 type Sess = { no: number; date: string | null; start_time: string | null; topic?: string | null };
@@ -241,7 +242,7 @@ function MaterialEditor({ folderId, initial, kind, sessionNo, maxNo, onClose, on
     e.preventDefault();
     setErr("");
     const title = f.title.trim() || (file ? titleFromName(file.name) : "");
-    if (!title) return setErr("Thầy/cô nhập tên.");
+    if (!title) return setErr(`${XhWord()} nhập tên.`);
     const url = f.url.trim();
     if (url && !/^https?:\/\//i.test(url)) return setErr("Link phải bắt đầu bằng http:// hoặc https://");
     const no = f.session_no ? Number(f.session_no) : null;

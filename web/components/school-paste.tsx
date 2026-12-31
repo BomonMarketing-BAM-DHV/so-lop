@@ -18,6 +18,7 @@ import {
   type ScoreKey,
 } from "@/lib/school-paste";
 import { Badge, Button, cx, Dialog, ErrorText, Field, Select, Textarea } from "./ui";
+import { Xh } from "./xh";
 
 const KEYS: ScoreKey[] = ["gk", "ck", "tx", "tt", "bt"];
 const PREF = "so-lop:school-paste";
@@ -80,7 +81,7 @@ export function SchoolPasteDialog({ open, onClose, list, sectionCode }: { open: 
       <div className="space-y-4">
         <p className="text-sm text-slate-300">
           Chép cột MSSV (hoặc cả bảng) từ LMS, trang đào tạo hay file mẫu Excel của trường rồi dán vào đây. Sổ lớp trả lại cột điểm{" "}
-          <b>đúng thứ tự danh sách bên trường</b> để thầy dán ngược vào, không phải dò từng dòng.
+          <b>đúng thứ tự danh sách bên trường</b> để <Xh /> dán ngược vào, không phải dò từng dòng.
         </p>
 
         <div className="space-y-2">

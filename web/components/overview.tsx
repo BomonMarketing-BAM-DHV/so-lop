@@ -280,6 +280,9 @@ function spotMove(e: React.PointerEvent<HTMLElement>) {
   const r = e.currentTarget.getBoundingClientRect();
   e.currentTarget.style.setProperty("--sx", `${e.clientX - r.left}px`);
   e.currentTarget.style.setProperty("--sy", `${e.clientY - r.top}px`);
+  // Nghiêng 3D theo con trỏ ở giao diện Neon (globals.css): -0,5 … 0,5
+  e.currentTarget.style.setProperty("--tx", ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
+  e.currentTarget.style.setProperty("--ty", ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
 }
 
 function BentoCard({

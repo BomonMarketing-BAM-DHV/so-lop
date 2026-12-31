@@ -9,6 +9,7 @@ import { isMissingObject } from "@/lib/system-status";
 import { buildTree, flatten, MAX_DEPTH, pathOf } from "@/lib/tree";
 import { TreeEditor } from "./tree-editor";
 import { Button, Card, cx, Dialog, ErrorText, Input, Spinner, Textarea } from "./ui";
+import { Xh } from "./xh";
 
 export type ClassSection = {
   id: string; class_id: string; parent_id: string | null; name: string; body: string;
@@ -90,13 +91,13 @@ export function ClassSectionsTab({ classId }: { classId: string }) {
   }
 
   if (missing)
-    return <Card dense className="p-4 text-sm text-slate-300">Mục riêng cần database bản 26. Thầy/cô chạy file nâng cấp mới nhất (2026-12-15-dau-muc-nhieu-cap.sql) rồi tải lại trang.</Card>;
+    return <Card dense className="p-4 text-sm text-slate-300">Mục riêng cần database bản 26. <Xh cap /> chạy file nâng cấp mới nhất (2026-12-15-dau-muc-nhieu-cap.sql) rồi tải lại trang.</Card>;
   if (!rows) return err ? <ErrorText>{err}</ErrorText> : <Spinner />;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto text-sm text-slate-300">Đầu mục riêng của thầy/cô cho lớp này, thêm mục con tuỳ ý (tối đa {MAX_DEPTH} cấp). Sinh viên không thấy.</p>
+        <p className="mr-auto text-sm text-slate-300">Đầu mục riêng của <Xh /> cho lớp này, thêm mục con tuỳ ý (tối đa {MAX_DEPTH} cấp). Sinh viên không thấy.</p>
         {rows.some((r) => r.hidden) && (
           <Button variant="ghost" onClick={() => setShowHidden((v) => !v)}>{showHidden ? "Giấu mục ẩn" : "Hiện mục ẩn"}</Button>
         )}
