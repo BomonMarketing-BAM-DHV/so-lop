@@ -2,6 +2,10 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2026-12-31 (đêm, đợt 2) · Claude B — Neon có tương tác riêng (không có SQL)
+- Thầy Kiên: Neon "không thể hiện ra được điều gì", muốn đổi con trỏ, cách nội dung xuất hiện, khối tương tác. `components/neon-fx.tsx` + CSS cuối `globals.css` (xem CLAUDE.md §7). Thử bằng Playwright trên Supabase local: con trỏ, nghiêng, hút, vòng sáng chạy; Sáng không bị ảnh hưởng; iPhone không có con trỏ riêng, không tràn ngang; không lỗi trang.
+- Kèm: Tổng quan coi buổi hôm nay chưa xếp giờ là buổi tiếp theo (PR riêng trước đó).
+
 ## 2026-12-31 (đêm) · Claude B — Rà giao diện Sáng / Tối / Neon (không có SQL)
 - Thầy Kiên đi ngủ, giao rà front-end. Dựng Supabase local (Docker) + Playwright (ảnh Docker `mcr.microsoft.com/playwright`), chụp 10 trang × 3 giao diện × 2 khổ, đo tràn ngang và chữ tương phản thấp.
 - Sửa: nút chính giao diện Tối khó đọc; chữ xanh ngọc đậm trên nền tối; Neon còn sót xanh ngọc (logo, tab đang chọn, Chiếu QR, viền); ô "Lịch dạy hôm nay" buổi chưa có giờ hiện "Chưa có giờ".

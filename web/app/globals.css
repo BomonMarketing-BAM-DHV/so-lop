@@ -1197,3 +1197,90 @@ html[data-skin="neon"] .scroll-progress { background: linear-gradient(90deg, #7c
 @media (hover: hover) and (pointer: fine) {
   html[data-theme="dark"] .lift:hover { border-color: var(--accent-ring); }
 }
+
+/* =====================================================================
+   Tương tác giao diện Neon (31/12/2026, components/neon-fx.tsx): con trỏ riêng, thẻ nghiêng 3D, nút hút về con trỏ,
+   vòng sáng khi bấm, nội dung "tan biến" vào khi xuất hiện, chuyển trang kiểu tan biến, hạt sáng trôi ở ô Hôm nay.
+   Chỉ ở <html data-skin="neon">. Máy không có chuột không có con trỏ / nghiêng / hút. Giảm chuyển động, mức Nhẹ / Tắt: đứng yên.
+   ===================================================================== */
+.neon-cursor { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  html[data-skin="neon"].neon-cursor-on .neon-cursor { display: block; }
+  html[data-skin="neon"].neon-cursor-on, html[data-skin="neon"].neon-cursor-on * { cursor: none !important; }
+  html[data-skin="neon"].neon-cursor-on :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]) { cursor: text !important; }
+}
+.neon-cursor-dot, .neon-cursor-ring { position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none; border-radius: 9999px; will-change: transform; }
+.neon-cursor-dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #e9ddff; box-shadow: 0 0 10px 2px rgb(183 148 255 / 0.9), 0 0 2px #fff; transition: width 160ms var(--ease-out), height 160ms var(--ease-out), margin 160ms var(--ease-out), opacity 160ms; }
+.neon-cursor-ring {
+  width: 34px; height: 34px; margin: -17px 0 0 -17px;
+  border: 1.5px solid rgb(183 148 255 / 0.75); box-shadow: 0 0 14px rgb(124 58 237 / 0.55), inset 0 0 10px rgb(124 58 237 / 0.25);
+  transition: width 220ms var(--ease-out), height 220ms var(--ease-out), margin 220ms var(--ease-out), border-color 220ms, background-color 220ms, opacity 160ms;
+}
+/* Rê lên chỗ bấm được: vòng nở to, chuyển xanh lơ, có nền mờ; chấm thu nhỏ */
+html.neon-cursor-link .neon-cursor-ring { width: 54px; height: 54px; margin: -27px 0 0 -27px; border-color: rgb(137 206 255 / 0.9); background-color: rgb(0 162 230 / 0.1); box-shadow: 0 0 22px rgb(0 162 230 / 0.55); }
+html.neon-cursor-link .neon-cursor-dot { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: #89ceff; }
+/* Ô gõ chữ: ẩn con trỏ riêng, dùng con trỏ chữ thường */
+html.neon-cursor-text .neon-cursor-ring, html.neon-cursor-text .neon-cursor-dot { opacity: 0; }
+/* Đang nhấn: vòng co lại */
+html.neon-cursor-down .neon-cursor-ring { width: 24px; height: 24px; margin: -12px 0 0 -12px; border-color: #fff; }
+/* Vòng sáng loé ra ở chỗ bấm */
+.neon-burst { position: fixed; z-index: 2147482999; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 9999px; pointer-events: none;
+  border: 2px solid #b794ff; box-shadow: 0 0 18px rgb(124 58 237 / 0.9), 0 0 6px rgb(137 206 255 / 0.9) inset; animation: neon-burst 560ms var(--ease-out) forwards; }
+@keyframes neon-burst { from { transform: scale(0.6); opacity: 1; } to { transform: scale(7); opacity: 0; } }
+
+/* Thẻ nghiêng 3D theo con trỏ (--ntx / --nty: -0,5 … 0,5) + nổi lên, viền sáng tím. rotate / translate riêng để không đè transform. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html[data-skin="neon"]:not([data-fx]) :is(.mirror, .lift) { transition: rotate 240ms var(--ease-out), translate 240ms var(--ease-out), box-shadow 240ms var(--ease-out), border-color 200ms; }
+  html[data-skin="neon"]:not([data-fx]) .neon-tilting {
+    rotate: calc(var(--nty, 0) * -1) var(--ntx, 0) 0 calc((max(var(--ntx, 0), calc(var(--ntx, 0) * -1)) + max(var(--nty, 0), calc(var(--nty, 0) * -1))) * 7deg);
+    translate: 0 -3px;
+    border-color: rgb(183 148 255 / 0.4);
+    box-shadow: 0 24px 46px -20px rgb(0 0 0 / 0.85), 0 0 26px -8px rgb(124 58 237 / 0.55);
+  }
+  html[data-skin="neon"]:not([data-fx]) :has(> .neon-tilting) { perspective: 1200px; }
+  /* Nút chính hút nhẹ về phía con trỏ */
+  html[data-skin="neon"]:not([data-fx]) .neon-magnet { translate: var(--nmx, 0) var(--nmy, 0); transition: translate 140ms var(--ease-out), filter 160ms, box-shadow 160ms; }
+}
+/* Nhấn nút ở Neon: loé viền sáng */
+html[data-skin="neon"] :is(button, [role="button"], a.tap):active:not(:disabled) { box-shadow: 0 0 0 2px rgb(183 148 255 / 0.55), 0 0 18px rgb(124 58 237 / 0.6); }
+/* Vòng chọn bằng bàn phím: sáng neon */
+html[data-skin="neon"] :focus-visible { outline: 2px solid #b794ff; outline-offset: 2px; box-shadow: 0 0 0 4px rgb(124 58 237 / 0.25); }
+
+/* Nội dung "tan biến" vào khi xuất hiện (mẫu: mờ + nhoè + lún nhẹ → rõ). Animation đè cả opacity inline của framer. */
+html[data-skin="neon"] .neon-await { opacity: 0; }
+html[data-skin="neon"] .neon-reveal { animation: neon-in 460ms var(--ease-out) var(--neon-delay, 0ms) both; }
+@keyframes neon-in {
+  from { opacity: 0; filter: blur(8px) saturate(1.6); scale: 0.97; translate: 0 14px; }
+  60% { filter: blur(1px) saturate(1.2); }
+  to { opacity: 1; filter: none; scale: 1; translate: 0 0; }
+}
+
+/* Chuyển trang ở Neon: trang cũ tan biến (mờ + nhoè + thu nhỏ), trang mới hiện từ nhoè ra rõ */
+html[data-skin="neon"]::view-transition-old(.page-fade), html[data-skin="neon"]::view-transition-old(.nav-forward), html[data-skin="neon"]::view-transition-old(.nav-back) { animation: 180ms ease-in both neon-vt-out; }
+html[data-skin="neon"]::view-transition-new(.page-fade), html[data-skin="neon"]::view-transition-new(.nav-forward), html[data-skin="neon"]::view-transition-new(.nav-back) { animation: 280ms var(--ease-out) 40ms both neon-vt-in; }
+@keyframes neon-vt-out { to { opacity: 0; filter: blur(6px); transform: scale(0.98); } }
+@keyframes neon-vt-in { from { opacity: 0; filter: blur(8px); transform: scale(1.015); } }
+
+/* Ô Hôm nay (Tổng quan): hạt sáng tím / xanh lơ trôi chậm như mẫu (2 lớp nền chấm, chỉ transform) */
+html[data-skin="neon"] .hero-tile::after {
+  content: ""; position: absolute; inset: -20%; z-index: 0; pointer-events: none; opacity: 0.75;
+  background-image:
+    radial-gradient(circle, rgb(210 187 255 / 0.9) 0 1.2px, transparent 2px),
+    radial-gradient(circle, rgb(137 206 255 / 0.85) 0 1px, transparent 1.8px),
+    radial-gradient(circle, rgb(124 58 237 / 0.9) 0 1.6px, transparent 2.4px);
+  background-size: 140px 120px, 90px 150px, 210px 170px;
+  background-position: 0 0, 40px 60px, 120px 20px;
+  mix-blend-mode: screen;
+  animation: neon-drift 48s linear infinite;
+}
+@keyframes neon-drift { to { transform: translate3d(-140px, -120px, 0); } }
+@media (prefers-reduced-motion: reduce) { html[data-skin="neon"] .hero-tile::after { animation: none; } }
+html[data-skin="neon"][data-fx] .hero-tile::after { animation: none; }
+
+/* Thanh menu: rê chuột thì vệt sáng tím quét ngang mục */
+@media (hover: hover) and (pointer: fine) {
+  html[data-skin="neon"] aside nav a:not(:has(.side-active)) { background-image: linear-gradient(90deg, transparent, rgb(124 58 237 / 0.22), transparent); background-size: 200% 100%; background-position: 200% 0; background-repeat: no-repeat; transition: background-position 420ms var(--ease-out), color 160ms; }
+  html[data-skin="neon"] aside nav a:not(:has(.side-active)):hover { background-position: 50% 0; color: #e9ddff; }
+}
+/* Tiêu đề trang: chữ sáng nhẹ viền neon */
+html[data-skin="neon"] main h1, html[data-skin="neon"] .page-enter h1 { text-shadow: 0 0 22px rgb(124 58 237 / 0.45); }
