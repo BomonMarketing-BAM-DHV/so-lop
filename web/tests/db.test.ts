@@ -1544,7 +1544,7 @@ describe("0025: danh mục việc có mục con, menu riêng", () => {
     const nc = (await as<{ id: string }>(G1, `select id from my_item_types where name = 'Nghiên cứu'`))[0].id;
     const bb = (await as<{ id: string }>(G1, `select id from my_item_types where name = 'Bài báo'`))[0].id;
     const item = (await as<{ id: string }>(G1, `insert into my_items (kind, title, type_id, in_report, status) values ('task', 'Viết bài hội thảo', $1, true, 'doing') returning id`, [bb]))[0].id;
-    const r = (await as<{ r: { items: { title: string; type: string }[] } }>(G1, `select my_report(current_date - 10, current_date) r`))[0].r;
+    const r = (await as<{ r: { items: { title: string; type: string }[] } }>(G1, `select my_report((now() at time zone 'Asia/Ho_Chi_Minh')::date - 10, (now() at time zone 'Asia/Ho_Chi_Minh')::date + 1) r`))[0].r;
     expect(r.items).toEqual([expect.objectContaining({ title: "Viết bài hội thảo", type: "Nghiên cứu › Bài báo" })]);
     await as(G1, `delete from my_item_types where id = $1`, [nc]);
     expect(await as(G1, `select count(*)::int n from my_item_types where parent_id = $1 or id = $2`, [nc, bb])).toEqual([{ n: 0 }]);
@@ -1610,7 +1610,7 @@ describe("0026: đầu mục nhiều cấp (việc, nhóm việc bộ môn, mụ
   it("báo cáo ghi tên đầy đủ theo cây", async () => {
     const c = (await as<{ id: string }>(H1, `select id from my_item_types where name = 'Hội thảo'`))[0].id;
     await as(H1, `insert into my_items (kind, title, type_id, in_report, status) values ('task', 'Bài hội thảo ĐHV', $1, true, 'doing')`, [c]);
-    const r = (await as<{ r: { items: { title: string; type: string }[] } }>(H1, `select my_report(current_date - 10, current_date) r`))[0].r;
+    const r = (await as<{ r: { items: { title: string; type: string }[] } }>(H1, `select my_report((now() at time zone 'Asia/Ho_Chi_Minh')::date - 10, (now() at time zone 'Asia/Ho_Chi_Minh')::date + 1) r`))[0].r;
     expect(r.items).toEqual([expect.objectContaining({ title: "Bài hội thảo ĐHV", type: "Giảng dạy › Bài báo › Hội thảo" })]);
   });
 

@@ -130,11 +130,16 @@ function readCache(name) {
 function writeCache(name, data) {
   fm.writeString(fm.joinPath(cacheDir, name), JSON.stringify({ at: Date.now(), data }));
 }
-async function getJson(url, cacheName) {
+async function getJson(url, cacheName, opt = {}) {
   let status = 0;
+  // Thời tiết đổi chậm: còn bản lưu dưới 30 phút thì dùng lại, đỡ một lần gọi mạng và widget hiện nhanh hơn.
+  if (opt.fresh) {
+    const c = readCache(cacheName);
+    if (c && Date.now() - c.at < opt.fresh) return { data: c.data, at: c.at, stale: false };
+  }
   try {
     const r = new Request(url);
-    r.timeoutInterval = 12;
+    r.timeoutInterval = opt.timeout || 10;
     const data = await r.loadJSON();
     status = r.response ? r.response.statusCode : 200;
     if (status >= 400) {
@@ -162,7 +167,7 @@ const hasKey = /^[0-9a-f]{64}$/.test(key);
 const wxUrl = `https://api.open-meteo.com/v1/forecast?latitude=${NOI.lat}&longitude=${NOI.lon}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FHo_Chi_Minh&forecast_days=2`;
 const [feedRes, wxRes] = await Promise.all([
   hasKey ? getJson(`${APP}/api/widget/${key}`, "feed.json") : Promise.resolve({ data: null, stale: true, error: "Chưa có khoá widget" }),
-  getJson(wxUrl, "weather.json"),
+  getJson(wxUrl, "weather.json", { fresh: 30 * 60000, timeout: 6 }),
 ]);
 
 const now = new Date();
@@ -368,7 +373,7 @@ function weekStrip(stack) {
     const cell = col(strip, 1);
     // Bề rộng ô cố định 36: 7 ô + 6 khoảng trống (mỗi khoảng tối thiểu ~8) vẫn lọt khung hẹp nhất,
     // nếu không cả widget bị đẩy lệch sang trái.
-    cell.size = new Size(36, Math.round(42 * FS));
+    cell.size = new Size(36, Math.round(39 * FS));
     cell.setPadding(3, 0, 3, 0);
     cell.cornerRadius = 10;
     if (i === 0) cell.backgroundColor = C.tealSoft;
@@ -422,7 +427,8 @@ function agendaRow(stack, a, opt = {}) {
   }
   const time = col(r, 0);
   time.size = new Size(Math.round(50 * FS), 0);
-  txt(time, dayShort(a.date, today), 10, { color: a.date === today ? C.teal : C.faint, weight: "semibold", scale: 0.8 });
+  // Cùng ngày với dòng trên thì ẩn nhãn ngày (giữ chỗ để các dòng cao bằng nhau).
+  txt(time, dayShort(a.date, today), 10, { color: a.sameDay ? new Color("#FFFFFF", 0) : a.date === today ? C.teal : C.faint, weight: "semibold", scale: 0.8 });
   txt(time, when, 13, { mono: !a.allDay && !!a.start, color: C.ink, scale: 0.8 });
   const body = col(r, 0);
   txt(body, itemTitle(a), 13, { weight: "semibold", lines: 1, scale: 0.85 });
@@ -549,8 +555,8 @@ if (fam === "accessoryInline") {
     for (const a of show) agendaRow(right, a, { compact: true });
     right.addSpacer();
     sectionTitle(right, "Việc", taskSummary());
-    const t = tasksSorted()[0];
-    if (t) taskRow(right, t, 10, 1);
+    // Hai việc gần nhất (một dòng mỗi việc) cho kín cột phải.
+    tasksSorted().slice(0, 2).forEach((t) => taskRow(right, t, 10, 1));
   }
 } else {
   // large / extraLarge.
@@ -597,6 +603,7 @@ if (fam === "accessoryInline") {
     const show = later.slice(0, nAgenda);
     if (!show.length) txt(first, "Không còn lịch trong 7 ngày tới.", 12, { color: C.sub });
     show.forEach((a, i) => {
+      a.sameDay = i > 0 && show[i - 1].date === a.date;
       if (i && !wide) first.addSpacer(tall ? 7 : 5);
       agendaRow(first, a);
     });
