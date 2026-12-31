@@ -102,7 +102,12 @@ export function Overview() {
   const sessions = agenda.filter((x) => x.kind === "session");
   const todaySessions = sessions.filter((x) => x.at_date === today).sort(cmpSlotStart);
   const nextSession = sessions
-    .filter((x) => x.at_date > today || (x.at_date === today && (sessionSpan(x)?.[0] ?? 0) > now))
+    .filter((x) => {
+      if (x.at_date > today) return true;
+      if (x.at_date !== today) return false;
+      const sp = sessionSpan(x);
+      return !sp || sp[0] > now; // buổi hôm nay chưa xếp giờ vẫn là buổi tiếp theo (31/12/2026)
+    })
     .sort((a, b) => a.at_date.localeCompare(b.at_date) || cmpSlotStart(a, b))[0];
   const deadlines = agenda.filter((x) => x.kind === "deadline" || x.kind === "grade" || ((x.kind === "task" || x.kind === "mine") && x.status !== "done" && x.mine_kind !== "event"));
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i));
@@ -231,7 +236,7 @@ function NextUp({ data, live, next, today, now }: { data: boolean; live?: Agenda
     );
   const span = sessionSpan(s);
   const mins = live && span ? span[1] - now : s.at_date === today && span ? span[0] - now : null;
-  const when = live ? (mins != null ? `Đang dạy · còn ${untilText(Math.max(mins, 1))}` : "Đang dạy") : mins != null ? (mins <= 0 ? "Buổi tiếp theo · đang bắt đầu" : `Buổi tiếp theo · còn ${untilText(mins)}`) : `Buổi tiếp theo · ${shortDate(s.at_date)}`;
+  const when = live ? (mins != null ? `Đang dạy · còn ${untilText(Math.max(mins, 1))}` : "Đang dạy") : mins != null ? (mins <= 0 ? "Buổi tiếp theo · đang bắt đầu" : `Buổi tiếp theo · còn ${untilText(mins)}`) : s.at_date === today ? "Buổi tiếp theo · hôm nay, chưa có giờ" : `Buổi tiếp theo · ${shortDate(s.at_date)}`;
   return (
     <div className={glass}>
       <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#a7f3d0] uppercase">
