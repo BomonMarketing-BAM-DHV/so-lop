@@ -1,4 +1,5 @@
 // Biến danh sách thay đổi lịch (AI đọc từ thông báo nghỉ / bù / đổi phòng) thành các lệnh sửa buổi học.
+import { xhWord } from "@/lib/xung-ho";
 // Hàm thuần, không gọi mạng: có kiểm thử ở tests/schedule-ai.test.ts.
 
 export type ChangeAction = "doi_ngay" | "nghi" | "bu" | "doi_phong" | "doi_gio";
@@ -60,7 +61,7 @@ export function planChanges(classes: Cls[], changes: Change[], today?: string): 
   };
   for (const it of items) {
     const { change: ch, cls } = it;
-    if (!cls) { it.problem = `Không có lớp ${ch.section_code} trong Sổ lớp của thầy cô.`; continue; }
+    if (!cls) { it.problem = `Không có lớp ${ch.section_code} trong Sổ lớp của ${xhWord()}.`; continue; }
     if (ch.action === "bu") continue; // xử lý sau, để ghép với buổi nghỉ
     const s = byDate(cls, ch);
     if (!s) { it.problem = `Lớp ${cls.section_code} không có buổi nào ngày ${dm(ch.date)}.`; continue; }

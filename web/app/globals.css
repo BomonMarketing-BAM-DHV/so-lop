@@ -1096,3 +1096,76 @@ html[data-fx="off"] .landing-shot, html[data-fx="lite"] .landing-shot { animatio
   .landing-header { animation: landing-header linear both; animation-timeline: scroll(root); animation-range: 0 120px; }
   @keyframes landing-header { from { background-color: rgb(4 22 21 / 0); box-shadow: 0 1px 0 rgb(255 255 255 / 0); } to { background-color: rgb(4 22 21 / 0.9); box-shadow: 0 1px 0 rgb(255 255 255 / 0.08); } }
 }
+
+/* =====================================================================
+   Giao diện Neon (31/12/2026, thầy Kiên gửi mẫu "Cyber Neon": nền tím than, nhấn tím neon + xanh lơ, thẻ KPI nghiêng 3D).
+   = bảng màu tối ở trên + <html data-skin="neon"> (lib/theme.ts). Chỉ đổi biến màu và vài lớp vỏ; không canvas, không WebGL
+   (CLAUDE.md §2): nền là một lớp cố định vẽ một lần bằng gradient tĩnh, thẻ nghiêng bằng thuộc tính rotate / translate
+   (không đụng transform của framer), chỉ khi có chuột, tắt khi giảm chuyển động hoặc mức hiệu ứng Nhẹ / Tắt.
+   ===================================================================== */
+html[data-skin="neon"] {
+  --color-galaxy-950: #111220;
+  --color-galaxy-900: #0c0d1a;
+  --color-galaxy-panel: #1d1e2d;
+  --color-galaxy-panel-2: #282937;
+  --color-ink: #e2e1f4;
+  --ink: #e2e1f4; --ink-2: #ccc3d8; --ink-3: #a69eb6; --ink-4: #7f7892;
+  --surface: #1a1b2a; --surface-2: #222334; --canvas: #111220;
+  --line: #2f3042; --line-2: #4a4455;
+  --accent: #b794ff; --accent-hover: #d2bbff; --accent-soft: rgb(124 58 237 / 0.2); --accent-ring: rgb(183 148 255 / 0.5);
+  --neon-violet: #7c3aed; --neon-cyan: #00a2e6;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / 0.45), 0 12px 30px -14px rgb(0 0 0 / 0.75);
+  --shadow-3: 0 2px 4px rgb(0 0 0 / 0.45), 0 24px 48px -18px rgb(76 29 149 / 0.55);
+}
+/* Nền: hai quầng sáng tím / xanh lơ ở hai góc + lưới mảnh mờ dần (tĩnh, vẽ một lần) */
+html[data-skin="neon"] .app-bg {
+  background:
+    radial-gradient(48rem 34rem at -6% -10%, rgb(124 58 237 / 0.22), transparent 62%),
+    radial-gradient(44rem 32rem at 106% 108%, rgb(0 162 230 / 0.16), transparent 60%),
+    radial-gradient(30rem 20rem at 70% 0%, rgb(236 72 153 / 0.07), transparent 70%),
+    #111220;
+}
+html[data-skin="neon"] .app-bg::after {
+  content: ""; position: absolute; inset: 0;
+  background-image: linear-gradient(rgb(183 148 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(183 148 255 / 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 70%);
+}
+/* Thẻ: viền tím mờ, mặt hơi trong để thấy quầng nền */
+html[data-skin="neon"] :is(.mirror, .mirror-dense) { background-color: rgb(29 30 45 / 0.86); border-color: rgb(149 141 161 / 0.18); }
+html[data-skin="neon"] .mirror .mirror { background-color: var(--surface-2); }
+/* Nút chính: tím neon đặc (chữ trắng đủ tương phản), rê chuột thì sáng lên */
+html[data-skin="neon"] .bg-\[var\(--accent\)\] {
+  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 70%, #5b21b6 100%);
+  box-shadow: 0 0 0 1px rgb(210 187 255 / 0.25) inset, 0 8px 22px -10px rgb(124 58 237 / 0.85);
+}
+html[data-skin="neon"] .bg-\[var\(--accent\)\]:hover:not(:disabled) { filter: brightness(1.12); box-shadow: 0 0 0 1px rgb(210 187 255 / 0.4) inset, 0 10px 28px -8px rgb(124 58 237 / 0.95); }
+html[data-skin="neon"] .bg-\[var\(--accent\)\]:disabled { background: #3b3a4d; box-shadow: none; filter: none; }
+/* Mục đang mở trên thanh menu: khối tím có viền sáng như mẫu */
+html[data-skin="neon"] .side-active {
+  background: linear-gradient(135deg, rgb(124 58 237 / 0.42), rgb(124 58 237 / 0.18));
+  box-shadow: 0 0 0 1px rgb(210 187 255 / 0.35) inset, 0 6px 18px -8px rgb(124 58 237 / 0.8);
+}
+html[data-skin="neon"] .side-active::before { background: #89ceff; box-shadow: 0 0 10px #89ceff; }
+/* Thẻ bấm được / thẻ nghiêng: viền tím khi rê chuột */
+@media (hover: hover) and (pointer: fine) {
+  html[data-skin="neon"] :is(.lift, .tilt):hover { border-color: rgb(183 148 255 / 0.45); box-shadow: var(--shadow-3), 0 0 24px -6px rgb(124 58 237 / 0.55); }
+}
+/* Thẻ số liệu (bento Tổng quan, 4 ô Lớp học): đèn theo con trỏ tím / xanh lơ + nghiêng 3D theo con trỏ.
+   --tx / --ty (-0,5 … 0,5) do overview.tsx / class-hub.tsx đặt. Dùng rotate / translate riêng để framer giữ transform của nó. */
+html[data-skin="neon"] .spot { --spot: rgb(124 58 237 / 0.2); }
+html[data-skin="neon"] .spot::after { background: radial-gradient(260px circle at var(--sx, 50%) var(--sy, 50%), rgb(137 206 255 / 0.75), rgb(124 58 237 / 0.4) 40%, transparent 70%); }
+html[data-skin="neon"] .spot { border-color: rgb(149 141 161 / 0.18); background-color: rgb(29 30 45 / 0.86); }
+html[data-skin="neon"] :has(> .spot) { perspective: 1100px; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html[data-skin="neon"]:not([data-fx]) .spot { transition: rotate 220ms var(--ease-out), translate 220ms var(--ease-out), box-shadow 220ms var(--ease-out); }
+  html[data-skin="neon"]:not([data-fx]) .spot:hover {
+    rotate: calc(var(--ty, 0) * -1) var(--tx, 0) 0 calc((max(var(--tx, 0), calc(var(--tx, 0) * -1)) + max(var(--ty, 0), calc(var(--ty, 0) * -1))) * 9deg);
+    translate: 0 -3px;
+    box-shadow: 0 22px 44px -18px rgb(0 0 0 / 0.8), 0 0 28px -8px rgb(124 58 237 / 0.6);
+  }
+}
+/* Ô Hôm nay của Tổng quan: tên người dùng tô tím → xanh lơ */
+html[data-skin="neon"] .hero-name { background-image: linear-gradient(90deg, #d2bbff, #89ceff); }
+html[data-skin="neon"] dialog::backdrop { background: rgb(8 8 20 / 0.65); }

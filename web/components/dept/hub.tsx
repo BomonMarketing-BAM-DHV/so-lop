@@ -17,6 +17,7 @@ import { DeptProvider, type DeptCtx } from "./shared";
 import { TasksBoard } from "./tasks";
 import { ProgramsPanel } from "./programs";
 import { TermsPanel } from "./terms";
+import { Xh } from "../xh";
 
 const TABS: { k: DeptTab; label: string }[] = [
   { k: "tong-quan", label: "Tổng quan" },
@@ -127,7 +128,7 @@ export function DepartmentHub() {
             <Button onClick={() => setDialog("create")}><Plus size={16} /> Tạo bộ môn</Button>
           </>
         ) : (
-          <p className="text-sm text-slate-300">Thầy/cô chưa thuộc bộ môn nào. Nhờ trưởng bộ môn hoặc quản trị thêm vào.</p>
+          <p className="text-sm text-slate-300"><Xh cap /> chưa thuộc bộ môn nào. Nhờ trưởng bộ môn hoặc quản trị thêm vào.</p>
         )}
         {dialog === "create" && <DeptDialog onClose={() => setDialog(null)} onSaved={(id) => { setDialog(null); setTab("thanh-vien"); loadDepts(id); }} />}
       </Card>
@@ -220,7 +221,7 @@ function DeptDialog({ dept, onClose, onSaved }: { dept?: Department; onClose: ()
         <Field label="Tên bộ môn"><Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus /></Field>
         <Field label="Trường / Khoa"><Input value={school} onChange={(e) => setSchool(e.target.value)} placeholder="VD: Khoa Kinh tế · ĐH Văn Hiến" /></Field>
         <Field label="Giới thiệu ngắn"><Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} /></Field>
-        {!dept && <p className="text-xs text-slate-400">Thầy sẽ là trưởng bộ môn. Sau khi tạo, vào tab Thành viên để thêm các giảng viên.</p>}
+        {!dept && <p className="text-xs text-slate-400"><Xh cap /> sẽ là trưởng bộ môn. Sau khi tạo, vào tab Thành viên để thêm các giảng viên.</p>}
         <ErrorText>{err}</ErrorText>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Huỷ</Button>

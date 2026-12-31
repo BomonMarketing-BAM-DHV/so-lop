@@ -11,6 +11,7 @@ import type { PRow } from "@/lib/presentations";
 import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow } from "@/lib/types";
 import { Badge, Button, Card, cx, ErrorText, Notice, Select } from "./ui";
+import { Xh } from "./xh";
 
 const isTeamName = (n: string) => /^Nhóm \d+$/.test(n);
 const teamNo = (n: string) => Number(n.match(/\d+/)?.[0] ?? 0);
@@ -87,7 +88,7 @@ export function GroupReviewPanel({ cls, groups, memberCount, onPortal, onScore }
   }
 
   if (missing) {
-    return <Notice>Muốn cho các nhóm nhận xét và chấm điểm nhau, thầy/cô chạy file nâng cấp 0054 (Tình trạng hệ thống).</Notice>;
+    return <Notice>Muốn cho các nhóm nhận xét và chấm điểm nhau, <Xh /> chạy file nâng cấp 0054 (Tình trạng hệ thống).</Notice>;
   }
   if (!teams.length) return null;
 
@@ -115,7 +116,7 @@ export function GroupReviewPanel({ cls, groups, memberCount, onPortal, onScore }
           <Button variant="ghost" onClick={load}><RefreshCw size={15} aria-hidden /> Tải lại</Button>
         </div>
         <p className="text-xs text-slate-300">
-          Mỗi nhóm khác gửi 1 nhận xét + 1 điểm (0–10, lẻ tới 0,1). Điểm chéo chỉ để tham khảo, không tự vào bảng điểm; bấm <b>Ghi vào điểm nhóm</b> nếu thầy/cô muốn dùng.
+          Mỗi nhóm khác gửi 1 nhận xét + 1 điểm (0–10, lẻ tới 0,1). Điểm chéo chỉ để tham khảo, không tự vào bảng điểm; bấm <b>Ghi vào điểm nhóm</b> nếu <Xh /> muốn dùng.
         </p>
         {!portalOpen && <p className="text-xs text-amber-200">Cổng sinh viên của lớp đang tắt. Chọn nhóm ở trên sẽ bật Cổng.</p>}
 

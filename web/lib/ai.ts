@@ -345,10 +345,12 @@ ${context}`, input);
 // ===================== Soạn thông báo cho lớp =====================
 const NoticeResult = z.object({ message: z.string().describe("Nội dung thông báo hoàn chỉnh, chữ thường, không dùng markdown") });
 
-export async function writeNotice(input: AiPart[], context: string, today: string): Promise<string> {
+export async function writeNotice(input: AiPart[], context: string, today: string, xungHo?: "thay" | "co" | null): Promise<string> {
+  // Xưng hô theo giảng viên đang soạn (31/12/2026, Cài đặt → Xưng hô); chưa chọn thì để "Thầy/Cô" cho giảng viên tự sửa
+  const self = xungHo === "thay" ? `xưng "Thầy"` : xungHo === "co" ? `xưng "Cô"` : `xưng "Thầy/Cô" (để nguyên cụm này)`;
   const r = await aiJson(NoticeResult, `Bạn soạn thông báo của giảng viên đại học gửi nhóm Zalo / Messenger của lớp học phần. Hôm nay là ${today}.
 Yêu cầu của giảng viên ở trên (có thể rất ngắn, vd "dời buổi 15 sang thứ 6"). Viết MỘT thông báo hoàn chỉnh bằng tiếng Việt:
-- Mở đầu "Thông báo lớp <mã lớp> – <tên môn>", xưng "Thầy/Cô" (để nguyên cụm này), gọi sinh viên là "các em".
+- Mở đầu "Thông báo lớp <mã lớp> – <tên môn>", ${self}, gọi sinh viên là "các em".
 - Ghi rõ thứ, ngày/tháng/năm, giờ hoặc tiết, phòng, theo đúng lịch của lớp dưới đây; ngày tương đối tính từ hôm nay.
 - Nếu là đổi / nghỉ / bù: nói rõ buổi cũ và buổi mới. Nêu việc sinh viên cần chuẩn bị nếu có.
 - Ngắn gọn (dưới 120 chữ), lịch sự, không dùng markdown (*, #), có thể dùng 1–2 biểu tượng cảm xúc. Không ký tên.

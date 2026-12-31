@@ -9,6 +9,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { LibraryBrowser } from "./library-browser";
 import { CoverArt, CoverButton } from "./ui/cover";
 import { Button, Card, Dialog, ErrorText, Field, Input, Spinner, Textarea } from "./ui";
+import { XhWord } from "@/lib/xung-ho";
 
 type Row = Folder & { n_items: number; n_classes: number };
 
@@ -111,7 +112,7 @@ function FolderEditor({ initial, onClose, onSaved }: { initial: Folder | null; o
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const n = Number(f.n);
-    if (!f.name.trim()) return setErr("Thầy/cô nhập tên môn.");
+    if (!f.name.trim()) return setErr(`${XhWord()} nhập tên môn.`);
     if (!Number.isInteger(n) || n < 1 || n > 60) return setErr("Số buổi từ 1 đến 60.");
     setBusy(true);
     const row = { code: f.code.trim() || null, name: f.name.trim(), school: f.school.trim() || null, session_count: n, note: f.note.trim() || null };

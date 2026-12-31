@@ -8,6 +8,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import { isMissingObject } from "@/lib/system-status";
 import type { ClassRow } from "@/lib/types";
 import { Button, ErrorText, Field, FoldCard, Input, Select } from "./ui";
+import { xhWord } from "@/lib/xung-ho";
 
 type Target = { user_id: string; full_name: string | null; email: string };
 
@@ -46,7 +47,7 @@ export function TransferCard({ cls }: { cls: ClassRow }) {
 
   return (
     <FoldCard icon={ArrowRightLeft} title="Chuyển lớp cho giảng viên khác" summary="Chuyển hẳn cả lớp, kèm dữ liệu"
-      hint="Dùng khi đổi người dạy. Người nhận có đủ danh sách, điểm danh, sổ theo dõi, bài tập, bài nộp và điểm; thầy/cô không còn thấy lớp này nữa.">
+      hint={`Dùng khi đổi người dạy. Người nhận có đủ danh sách, điểm danh, sổ theo dõi, bài tập, bài nộp và điểm; ${xhWord()} không còn thấy lớp này nữa.`}>
       {missing ? (
         <p className="text-sm text-slate-300">Cần database bản 35. Chạy file nâng cấp 2026-12-21-so-theo-doi-chuyen-lop.sql rồi tải lại trang.</p>
       ) : (

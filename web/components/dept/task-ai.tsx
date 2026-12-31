@@ -9,6 +9,7 @@ import type { Priority } from "@/lib/dept";
 import { AiCapture } from "../ai-capture";
 import { Button, Dialog, ErrorText } from "../ui";
 import type { TaskDraft } from "./tasks";
+import { Xh } from "../xh";
 
 type AiTask = { title: string; giver: string | null; due_date: string | null; due_time: string | null; priority: Priority; description: string | null; checklist: string[] };
 
@@ -49,7 +50,7 @@ export function TaskAiButton({ onDraft }: { onDraft: (d: TaskDraft) => void }) {
             <AiCapture busy={busy} onSubmit={read} submitLabel="Đọc và tạo việc"
               placeholder="Dán ảnh chụp tin nhắn Zalo / email giao việc (Ctrl/⌘+V), hoặc dán nội dung tin nhắn." />
             <ErrorText>{err}</ErrorText>
-            <p className="text-xs text-slate-400">AI điền sẵn tên việc, người giao, hạn chót (không ghi giờ thì lấy 17:00) và các bước; thầy cô kiểm tra rồi bấm “Thêm việc”. App nhắc trước hạn 24 giờ.</p>
+            <p className="text-xs text-slate-400">AI điền sẵn tên việc, người giao, hạn chót (không ghi giờ thì lấy 17:00) và các bước; <Xh /> kiểm tra rồi bấm “Thêm việc”. App nhắc trước hạn 24 giờ.</p>
           </div>
         </Dialog>
       )}

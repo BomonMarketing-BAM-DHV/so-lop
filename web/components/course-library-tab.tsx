@@ -9,6 +9,7 @@ import { sb, viError } from "@/lib/supabase/client";
 import type { ClassRow, ScheduleRow } from "@/lib/types";
 import { LibraryBrowser } from "./library-browser";
 import { Badge, Button, Card, ErrorText, Spinner } from "./ui";
+import { Xh } from "./xh";
 
 type Cls = ClassRow & { class_schedules?: ScheduleRow[] };
 
@@ -59,7 +60,7 @@ export function CourseLibraryTab({ cls, onLinked }: { cls: Cls; onLinked: (id: s
       <div>
         <h2 className="text-lg font-semibold">Chọn thư mục học liệu cho lớp</h2>
         <p className="text-sm text-slate-300">
-          Tích chọn thư mục môn mà lớp này dạy. Sau khi chọn, lớp dùng slide và bài tập mẫu của thư mục. Slide, tài liệu chỉ thầy/cô xem; sinh viên chỉ nhận file đề của bài thầy/cô giao.
+          Tích chọn thư mục môn mà lớp này dạy. Sau khi chọn, lớp dùng slide và bài tập mẫu của thư mục. Slide, tài liệu chỉ <Xh /> xem; sinh viên chỉ nhận file đề của bài <Xh /> giao.
           Tạo hoặc sửa thư mục ở trang <Link href="/hoc-lieu" className="text-cyan-300 hover:underline">Học liệu</Link>.
         </p>
       </div>

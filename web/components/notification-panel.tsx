@@ -5,6 +5,7 @@ import { m as motion } from "framer-motion";
 import { ArrowRightLeft, Bell, BookOpen, CalendarRange, CheckCheck, ClipboardList, Clock, ListTodo, MessageCircle, ShieldCheck, Users } from "lucide-react";
 import { NOTIF_GROUPS, timeAgo, type Notif, type NotifGroup, type NotifKind } from "@/lib/notifications";
 import { cx } from "./ui";
+import { xh } from "@/lib/xung-ho";
 
 const ICON: Record<NotifKind, { icon: typeof Bell; cls: string }> = {
   task: { icon: ListTodo, cls: "text-fuchsia-300 bg-fuchsia-400/10" },
@@ -76,8 +77,8 @@ export function NotificationPanel({ items, shown, unread, group, setGroup, onRea
                   <I.icon size={15} aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={cx("block text-sm", x.read_at ? "text-slate-300" : "font-medium text-slate-50")}>{x.title}</span>
-                  {x.body && <span className="block truncate text-xs text-slate-400">{x.body}</span>}
+                  <span className={cx("block text-sm", x.read_at ? "text-slate-300" : "font-medium text-slate-50")}>{xh(x.title)}</span>
+                  {x.body && <span className="block truncate text-xs text-slate-400">{xh(x.body)}</span>}
                   <span className="block text-[11px] text-slate-500">{timeAgo(x.created_at)}</span>
                 </span>
                 {!x.read_at && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]" aria-label="Chưa đọc" />}

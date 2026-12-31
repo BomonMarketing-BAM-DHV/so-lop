@@ -9,6 +9,7 @@ import { blankSlide, cleanSlide, KIND_HINT, KIND_LABEL, letter, newOptionId, sli
 import { sb, viError } from "@/lib/supabase/client";
 import { Badge, Button, Card, cx, ErrorText, Field, Input, Select, Spinner, Textarea } from "../ui";
 import { OPTION_COLORS } from "./live-visuals";
+import { Xh } from "../xh";
 
 type ClassOpt = { id: string; section_code: string; label: string | null; courses: { name: string } | null; semesters: { is_current: boolean } | null };
 type DeckRow = LiveDeck & { live_slides: { count: number }[] };
@@ -94,7 +95,7 @@ function DeckList({ preClass }: { preClass: string | null }) {
   return (
     <div className="space-y-4">
       <p className="max-w-3xl text-sm text-slate-300">
-        Thầy/cô soạn vài câu (bình chọn, đám mây từ, câu đố có bảng xếp hạng, câu hỏi mở, hỏi đáp), bấm <b>Chiếu</b> rồi đưa màn hình lên máy chiếu.
+        <Xh cap /> soạn vài câu (bình chọn, đám mây từ, câu đố có bảng xếp hạng, câu hỏi mở, hỏi đáp), bấm <b>Chiếu</b> rồi đưa màn hình lên máy chiếu.
         Sinh viên quét QR hoặc vào <b>/vao</b> gõ mã 6 số, không cần đăng nhập. Kết quả hiện ngay và được lưu lại để xem sau.
       </p>
       <Card className="space-y-3 p-4">
