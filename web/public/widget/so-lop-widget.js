@@ -223,6 +223,8 @@ w.url = appUrl;
 
 // Hệ số cỡ chữ: cỡ lớn dùng chữ to hơn để đọc nhanh trên màn hình chính.
 let FS = 1;
+// Bề rộng ô ngày trong dải 7 ngày.
+const cellW = typeof Device !== "undefined" && Device.screenSize().width >= 428 ? 40 : 36;
 function txt(stack, s, size, opt = {}) {
   size = Math.round(size * FS * 2) / 2;
   const t = stack.addText(String(s));
@@ -362,6 +364,13 @@ function nextCard(stack, size) {
 }
 
 // Dải 7 ngày: mỗi ngày một chấm cho mỗi buổi dạy / họp / thi.
+// Một dòng trong ô cố định cellW, căn giữa bằng lề trái (est = bề rộng ước lượng của nội dung).
+function midRow(cell, est, fn) {
+  const r = row(cell, 0);
+  r.setPadding(0, Math.max(0, Math.round((cellW - est) / 2)), 0, 0);
+  fn(r);
+  return r;
+}
 function weekStrip(stack) {
   const strip = row(stack, 0);
   strip.url = `${appUrl}/lich`;
@@ -371,23 +380,25 @@ function weekStrip(stack) {
     const items = agenda.filter((a) => a.date === ymd && !(a.kind === "cal" && a.allDay));
     if (i) strip.addSpacer();
     const cell = col(strip, 1);
-    // Bề rộng ô cố định 36: 7 ô + 6 khoảng trống (mỗi khoảng tối thiểu ~8) vẫn lọt khung hẹp nhất,
-    // nếu không cả widget bị đẩy lệch sang trái.
-    cell.size = new Size(36, Math.round(39 * FS));
-    cell.setPadding(3, 0, 3, 0);
+    // Ô rộng 40 trên máy lớn (Pro Max/Plus), 36 trên máy nhỏ: 7 ô + 6 khoảng trống (mỗi khoảng
+    // tối thiểu ~8) vẫn lọt khung, nếu không cả widget bị đẩy lệch sang trái.
+    cell.size = new Size(cellW, Math.round(39 * FS));
+    cell.setPadding(4, 0, 4, 0);
     cell.cornerRadius = 10;
     if (i === 0) cell.backgroundColor = C.tealSoft;
-    // Căn giữa bằng centerAlignContent của khung dọc, không dùng khoảng trống co giãn
-    // (mỗi khoảng tối thiểu ~8 điểm, trong ô 36 điểm làm chữ "Nay" bị cắt thành "N...").
-    cell.centerAlignContent();
-    txt(cell, i === 0 ? "Nay" : WD[v.wd], 10, { color: i === 0 ? C.teal : C.faint, weight: "semibold", scale: 0.7 });
-    txt(cell, v.d.replace(/^0/, ""), 15, { weight: "bold", color: i === 0 ? C.teal : C.ink, scale: 0.7 });
-    {
-      const r = row(cell, 2);
+    // Scriptable không căn giữa ngang trong khung dọc, còn khoảng trống co giãn thì quá rộng cho ô nhỏ,
+    // nên mỗi dòng được đẩy vào giữa bằng lề trái tính theo bề rộng ước lượng của chữ.
+    const label = i === 0 ? "Nay" : WD[v.wd];
+    const num = v.d.replace(/^0/, "");
+    midRow(cell, label.length * 10 * FS * 0.62, (r) => txt(r, label, 10, { color: i === 0 ? C.teal : C.faint, weight: "semibold" }));
+    midRow(cell, num.length * 15 * FS * 0.64, (r) => txt(r, num, 15, { weight: "bold", color: i === 0 ? C.teal : C.ink }));
+    const dots = Math.max(1, Math.min(items.length, 3));
+    midRow(cell, dots * 6 * FS * 0.8 + (dots - 1) * 2, (r) => {
+      r.spacing = 2;
       // Ngày trống vẫn có một chấm trong suốt để số ngày thẳng hàng với các ngày có lịch.
       if (!items.length) txt(r, "●", 6, { color: new Color("#FFFFFF", 0) });
       else for (const a of items.slice(0, 3)) txt(r, "●", 6, { color: (KIND[a.kind] || KIND.event).color });
-    }
+    });
   }
   return strip;
 }
