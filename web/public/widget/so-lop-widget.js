@@ -306,7 +306,7 @@ function countdownPill(stack, size) {
   pill.cornerRadius = 8;
   if (nextNow) {
     pill.backgroundColor = C.amberSoft;
-    txt(pill, `đến ${hm(nextItem.end)}`, size, { color: C.amber, weight: "semibold" });
+    txt(pill, `đến ${hm(nextItem.end)}`, size, { color: C.amber, weight: "semibold", scale: 0.75 });
   } else if (Date.parse(nextItem.start) - Date.now() < 3600000) {
     pill.backgroundColor = C.tealSoft;
     txt(pill, "còn", size, { color: C.teal, weight: "semibold" });
@@ -377,14 +377,17 @@ function weekStrip(stack) {
     cell.setPadding(3, 0, 3, 0);
     cell.cornerRadius = 10;
     if (i === 0) cell.backgroundColor = C.tealSoft;
-    centered(cell, (r) => txt(r, i === 0 ? "Nay" : WD[v.wd], 10, { color: i === 0 ? C.teal : C.faint, weight: "semibold" }));
-    centered(cell, (r) => txt(r, v.d.replace(/^0/, ""), 15, { weight: "bold", color: i === 0 ? C.teal : C.ink }));
-    centered(cell, (r) => {
-      r.spacing = 2;
+    // Căn giữa bằng centerAlignContent của khung dọc, không dùng khoảng trống co giãn
+    // (mỗi khoảng tối thiểu ~8 điểm, trong ô 36 điểm làm chữ "Nay" bị cắt thành "N...").
+    cell.centerAlignContent();
+    txt(cell, i === 0 ? "Nay" : WD[v.wd], 10, { color: i === 0 ? C.teal : C.faint, weight: "semibold", scale: 0.7 });
+    txt(cell, v.d.replace(/^0/, ""), 15, { weight: "bold", color: i === 0 ? C.teal : C.ink, scale: 0.7 });
+    {
+      const r = row(cell, 2);
       // Ngày trống vẫn có một chấm trong suốt để số ngày thẳng hàng với các ngày có lịch.
-      if (!items.length) { txt(r, "●", 6, { color: new Color("#FFFFFF", 0) }); return; }
-      for (const a of items.slice(0, 4)) txt(r, "●", 6, { color: (KIND[a.kind] || KIND.event).color });
-    });
+      if (!items.length) txt(r, "●", 6, { color: new Color("#FFFFFF", 0) });
+      else for (const a of items.slice(0, 3)) txt(r, "●", 6, { color: (KIND[a.kind] || KIND.event).color });
+    }
   }
   return strip;
 }
@@ -396,13 +399,14 @@ function hourStrip(stack) {
     if (i) r.addSpacer();
     const c = col(r, 2);
     c.size = new Size(52, 0);
-    centered(c, (q) => txt(q, x.hm, 10, { color: C.faint, weight: "semibold" }));
-    centered(c, (q) => {
-      q.spacing = 3;
+    c.centerAlignContent();
+    txt(c, x.hm, 10, { color: C.faint, weight: "semibold" });
+    {
+      const q = row(c, 3);
       icon(q, x.icon, 11, x.rain >= 50 ? C.blue : C.sun);
       txt(q, `${x.temp}°`, 13, { weight: "semibold" });
-    });
-    centered(c, (q) => txt(q, x.rain != null ? `mưa ${x.rain}%` : " ", 9, { color: x.rain >= 50 ? C.blue : C.faint }));
+    }
+    txt(c, x.rain != null ? `mưa ${x.rain}%` : " ", 9, { color: x.rain >= 50 ? C.blue : C.faint });
   });
   return r;
 }
@@ -428,7 +432,7 @@ function agendaRow(stack, a, opt = {}) {
   const time = col(r, 0);
   time.size = new Size(Math.round(50 * FS), 0);
   // Cùng ngày với dòng trên thì ẩn nhãn ngày (giữ chỗ để các dòng cao bằng nhau).
-  txt(time, dayShort(a.date, today), 10, { color: a.sameDay ? new Color("#FFFFFF", 0) : a.date === today ? C.teal : C.faint, weight: "semibold", scale: 0.8 });
+  if (!a.sameDay) txt(time, dayShort(a.date, today), 10, { color: a.date === today ? C.teal : C.faint, weight: "semibold", scale: 0.8 });
   txt(time, when, 13, { mono: !a.allDay && !!a.start, color: C.ink, scale: 0.8 });
   const body = col(r, 0);
   txt(body, itemTitle(a), 13, { weight: "semibold", lines: 1, scale: 0.85 });
@@ -444,9 +448,11 @@ function taskRow(stack, t, size, lines) {
   if (lines > 1) r.topAlignContent();
   const m = TASK[t.kind] || TASK.item;
   icon(r, t.overdue ? "exclamationmark.circle.fill" : m.icon, size, t.overdue ? C.rose : m.color);
-  const prefix = t.kind === "assign" ? "Hạn nộp bài: " : "";
-  txt(r, prefix + t.title, size + 1, { lines, scale: 0.9, weight: t.priority === "urgent" || t.overdue ? "semibold" : "regular" });
-  r.addSpacer(4);
+  // Bài tập của sinh viên: bỏ mã lớp ở cuối tên (đã có ở trang lịch) để tên bài không bị cắt.
+  const title = t.kind === "assign" ? "Nộp bài: " + String(t.title).replace(/\s·\s[\w.-]+$/, "") : t.title;
+  txt(r, title, size + 1, { lines, scale: 0.9, weight: t.priority === "urgent" || t.overdue ? "semibold" : "regular" });
+  // Khoảng trống co giãn để nhãn hạn luôn nằm sát phải, thẳng hàng giữa các dòng.
+  r.addSpacer();
   const due = dueLabel(t, today);
   if (due) {
     // Ô hạn có bề rộng cố định để tên việc dài không đè mất hạn.
