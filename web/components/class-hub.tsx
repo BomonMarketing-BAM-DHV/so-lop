@@ -1,7 +1,7 @@
 "use client";
 // Trung tâm lớp học: Năm học → Học kỳ → (theo Trường) → thẻ lớp.
 import { m as motion } from "framer-motion";
-import { BookOpen, CalendarCheck, CalendarPlus, Clock, FlaskConical, Inbox, LayoutGrid, ListChecks, Plus, Presentation, School as SchoolIcon, Users } from "lucide-react";
+import { BookOpen, CalendarCheck, CalendarPlus, Clock, FlaskConical, Inbox, LayoutGrid, ListChecks, Plus, Presentation, School as SchoolIcon, Search, Users, X } from "lucide-react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchPrefills } from "@/lib/class-setup";
 import { hintCover } from "@/lib/covers";
 import { scheduleSummary, todayVN } from "@/lib/schedule";
-import { sessionProgress } from "@/lib/session-progress";
+import { sessionProgress, type SessionProgress } from "@/lib/session-progress";
 import { fetchYearsAndSemesters } from "@/lib/semesters";
 import { peek, swr } from "@/lib/swr";
 import { sb, viError } from "@/lib/supabase/client";
@@ -19,7 +19,7 @@ import type { ClassPrefill } from "./create-class-dialog";
 import { HubGreeting } from "./hub-greeting";
 import { nextLabel, SessionProgressBar } from "./session-progress";
 import { TodayPanel } from "./today-panel";
-import { Button, Card, cx, ErrorText, LoadError, Select } from "./ui";
+import { Button, Card, cx, ErrorText, Input, LoadError, Select } from "./ui";
 import { CoverArt, CoverButton } from "./ui/cover";
 import { CountUp, DUR, EASE, rise, useMotionLevel } from "./ui/motion";
 import { useCallName } from "./auth";
@@ -48,6 +48,27 @@ export const SEM_KEY = "solop.semester";
 const TREE_KEY = "hub:tree";
 const OTHER = "__other__";
 
+// Trạng thái lớp (nhãn trên ảnh bìa + bộ lọc), tính từ tiến độ buổi
+type ClassStatus = "today" | "running" | "upcoming" | "done";
+const STATUS: Record<ClassStatus, { text: string; dot: string }> = {
+  today: { text: "Hôm nay dạy", dot: "bg-[#f59e0b]" },
+  running: { text: "Đang dạy", dot: "bg-[#10b981]" },
+  upcoming: { text: "Sắp dạy", dot: "bg-[#0ea5e9]" },
+  done: { text: "Đã dạy xong", dot: "bg-[#94a3b8]" },
+};
+// Tìm không dấu (không import từ command-palette: ô lệnh tải riêng khi mở)
+const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase();
+function matches(q: string, ...texts: (string | null | undefined)[]) {
+  const hay = fold(texts.filter(Boolean).join(" "));
+  return fold(q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+function classStatus(p: SessionProgress): ClassStatus | null {
+  if (!p.segs.some((g) => g.date)) return null; // chưa có lịch: thẻ đã có nút "Thêm lịch học"
+  if (p.segs.some((g) => g.state === "today")) return "today";
+  if (!p.next && !p.waiting.length) return "done";
+  return p.taught === 0 ? "upcoming" : "running";
+}
+
 async function fetchClasses(semesterId: string) {
   const { data, error } = await sb()
     .from("classes")
@@ -72,6 +93,10 @@ export function ClassHub() {
   const [newSem, setNewSem] = useState(false);
   const [prefill, setPrefill] = useState<ClassPrefill | undefined>();
   const [progress, setProgress] = useState(false);
+  // Bộ lọc một hàng: tìm + trường + trạng thái (không lưu, đổi học kỳ thì giữ)
+  const [q, setQ] = useState("");
+  const [fSchool, setFSchool] = useState("");
+  const [fStatus, setFStatus] = useState<ClassStatus | "">("");
   const semesters = tree?.semesters;
   const { still } = useMotionLevel();
 
@@ -126,11 +151,24 @@ export function ClassHub() {
   }, [semId, reloadKey]);
 
   const classes = useMemo(() => (semesters?.length === 0 ? [] : loaded?.sem === semId ? loaded.list : null), [semesters, loaded, semId]);
+  const today0 = todayVN();
+  const schools = useMemo(() => [...new Set((classes ?? []).map((c) => c.school ?? "Chưa ghi trường"))].sort((a, b) => a.localeCompare(b, "vi")), [classes]);
+  const shown = useMemo(
+    () =>
+      (classes ?? []).filter(
+        (c) =>
+          (!q.trim() || matches(q, c.section_code, c.courses?.code, c.courses?.name, c.label, c.school)) &&
+          (!fSchool || (c.school ?? "Chưa ghi trường") === fSchool) &&
+          (!fStatus || classStatus(sessionProgress(c.sessions, c.session_moves, c.session_total, today0)) === fStatus),
+      ),
+    [classes, q, fSchool, fStatus, today0],
+  );
+  const filtering = !!(q.trim() || fSchool || fStatus);
   const bySchool = useMemo(() => {
     const m = new Map<string, HubClass[]>();
-    for (const c of classes ?? []) m.set(c.school ?? "Chưa ghi trường", [...(m.get(c.school ?? "Chưa ghi trường") ?? []), c]);
+    for (const c of shown) m.set(c.school ?? "Chưa ghi trường", [...(m.get(c.school ?? "Chưa ghi trường") ?? []), c]);
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "vi"));
-  }, [classes]);
+  }, [shown]);
 
   function pick(id: string) {
     localStorage.setItem(SEM_KEY, id);
@@ -235,11 +273,17 @@ export function ClassHub() {
       {semesters.length > 0 && (classes === null || classes.length > 0) && <HubStats classes={classes} today={today} still={still} />}
 
       {/* Điện thoại: Hôm nay → các lớp → Sắp tới. Máy tính: các lớp bên trái, Hôm nay + Sắp tới bên phải. */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-rows-[auto_1fr]">
-        <div className="min-w-0 xl:col-start-2 xl:row-start-1">
-          <TodayPanel refreshKey={reloadKey} />
+      {/* Máy tính rộng: cột phải (Hôm nay + Sắp tới) đứng yên khi cuộn danh sách lớp. Điện thoại: "contents" để xếp Hôm nay → lớp → Sắp tới. */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
+        <div className="hub-aside contents xl:sticky xl:top-[5.5rem] xl:col-start-2 xl:row-start-1 xl:block xl:max-h-[calc(100dvh-6.5rem)] xl:space-y-5 xl:overflow-y-auto xl:pb-1">
+          <div className="order-1 min-w-0 xl:order-none">
+            <TodayPanel refreshKey={reloadKey} />
+          </div>
+          <div className="order-3 min-w-0 xl:order-none">
+            <UpcomingPanel refreshKey={reloadKey} />
+          </div>
         </div>
-        <div className="min-w-0 space-y-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+        <div className="order-2 min-w-0 space-y-5 xl:order-none xl:col-start-1 xl:row-start-1">
           {semesters.length === 0 && (
             <Card className="p-6 text-sm text-slate-300">
               <p className="font-medium text-slate-50">Chào {callName || "thầy/cô"}! Chưa có lớp nào.</p>
@@ -251,6 +295,28 @@ export function ClassHub() {
           {classes === null && semesters.length > 0 && <ClassSkeletons />}
           {classes?.length === 0 && semesters.length > 0 && (
             <Card className="p-6 text-sm text-slate-300">Học kỳ này chưa có lớp. Bấm <b>Tạo lớp mới</b> để thêm.</Card>
+          )}
+
+          {classes && classes.length > 1 && (
+            <ClassFilters
+              q={q}
+              onQ={setQ}
+              schools={schools}
+              school={fSchool}
+              onSchool={setFSchool}
+              status={fStatus}
+              onStatus={setFStatus}
+              count={shown.length}
+              total={classes.length}
+              onClear={() => {
+                setQ("");
+                setFSchool("");
+                setFStatus("");
+              }}
+            />
+          )}
+          {filtering && shown.length === 0 && (
+            <Card className="p-6 text-sm text-slate-300">Không có lớp nào khớp bộ lọc.</Card>
           )}
 
           <div key={semId ?? "none"} className="space-y-5">
@@ -269,6 +335,7 @@ export function ClassHub() {
                     const sched = scheduleSummary(c.class_schedules ?? []);
                     const prog = sessionProgress(c.sessions, c.session_moves, c.session_total, today);
                     const next = nextLabel(prog);
+                    const st = classStatus(prog);
                     return (
                       <motion.div key={c.id} {...rise(si * 2 + ci, still)} className="group rounded-2xl focus-within:ring-2 focus-within:ring-[var(--accent-ring)]">
                         <Card tilt sheen className="relative flex h-full flex-col overflow-hidden">
@@ -276,8 +343,14 @@ export function ClassHub() {
                           {/* Ảnh bìa theo môn (đổi được bằng nút bảng màu); bấm thẻ thì ảnh bìa bay lên thành dải đầu trang lớp */}
                           <CoverArt id={c.id} seed={c.courses?.code ?? ""} name={c.courses?.name ?? c.section_code} className="h-24 shrink-0">
                             <div className="relative flex h-full flex-col justify-between p-3">
-                              <div className="flex items-start gap-2 pr-10">
+                              <div className="flex flex-wrap items-start gap-1.5 pr-10">
                                 <span className="rounded-full bg-[#000]/25 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide">{c.section_code}</span>
+                                {st && (
+                                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff]/90 px-2 py-0.5 text-xs font-semibold text-[#0f172a] shadow-[0_1px_3px_rgb(0_0_0/0.15)]">
+                                    <span className={cx("h-1.5 w-1.5 rounded-full", STATUS[st].dot, st === "today" && "animate-pulse motion-reduce:animate-none")} aria-hidden />
+                                    {STATUS[st].text}
+                                  </span>
+                                )}
                                 {pending > 0 && (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-[#fff] px-2 py-0.5 text-xs font-semibold text-[#b45309]">
                                     <Inbox size={12} aria-hidden /> {pending} đơn chờ
@@ -331,9 +404,6 @@ export function ClassHub() {
             ))}
           </div>
         </div>
-        <div className="min-w-0 xl:col-start-2 xl:row-start-2">
-          <UpcomingPanel refreshKey={reloadKey} />
-        </div>
       </div>
 
       {progress && sem && <TermProgressDialog semesterId={sem.id} semesterName={sem.code} onClose={() => setProgress(false)} />}
@@ -361,6 +431,55 @@ export function ClassHub() {
           defaultSemesterId={semId}
           onCreated={(id) => localStorage.setItem(SEM_KEY, id)}
         />
+      )}
+    </div>
+  );
+}
+
+/** Bộ lọc một hàng trên danh sách lớp (học từ tienbuibds.vn): tìm không dấu + trường + trạng thái. Điện thoại: tìm một hàng, 2 ô chọn một hàng. */
+function ClassFilters(p: {
+  q: string;
+  onQ: (v: string) => void;
+  schools: string[];
+  school: string;
+  onSchool: (v: string) => void;
+  status: ClassStatus | "";
+  onStatus: (v: ClassStatus | "") => void;
+  count: number;
+  total: number;
+  onClear: () => void;
+}) {
+  const active = !!(p.q.trim() || p.school || p.status);
+  return (
+    <div role="search" aria-label="Lọc lớp" className="space-y-1.5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <label className="relative col-span-2 block sm:col-span-1">
+          <span className="sr-only">Tìm lớp</span>
+          <Search size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-3)]" />
+          <Input value={p.q} onChange={(e) => p.onQ(e.target.value)} placeholder="Tìm mã lớp, tên môn, nhóm…" className="pl-9!" />
+        </label>
+        {p.schools.length > 1 && (
+          <Select aria-label="Trường" value={p.school} onChange={(e) => p.onSchool(e.target.value)} className="sm:w-48">
+            <option value="">Mọi trường</option>
+            {p.schools.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </Select>
+        )}
+        <Select aria-label="Trạng thái" value={p.status} onChange={(e) => p.onStatus(e.target.value as ClassStatus | "")} className={cx("sm:w-44", p.schools.length <= 1 && "col-span-2 sm:col-span-1")}>
+          <option value="">Mọi trạng thái</option>
+          {(Object.keys(STATUS) as ClassStatus[]).map((k) => (
+            <option key={k} value={k}>{STATUS[k].text}</option>
+          ))}
+        </Select>
+      </div>
+      {active && (
+        <p className="flex items-center gap-2 text-xs text-[var(--ink-3)]" aria-live="polite">
+          <span className="tabular-nums">Đang hiện {p.count}/{p.total} lớp</span>
+          <button type="button" onClick={p.onClear} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">
+            <X size={12} aria-hidden /> Bỏ lọc
+          </button>
+        </p>
       )}
     </div>
   );

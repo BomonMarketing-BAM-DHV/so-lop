@@ -13,6 +13,7 @@ import { defaultTen, initXungHo, useXungHo, xhCall } from "@/lib/xung-ho";
 import { Xh } from "./xh";
 import { useAuth } from "./auth";
 import { markEntered } from "./entry-redirect";
+import { BackToTop, useScrolled } from "./scroll-chrome";
 import { NotificationBell } from "./notification-bell";
 import { Hotkeys } from "./hotkeys";
 import { Button, Card, cx, Skeleton } from "./ui";
@@ -127,6 +128,8 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Máy tính: cuộn xuống thì thanh trên thu thành thanh nổi bo tròn, nền mờ (globals.css .app-header)
+  const scrolled = useScrolled(12);
   const initials = (fullName ?? "").trim().split(/\s+/).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "GV";
   return (
     <div className={cx("min-h-dvh md:pl-[4.5rem]", !rail && "xl:pl-64")}>
@@ -175,8 +178,8 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
       </aside>
 
       {/* Thanh trên: điện thoại có logo + nút; máy tính chỉ có ô tìm nhanh + thông báo. Đứng yên khi chuyển trang. */}
-      <header style={{ viewTransitionName: "app-header" }} className="sticky top-0 z-30 border-b border-[var(--line)] bg-galaxy-950/90 pt-[env(safe-area-inset-top)] backdrop-blur-md max-md:bg-galaxy-900">
-        <div className="mx-auto flex max-w-[1400px] items-center gap-2 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-6 md:py-2.5">
+      <header style={{ viewTransitionName: "app-header" }} data-scrolled={scrolled || undefined} className="app-header sticky top-0 z-30 border-b border-[var(--line)] bg-galaxy-950/90 pt-[env(safe-area-inset-top)] backdrop-blur-md max-md:bg-galaxy-900">
+        <div className="app-header-bar mx-auto flex max-w-[1400px] items-center gap-2 py-1.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:px-6 md:py-2.5">
           <Link href="/tong-quan" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap text-slate-50 md:hidden">
             <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0f766e] text-[#fff]">
               <Sparkles size={16} aria-hidden />
@@ -211,6 +214,7 @@ export function ShellFrame({ nav, fullName, children }: { nav: NavItem[]; fullNa
           <div className="page-enter">{children}</div>
         </ViewTransition>
       </div>
+      <BackToTop />
       {/* Điện thoại: thanh điều hướng dưới đáy, có chữ (dễ bấm bằng ngón cái) */}
       <Suspense fallback={<BottomNav nav={nav} path={null} />}>
         <ActiveBottomNav nav={nav} />

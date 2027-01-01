@@ -1284,3 +1284,24 @@ html[data-skin="neon"][data-fx] .hero-tile::after { animation: none; }
 }
 /* Tiêu đề trang: chữ sáng nhẹ viền neon */
 html[data-skin="neon"] main h1, html[data-skin="neon"] .page-enter h1 { text-shadow: 0 0 22px rgb(124 58 237 / 0.45); }
+
+/* 02/01/2027 (học từ tienbuibds.vn): máy tính cuộn xuống thì thanh trên thu thành thanh nổi bo tròn, nền mờ như kính.
+   Điện thoại giữ thanh trên như cũ (chật chỗ). Chỉ đổi nền / viền / bóng, không đổi kích thước lúc chuyển. */
+@media (min-width: 768px) {
+  .app-header { transition: background-color var(--dur-3), border-color var(--dur-3); }
+  .app-header-bar { transition: background-color var(--dur-3), border-color var(--dur-3), box-shadow var(--dur-3); border: 1px solid transparent; border-radius: 18px; }
+  .app-header[data-scrolled] { background-color: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .app-header[data-scrolled] .app-header-bar {
+    margin-top: 8px; width: calc(100% - 24px);
+    background-color: color-mix(in srgb, var(--surface) 80%, transparent);
+    border-color: var(--line); box-shadow: var(--shadow-2);
+    backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  }
+  html[data-skin="neon"] .app-header[data-scrolled] .app-header-bar { border-color: rgb(183 148 255 / 0.28); box-shadow: var(--shadow-2), 0 0 24px -10px rgb(124 58 237 / 0.6); }
+}
+/* Nút lên đầu trang (components/scroll-chrome.tsx) */
+.back-to-top { transition: opacity var(--dur-3) var(--ease-out), translate var(--dur-3) var(--ease-out), color var(--dur-2); }
+@media (prefers-reduced-motion: reduce) { .app-header, .app-header-bar, .back-to-top { transition: none; } }
+html[data-fx="off"] :is(.app-header, .app-header-bar, .back-to-top) { transition: none; }
+/* Lớp học: cột Hôm nay + Sắp tới đứng yên khi cuộn (máy tính rộng), tự cuộn riêng nếu dài hơn màn hình */
+.hub-aside { scrollbar-width: thin; overscroll-behavior: contain; }
