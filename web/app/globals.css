@@ -1337,3 +1337,13 @@ html[data-skin="neon"] .dock-tip { background: #2a1a52; color: #e9ddff; border: 
   .dock-on > a .dock-icon { transform: none; }
   .dock-tip { animation: none; }
 }
+
+/* 02/01/2027: thanh menu dưới trên điện thoại (BottomNav trong app-shell.tsx): chạm thì biểu tượng nảy lên rồi về cỡ cũ;
+   khối màu trượt sang mục vừa chạm (framer layoutId) rồi giãn ra, tròn lại như giọt nước. Mỗi hiệu ứng ≤ 0,3 giây. */
+.tab-pop { animation: tab-pop 280ms var(--ease-out); }
+@keyframes tab-pop { 0% { transform: none; } 35% { transform: translateY(-3px) scale(1.22); } 70% { transform: translateY(0) scale(0.96); } 100% { transform: none; } }
+.tab-blob { animation: tab-blob 300ms cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+@keyframes tab-blob { 0% { transform: scale(1.35, 0.78); } 55% { transform: scale(0.94, 1.08); } 100% { transform: none; } }
+html[data-skin="neon"] .tab-blob { box-shadow: 0 0 14px -4px rgb(124 58 237 / 0.7); }
+@media (prefers-reduced-motion: reduce) { .tab-pop, .tab-blob { animation: none; } }
+html[data-fx] :is(.tab-pop, .tab-blob) { animation: none; }

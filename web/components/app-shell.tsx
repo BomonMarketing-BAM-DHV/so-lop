@@ -4,7 +4,7 @@ import { m as motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, ViewTransition, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
@@ -17,6 +17,7 @@ import { BackToTop, useScrolled } from "./scroll-chrome";
 import { NotificationBell } from "./notification-bell";
 import { Hotkeys } from "./hotkeys";
 import { Button, Card, cx, Skeleton } from "./ui";
+import { useMotionLevel } from "./ui/motion";
 
 // Trang đăng nhập (kèm phần mở đầu chuyển động) chỉ tải khi chưa đăng nhập: người đã đăng nhập không phải tải phần mã này
 // Thanh menu kiểu Dock + giọt nước (side-dock.tsx): chỉ tải trên máy có chuột
@@ -357,12 +358,35 @@ const BOTTOM_MAX = 4;
 
 function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
   const [more, setMore] = useState(false);
+  // 02/01/2027 (thầy Kiên: "Làm trên điện thoại luôn"): chạm mục nào thì khối màu trượt mềm sang ngay mục đó
+  // (chưa chờ trang mới tải xong), giãn ra rồi tròn lại như giọt nước; biểu tượng nảy lên rồi về cỡ cũ.
+  const { still } = useMotionLevel();
+  const [tapped, setTapped] = useState<{ href: string; from: string | null } | null>(null);
+  const shown = tapped && tapped.from === path ? tapped.href : null;
   const main = nav.length > BOTTOM_MAX + 1 ? nav.slice(0, BOTTOM_MAX) : nav;
   const rest = nav.length > BOTTOM_MAX + 1 ? nav.slice(BOTTOM_MAX) : [];
   const restActive = rest.some((n) => isActive(n.href, path));
   const short = (label: string) => (label === "Thời khoá biểu" ? "Lịch dạy" : label === "Việc của tôi" ? "Việc" : label);
   const item = "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pt-1.5 pb-1 text-[11px] leading-4 font-medium whitespace-nowrap";
-  const pill = (on: boolean) => cx("grid h-7 w-12 place-items-center rounded-full transition-colors", on && "bg-[var(--accent-soft)]");
+  const pill = "relative isolate grid h-7 w-12 place-items-center rounded-full";
+  const blob = (on: boolean) =>
+    on &&
+    (still ? (
+      <span aria-hidden className="absolute inset-0 -z-10 rounded-full bg-[var(--accent-soft)]" />
+    ) : (
+      <motion.span layoutId="bottom-active" transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }} aria-hidden className="absolute inset-0 -z-10">
+        <span className="tab-blob block h-full w-full rounded-full bg-[var(--accent-soft)]" />
+      </motion.span>
+    ));
+  // Nảy biểu tượng ngay lúc chạm (không chờ điều hướng)
+  const pop = (e: ReactPointerEvent<HTMLElement>) => {
+    if (still) return;
+    const icon = e.currentTarget.querySelector<HTMLElement>(".tab-icon");
+    if (!icon) return;
+    icon.classList.remove("tab-pop");
+    icon.getBoundingClientRect();
+    icon.classList.add("tab-pop");
+  };
   return (
     <>
       {more && (
@@ -386,27 +410,31 @@ function BottomNav({ nav, path }: { nav: NavItem[]; path: string | null }) {
         <div className="mx-auto flex max-w-lg px-1">
           {main.map(({ href, label, icon: Icon }) => {
             const active = isActive(href, path);
+            const lit = shown ? shown === href : active && !more;
             return (
               <Link
                 key={href}
                 href={href}
-                onClick={() => setMore(false)}
+                onPointerDown={pop}
+                onClick={() => { setMore(false); if (!active) setTapped({ href, from: path }); }}
                 transitionTypes={navTypes(nav, href, path)}
                 aria-current={active ? "page" : undefined}
-                className={cx(item, active ? "text-[var(--accent)]" : "text-slate-400 active:text-white")}
+                className={cx(item, lit ? "text-[var(--accent)]" : "text-slate-400 active:text-white")}
               >
-                <span className={pill(active)}>
-                  <Icon size={18} aria-hidden />
+                <span className={pill}>
+                  {blob(lit)}
+                  <Icon size={18} aria-hidden className="tab-icon" />
                 </span>
                 {short(label)}
               </Link>
             );
           })}
           {rest.length > 0 && (
-            <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} aria-haspopup="menu"
-              className={cx(item, restActive || more ? "text-[var(--accent)]" : "text-slate-400")}>
-              <span className={pill(restActive || more)}>
-                <MoreHorizontal size={18} aria-hidden />
+            <button type="button" onPointerDown={pop} onClick={() => setMore((v) => !v)} aria-expanded={more} aria-haspopup="menu"
+              className={cx(item, (restActive && !shown) || more ? "text-[var(--accent)]" : "text-slate-400")}>
+              <span className={pill}>
+                {blob(((restActive && !shown) || more))}
+                <MoreHorizontal size={18} aria-hidden className="tab-icon" />
               </span>
               Thêm
             </button>

@@ -2,6 +2,9 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2027-01-02 (đợt 2) · Claude B — Thanh menu dưới điện thoại: nảy + giọt nước (không có SQL)
+- Thầy Kiên: "Làm trên điện thoại luôn". Xem CLAUDE.md §7 (02/01/2027). Kiểm tra qua CI; chưa bấm thử trên điện thoại.
+
 ## 2027-01-02 · Claude B — Thanh menu trái kiểu Dock macOS + giọt nước (không có SQL)
 - Thầy Kiên: thanh công cụ "dạng như macbook hoặc những giọt nước đưa vào tự nó bung ra", chọn "Làm cả giọt nước". Xem CLAUDE.md §7 (02/01/2027). Chỉ máy có chuột; tắt khi giảm chuyển động / mức Nhẹ / Tắt (còn nhãn tên trang). Kiểm tra qua CI (lint, tsc, test, build); chưa bấm thử trên trình duyệt.
 
