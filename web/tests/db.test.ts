@@ -3202,3 +3202,68 @@ describe("0057: báo nghỉ tự đăng lên bảng tin lớp", () => {
     expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 57 }]);
   });
 });
+
+describe("0058: Zalo Bot → Việc của tôi + tóm tắt sáng", () => {
+  let secret = "";
+  let cron = "";
+  const tomorrow = () => `${new Date(Date.now() + 31 * 3600e3).toISOString().slice(0, 10)}T17:00:00+07:00`;
+  beforeAll(async () => {
+    await db.exec(sql("0058_zalo_bot.sql"));
+    await db.exec(sql("0058_zalo_bot.sql")); // chạy lại vẫn an toàn
+    secret = (await db.query<{ s: string }>(`select secret s from zalo_config`)).rows[0].s;
+    cron = (await db.query<{ s: string }>(`select secret s from push_config`)).rows[0].s;
+  });
+
+  it("liên kết bằng mã, nhận tin → việc trong Việc của tôi, tóm tắt 1 lần mỗi ngày, người khác không thấy", async () => {
+    await expect(as(null, `select zalo_link_start()`)).rejects.toThrow();
+    const code = (await as<{ c: string }>(T1, `select zalo_link_start() c`))[0].c;
+    expect(code).toMatch(/^\d{6}$/);
+    expect(await as(null, `select zalo_hit('sai') ok`)).toEqual([{ ok: false }]);
+    expect(await as(null, `select zalo_hit($1) ok`, [secret])).toEqual([{ ok: true }]);
+    await expect(as(null, `select zalo_link('sai', $1, 'zu1', 'zc1', 'Kiên')`, [code])).rejects.toThrow(/Sai mã/);
+    await expect(as(null, `select zalo_link($1, '000000x', 'zu1', 'zc1', 'Kiên')`, [secret])).rejects.toThrow(/hết hạn/);
+    expect((await as<{ n: string }>(null, `select zalo_link($1, $2, 'zu1', 'zc1', 'Kiên') n`, [secret, code]))[0].n).toBeTruthy();
+    // mã đã dùng thì hết hiệu lực
+    await expect(as(null, `select zalo_link($1, $2, 'zu9', 'zc9', 'Lạ')`, [secret, code])).rejects.toThrow(/hết hạn/);
+    expect(await as(T1, `select zalo_user_id, chat_id, link_code from zalo_links`)).toEqual([{ zalo_user_id: "zu1", chat_id: "zc1", link_code: null }]);
+    expect(await as(T2, `select * from zalo_links`)).toHaveLength(0);
+    await expect(as(T1, `update zalo_links set digest = false`)).rejects.toThrow(/permission/);
+
+    // chưa liên kết → linked false; sai mã → lỗi
+    expect(await as(null, `select zalo_ingest($1, 'zu-la', 'c', 'm0', 'xin chào') r`, [secret])).toEqual([{ r: { linked: false } }]);
+    await expect(as(null, `select zalo_ingest('sai', 'zu1', 'zc1', 'm1', 'x')`)).rejects.toThrow(/Sai mã/);
+    const r = (await as<{ r: { linked: boolean; mail_id: string; duplicate: boolean; auto: boolean } }>(null,
+      `select zalo_ingest($1, 'zu1', 'zc1', 'm1', 'Thầy Hải: nộp đề thi trước 17h mai nhé', 'Kiên', null) r`, [secret]))[0].r;
+    expect(r).toMatchObject({ linked: true, duplicate: false, auto: true });
+    expect((await as<{ r: { duplicate: boolean } }>(null, `select zalo_ingest($1, 'zu1', 'zc1', 'm1', 'lặp', 'Kiên', null) r`, [secret]))[0].r.duplicate).toBe(true);
+    expect(await as(T1, `select source, subject from mail_items where id = $1`, [r.mail_id])).toEqual([{ source: "zalo", subject: "Zalo: Thầy Hải: nộp đề thi trước 17h mai nhé" }]);
+
+    const items = [{ kind: "task", title: "Nộp đề thi cuối kỳ", notes: "Thầy Hải giao", starts_at: tomorrow(), priority: "high" }];
+    await expect(as(null, `select zalo_store('sai', $1, 'x', '[]'::jsonb)`, [r.mail_id])).rejects.toThrow(/Sai mã/);
+    expect(await as(null, `select zalo_store($1, $2, 'Nộp đề thi', $3::jsonb) n`, [secret, r.mail_id, JSON.stringify(items)])).toEqual([{ n: 1 }]);
+    expect(await as(T1, `select title, priority, source from my_items where mail_id = $1`, [r.mail_id])).toEqual([{ title: "Nộp đề thi cuối kỳ", priority: "high", source: "mail" }]);
+    expect((await as<{ title: string }>(T1, `select title from notifications where ref_id = $1`, [`mail:${r.mail_id}`]))[0].title).toBe("Từ Zalo: Thầy Hải: nộp đề thi trước 17h mai nhé");
+
+    // /viec: chỉ người đó, không đánh dấu đã gửi
+    const one = await as<{ chat_id: string; upcoming: { title: string }[]; pending: number }>(null, `select * from zalo_digest($1, 'zu1')`, [secret]);
+    expect(one).toHaveLength(1);
+    expect(one[0].chat_id).toBe("zc1");
+    expect(one[0].upcoming.map((x) => x.title)).toContain("Nộp đề thi cuối kỳ");
+    // lịch 8:00 bằng mã push_config: gửi 1 lần / ngày; mã push không dùng được cho /viec
+    await expect(as(null, `select * from zalo_digest($1, 'zu1')`, [cron])).rejects.toThrow(/Sai mã/);
+    expect(await as(null, `select chat_id from zalo_digest($1)`, [cron])).toEqual([{ chat_id: "zc1" }]);
+    expect(await as(null, `select chat_id from zalo_digest($1)`, [cron])).toHaveLength(0);
+    // tắt tóm tắt bằng lệnh /tat
+    expect(await as(null, `select zalo_set_digest_by_zalo($1, 'zu1', false) ok`, [secret])).toEqual([{ ok: true }]);
+    expect(await as(T1, `select digest from zalo_links`)).toEqual([{ digest: false }]);
+
+    // quản trị
+    await expect(as(T2, `select * from zalo_admin_status()`)).rejects.toThrow(/quản trị/);
+    expect((await as<{ secret: string; linked: number }>(T1, `select secret, linked from zalo_admin_status()`))[0]).toEqual({ secret, linked: 1 });
+    expect(await as(T1, `select connected from zalo_bot_info()`)).toEqual([{ connected: false }]);
+    // bỏ liên kết → tin mới không nhận
+    await as(T1, `select zalo_unlink()`);
+    expect(await as(null, `select zalo_ingest($1, 'zu1', 'zc1', 'm2', 'x') r`, [secret])).toEqual([{ r: { linked: false } }]);
+    expect(await as(T1, `select app_schema_version() v`)).toEqual([{ v: 58 }]);
+  });
+});

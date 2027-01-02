@@ -20,6 +20,7 @@ import { vnDay, vnHm } from "@/lib/quick-todo";
 import { todayVN } from "@/lib/schedule";
 import { copyText } from "@/lib/zalo";
 import { useAuth } from "./auth";
+import { ZaloBotSetup } from "./zalo-bot-setup";
 import { treeOptions } from "@/lib/tree";
 import { EvidencePanel } from "./evidence";
 import { linkOf, repeatLabel, shiftDue } from "@/lib/repeat";
@@ -592,7 +593,7 @@ function MailRow({ m, onChange }: { m: MailItem; onChange: (fn: () => Promise<un
         )}
       </div>
       <MailDelete id={m.id} onChange={onChange} />
-      <ItemDialog drafts={review ? m.suggestions : null} title={`Từ email: ${m.subject ?? ""}`} onClose={() => setReview(false)}
+      <ItemDialog drafts={review ? m.suggestions : null} title={m.source === "zalo" ? (m.subject ?? "Từ Zalo") : `Từ email: ${m.subject ?? ""}`} onClose={() => setReview(false)}
         onSave={async (d) => { await acceptMail(m, d); setReview(false); onChange(async () => {}); }} />
     </li>
   );
@@ -820,6 +821,8 @@ function AutoSetup() {
           <p className="text-xs text-slate-400">Nếu trường tắt “Phát hành lịch”, Outlook báo không có mục này: cần IT cấp quyền Microsoft Graph (xem báo cáo trong PR).</p>
         </div>
       </FoldCard>
+
+      <ZaloBotSetup />
 
       <FoldCard icon={Mail} title="Tự động lấy email → việc + hạn chót + lịch họp" defaultOpen={!box}
         summary={box ? `Đang bật · đã nhận ${box.received} email${box.last_received_at ? ` · lần cuối ${vnDateTime(box.last_received_at)}` : ""}` : "Chưa bật"}>
