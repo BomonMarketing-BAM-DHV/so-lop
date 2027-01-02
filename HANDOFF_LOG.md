@@ -2,6 +2,9 @@
 
 Mỗi bên đọc file này khi bắt đầu phiên làm việc, và thêm một mục **ở đầu danh sách** khi kết thúc. Mẫu ghi ở `COLLAB.md`.
 
+## 2027-01-02 · Claude B — Thanh menu trái kiểu Dock macOS + giọt nước (không có SQL)
+- Thầy Kiên: thanh công cụ "dạng như macbook hoặc những giọt nước đưa vào tự nó bung ra", chọn "Làm cả giọt nước". Xem CLAUDE.md §7 (02/01/2027). Chỉ máy có chuột; tắt khi giảm chuyển động / mức Nhẹ / Tắt (còn nhãn tên trang). Kiểm tra qua CI (lint, tsc, test, build); chưa bấm thử trên trình duyệt.
+
 ## 2027-01-01 · Claude B — Đi sâu từng trang: phím tắt, đầu trang lớp gọn, điểm danh bằng phím, Bảng tin nhanh (không có SQL)
 - Thầy Kiên "tiếp tục làm việc". Xem CLAUDE.md §7 (01/01/2027). Thử bằng Playwright trên Supabase local: phím 2/5 đổi nhóm, C/V ghi đúng, ? mở bảng phím, mẫu tin + Ctrl Enter đăng được, N ở Việc / Nghỉ bù đúng; không lỗi trang.
 

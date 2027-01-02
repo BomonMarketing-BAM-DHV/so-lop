@@ -4,7 +4,7 @@ import { m as motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState, ViewTransition, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
 import { sb, supabaseConfigured } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/brand";
 import { applyNav, useNavPrefs } from "@/lib/prefs";
@@ -19,6 +19,8 @@ import { Hotkeys } from "./hotkeys";
 import { Button, Card, cx, Skeleton } from "./ui";
 
 // Trang đăng nhập (kèm phần mở đầu chuyển động) chỉ tải khi chưa đăng nhập: người đã đăng nhập không phải tải phần mã này
+// Thanh menu kiểu Dock + giọt nước (side-dock.tsx): chỉ tải trên máy có chuột
+const DockFx = dynamic(() => import("./side-dock").then((m) => m.DockFx), { ssr: false });
 const LoginForm = dynamic(() => import("./login-form").then((m) => m.LoginForm), { loading: () => <ShellSkeleton /> });
 
 export const TEACHER_NAV = [
@@ -291,8 +293,11 @@ function ActiveSideNav({ nav, rail }: { nav: NavItem[]; rail: boolean }) {
 
 /** Menu dọc: mục đang mở có nền nhấn + vạch xanh bên trái, vạch trượt mượt sang mục mới (layoutId). */
 function SideNav({ nav, path, rail }: { nav: NavItem[]; path: string | null; rail: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  const fine = useFinePointer();
   return (
-    <nav className="flex flex-col gap-0.5">
+    <nav ref={ref} className="relative isolate flex flex-col gap-0.5">
+      {fine && <DockFx navRef={ref} />}
       {nav.map(({ href, label, icon: Icon }) => {
         const active = isActive(href, path);
         return (
@@ -308,13 +313,26 @@ function SideNav({ nav, path, rail }: { nav: NavItem[]; path: string | null; rai
               <motion.span layoutId="side-active" transition={{ type: "spring", stiffness: 520, damping: 40 }} aria-hidden
                 className="side-active absolute inset-0 -z-10 rounded-xl bg-[var(--accent-soft)] before:absolute before:top-2 before:bottom-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-[var(--accent)]" />
             )}
-            <Icon size={18} aria-hidden className="shrink-0" />
-            <span className={labelCls(rail)}>{label}</span>
+            <Icon size={18} aria-hidden className="dock-icon shrink-0" />
+            <span data-dock-label className={labelCls(rail)}>{label}</span>
           </Link>
         );
       })}
     </nav>
   );
+}
+
+/** Máy có chuột (không phải màn hình cảm ứng): theo dõi cả khi cắm / rút chuột. */
+function useFinePointer() {
+  const [fine, setFine] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const on = () => setFine(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  return fine;
 }
 
 export type NavItem = (typeof TEACHER_NAV)[number] | { href: string; label: string; icon: typeof ShieldCheck };
